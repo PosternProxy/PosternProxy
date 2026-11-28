@@ -13,11 +13,12 @@
 | chi/v5 security bump | complete | `go.mod`/`go.sum` chi v5.3.0 → v5.5.0 (X-Forwarded-For spoofing advisory). Commit `183da9d`. `go mod verify` clean; check green. | — |
 | CI runs `go run ./scripts/check` | complete | `.github/workflows/ci.yml` Go + Frontend jobs call the runner; tool versions pinned (staticcheck v0.8.2, gosec v2.30.0, gocyclo v0.6.0). Commit `b5cab33`; CI green on `7c9dc06`. Specialized jobs (go mod verify, installer checks, caddy-acceptance, Playwright e2e, docs) kept. | Closes CK-1 "CI runs the same command". |
 | Cross-GOOS analysis + platform fixes | complete | `scripts/check` builds staticcheck/gosec as host binaries and runs vet/staticcheck/gosec for both linux and windows, so both filesets are checked from any host (and from CI). Fixed the findings it surfaced. Commit `7c9dc06`. | `go test` still runs only for the host OS. |
-| Finish Level 1: test counts (TS-12) + instruction budget (IN-3) | in progress | `scripts/check/main.go`: `go test` prints how many tests ran and fails on empty discovery (253 tests counted); a check fails when AGENTS.md is over its line budget (demonstrated with a planted 160-line nested file). | Pending commit + PR under branch protection. |
+| Finish Level 1: test counts (TS-12) + instruction budget (IN-3) | complete | `scripts/check/main.go`: `go test` prints how many tests ran and fails on empty discovery (253 tests counted); a check fails when AGENTS.md is over its line budget (demonstrated with a planted 160-line nested file). Merged as `ea8c8c4` (#16); CI green under branch protection. | Closes Level 1. |
+| Architecture checks: AR-1 (entry-point auth) + AR-3 (import boundaries) | in progress | AR-1: `internal/api/route_auth_test.go` walks the router (`chi.Walk`) and fails on any route missing from an auth registry, then drives each declared route to confirm authed routes reject missing credentials and admin routes reject a viewer session (~132 behavioral assertions). AR-3: `internal/architecture/boundaries_test.go` parses direct imports and fails on a forbidden edge between layers; recorded in ADR 0010. Both run under `go test`, so `scripts/check` and CI enforce them; both negative-tested. | Pending commit + PR under branch protection. |
 
-- Resume here: open a PR for the Level-1 increment under branch protection, confirm CI green, merge.
-- Next useful increment: architecture checks — AR-1 (every entry point declares its auth; the build or a test fails on an undeclared one) and AR-3 (enforced import boundaries). Highest security value for a proxy manager; needs a router test or lint rule. Unauthorized until agreed.
-- Optional later possibilities: Security-module threat model (SE-1, `docs/security.md`); measure + garden for Level 4 (MS-1/MS-2).
+- Resume here: AR-1/AR-3 checks implemented and green; commit on a branch and open a PR under branch protection, confirm CI green, merge.
+- Next useful increment: Security-module threat model (SE-1, `docs/security.md`) toward the Level 4 destination; or ratchet the complexity ceiling (62) downward.
+- Optional later possibilities: measure + garden for Level 4 (MS-1/MS-2).
 - Urgent risks: none new in examined scope. The one real dependency advisory (chi) is fixed.
 
 An implemented increment does not establish a level. This record cannot waive a failed
