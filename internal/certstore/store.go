@@ -46,32 +46,8 @@ func Read(r io.Reader) ([]byte, error) {
 }
 
 func Validate(p Pair, domains []string) (*x509.Certificate, error) {
-	if len(p.Certificate) > MaxPEMSize || len(p.Key) > MaxPEMSize {
-		return nil, fmt.Errorf("certificate material exceeds size limit")
-	}
-	for kind, raw := range [][]byte{p.Certificate, p.Key} {
-		remaining := bytes.TrimSpace(raw)
-		blocks := 0
-		if len(remaining) == 0 {
-			return nil, fmt.Errorf("empty PEM data")
-		}
-		for len(remaining) > 0 {
-			if !bytes.HasPrefix(remaining, []byte("-----BEGIN ")) {
-				return nil, fmt.Errorf("invalid data outside PEM block")
-			}
-			block, rest := pem.Decode(remaining)
-			if block == nil {
-				return nil, fmt.Errorf("invalid PEM block")
-			}
-			blocks++
-			if kind == 0 && block.Type != "CERTIFICATE" {
-				return nil, fmt.Errorf("certificate chain contains an unexpected PEM block")
-			}
-			if kind == 1 && (blocks != 1 || (block.Type != "PRIVATE KEY" && block.Type != "RSA PRIVATE KEY" && block.Type != "EC PRIVATE KEY")) {
-				return nil, fmt.Errorf("expected exactly one unencrypted private-key PEM block")
-			}
-			remaining = bytes.TrimSpace(rest)
-		}
+	if err := validatePEMStructure(p); err != nil {
+		return nil, err
 	}
 	pair, err := tls.X509KeyPair(p.Certificate, p.Key)
 	if err != nil {
@@ -92,6 +68,50 @@ func Validate(p Pair, domains []string) (*x509.Certificate, error) {
 	if now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
 		return nil, fmt.Errorf("certificate is outside its validity period")
 	}
+	if err := verifyDomainCoverage(leaf, domains); err != nil {
+		return nil, err
+	}
+	return leaf, nil
+}
+
+// validatePEMStructure checks the pair is within the size limit, that the
+// certificate is only CERTIFICATE blocks, and that the key is exactly one
+// unencrypted private-key block, with no data outside the PEM blocks.
+func validatePEMStructure(p Pair) error {
+	if len(p.Certificate) > MaxPEMSize || len(p.Key) > MaxPEMSize {
+		return fmt.Errorf("certificate material exceeds size limit")
+	}
+	for kind, raw := range [][]byte{p.Certificate, p.Key} {
+		remaining := bytes.TrimSpace(raw)
+		blocks := 0
+		if len(remaining) == 0 {
+			return fmt.Errorf("empty PEM data")
+		}
+		for len(remaining) > 0 {
+			if !bytes.HasPrefix(remaining, []byte("-----BEGIN ")) {
+				return fmt.Errorf("invalid data outside PEM block")
+			}
+			block, rest := pem.Decode(remaining)
+			if block == nil {
+				return fmt.Errorf("invalid PEM block")
+			}
+			blocks++
+			if kind == 0 && block.Type != "CERTIFICATE" {
+				return fmt.Errorf("certificate chain contains an unexpected PEM block")
+			}
+			if kind == 1 && (blocks != 1 || (block.Type != "PRIVATE KEY" && block.Type != "RSA PRIVATE KEY" && block.Type != "EC PRIVATE KEY")) {
+				return fmt.Errorf("expected exactly one unencrypted private-key PEM block")
+			}
+			remaining = bytes.TrimSpace(rest)
+		}
+	}
+	return nil
+}
+
+// verifyDomainCoverage ensures the leaf certificate covers every requested
+// domain. A wildcard request must match one of the certificate's DNS names
+// exactly; other domains go through the standard hostname verification.
+func verifyDomainCoverage(leaf *x509.Certificate, domains []string) error {
 	for _, domain := range domains {
 		if strings.HasPrefix(domain, "*.") {
 			covered := false
@@ -99,13 +119,13 @@ func Validate(p Pair, domains []string) (*x509.Certificate, error) {
 				covered = covered || strings.EqualFold(domain, name)
 			}
 			if !covered {
-				return nil, fmt.Errorf("certificate does not cover requested wildcard")
+				return fmt.Errorf("certificate does not cover requested wildcard")
 			}
 		} else if err := leaf.VerifyHostname(domain); err != nil {
-			return nil, fmt.Errorf("certificate does not cover requested domain: %w", err)
+			return fmt.Errorf("certificate does not cover requested domain: %w", err)
 		}
 	}
-	return leaf, nil
+	return nil
 }
 
 func Name(id int64, p Pair) string {
