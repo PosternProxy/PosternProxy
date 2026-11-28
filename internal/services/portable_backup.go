@@ -104,97 +104,16 @@ func (s *BackupService) ExportPortable(ctx context.Context, passphrase string) (
 	return json.Marshal(portableEnvelope{Version: portableVersion, Salt: base64.StdEncoding.EncodeToString(salt), Ciphertext: ciphertext})
 }
 func (s *BackupService) RestorePortable(ctx context.Context, data []byte, opts PortableRestoreOptions) (int, error) {
-	if len(data) > maxPortableSize {
-		return 0, fmt.Errorf("backup exceeds size limit")
-	}
-	var envelope portableEnvelope
-	if err := json.Unmarshal(data, &envelope); err != nil || envelope.Version != portableVersion {
-		return 0, fmt.Errorf("invalid or unsupported encrypted backup")
-	}
-	salt, err := base64.StdEncoding.DecodeString(envelope.Salt)
-	if err != nil {
-		return 0, fmt.Errorf("invalid backup salt")
-	}
-	key, err := portableKey(opts.Passphrase, salt)
+	payload, err := decodePortablePayload(data, opts)
 	if err != nil {
 		return 0, err
 	}
-	plaintext, err := security.Decrypt(key, envelope.Ciphertext)
+	mapping, known, err := s.resolveServerMapping(ctx, payload, opts)
 	if err != nil {
-		return 0, fmt.Errorf("backup authentication failed; check the passphrase and file")
-	}
-	if len(plaintext) > 32<<20 {
-		return 0, fmt.Errorf("backup exceeds size limit")
-	}
-	var payload portablePayload
-	if err := json.Unmarshal([]byte(plaintext), &payload); err != nil {
-		return 0, fmt.Errorf("invalid backup payload")
-	}
-	if err := validateBackup(&payload.Config); err != nil {
 		return 0, err
 	}
-	if len(payload.Config.Tables["settings"]) != 0 {
-		return 0, fmt.Errorf("portable backup cannot replace runtime settings")
-	}
-	known := map[int64]portableServer{}
-	mapping := map[int64]int64{1: 1}
-	used := map[int64]bool{1: true}
-	for _, srv := range payload.Servers {
-		if srv.ID < 1 || known[srv.ID].ID != 0 || srv.Local != (srv.ID == 1) || len(srv.Name) > 255 || len(srv.Hostname) > 255 {
-			return 0, fmt.Errorf("invalid backup server descriptor")
-		}
-		known[srv.ID] = srv
-	}
-	if known[1].ID != 1 {
-		return 0, fmt.Errorf("backup lacks local server identity")
-	}
-	for source, target := range opts.ServerMapping {
-		if source <= 1 || known[source].ID == 0 || target <= 1 || used[target] {
-			return 0, fmt.Errorf("invalid or duplicate server mapping")
-		}
-		var exists int
-		if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM servers WHERE id=? AND is_local=0`, target).Scan(&exists); err != nil {
-			return 0, fmt.Errorf("mapped destination server does not exist")
-		}
-		mapping[source] = target
-		used[target] = true
-	}
-	for id := range known {
-		if id > 1 && mapping[id] == 0 && !opts.CreateUnenrolled {
-			return 0, fmt.Errorf("remote server %d requires an explicit mapping or create_unenrolled", id)
-		}
-	}
-	certRows := map[int64]map[string]any{}
-	for _, row := range payload.Config.Tables["certificates"] {
-		id, err := backupID(row["id"])
-		if err != nil || certRows[id] != nil {
-			return 0, fmt.Errorf("invalid or duplicate certificate ID")
-		}
-		certRows[id] = row
-		if row["provider"] == "custom" {
-			pair, ok := payload.Certificates[id]
-			if !ok {
-				return 0, fmt.Errorf("missing certificate material")
-			}
-			var domains []string
-			domainJSON, _ := row["domain_names"].(string)
-			if err := json.Unmarshal([]byte(domainJSON), &domains); err != nil || len(domains) == 0 {
-				return 0, fmt.Errorf("invalid certificate domains")
-			}
-			if _, err := certstore.Validate(pair, domains); err != nil {
-				return 0, fmt.Errorf("invalid certificate %d: %w", id, err)
-			}
-			if s.store == nil {
-				return 0, fmt.Errorf("certificate recovery storage is not configured")
-			}
-		} else if _, ok := payload.Certificates[id]; ok {
-			return 0, fmt.Errorf("unexpected certificate material")
-		}
-	}
-	for id := range payload.Certificates {
-		if certRows[id] == nil {
-			return 0, fmt.Errorf("unreferenced certificate material")
-		}
+	if err := s.validatePortableCertificates(payload); err != nil {
+		return 0, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -265,6 +184,117 @@ func (s *BackupService) RestorePortable(ctx context.Context, data []byte, opts P
 	}
 	return restored, s.applyRestored(ctx)
 }
+
+func decodePortablePayload(data []byte, opts PortableRestoreOptions) (*portablePayload, error) {
+	if len(data) > maxPortableSize {
+		return nil, fmt.Errorf("backup exceeds size limit")
+	}
+	var envelope portableEnvelope
+	if err := json.Unmarshal(data, &envelope); err != nil || envelope.Version != portableVersion {
+		return nil, fmt.Errorf("invalid or unsupported encrypted backup")
+	}
+	salt, err := base64.StdEncoding.DecodeString(envelope.Salt)
+	if err != nil {
+		return nil, fmt.Errorf("invalid backup salt")
+	}
+	key, err := portableKey(opts.Passphrase, salt)
+	if err != nil {
+		return nil, err
+	}
+	plaintext, err := security.Decrypt(key, envelope.Ciphertext)
+	if err != nil {
+		return nil, fmt.Errorf("backup authentication failed; check the passphrase and file")
+	}
+	if len(plaintext) > 32<<20 {
+		return nil, fmt.Errorf("backup exceeds size limit")
+	}
+	var payload portablePayload
+	if err := json.Unmarshal([]byte(plaintext), &payload); err != nil {
+		return nil, fmt.Errorf("invalid backup payload")
+	}
+	if err := validateBackup(&payload.Config); err != nil {
+		return nil, err
+	}
+	if len(payload.Config.Tables["settings"]) != 0 {
+		return nil, fmt.Errorf("portable backup cannot replace runtime settings")
+	}
+	return &payload, nil
+}
+
+// resolveServerMapping validates the backup's server descriptors and the
+// caller's mapping, returning the source→destination id map (with the local
+// server fixed at 1) and the known servers keyed by backup id.
+func (s *BackupService) resolveServerMapping(ctx context.Context, payload *portablePayload, opts PortableRestoreOptions) (map[int64]int64, map[int64]portableServer, error) {
+	known := map[int64]portableServer{}
+	mapping := map[int64]int64{1: 1}
+	used := map[int64]bool{1: true}
+	for _, srv := range payload.Servers {
+		if srv.ID < 1 || known[srv.ID].ID != 0 || srv.Local != (srv.ID == 1) || len(srv.Name) > 255 || len(srv.Hostname) > 255 {
+			return nil, nil, fmt.Errorf("invalid backup server descriptor")
+		}
+		known[srv.ID] = srv
+	}
+	if known[1].ID != 1 {
+		return nil, nil, fmt.Errorf("backup lacks local server identity")
+	}
+	for source, target := range opts.ServerMapping {
+		if source <= 1 || known[source].ID == 0 || target <= 1 || used[target] {
+			return nil, nil, fmt.Errorf("invalid or duplicate server mapping")
+		}
+		var exists int
+		if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM servers WHERE id=? AND is_local=0`, target).Scan(&exists); err != nil {
+			return nil, nil, fmt.Errorf("mapped destination server does not exist")
+		}
+		mapping[source] = target
+		used[target] = true
+	}
+	for id := range known {
+		if id > 1 && mapping[id] == 0 && !opts.CreateUnenrolled {
+			return nil, nil, fmt.Errorf("remote server %d requires an explicit mapping or create_unenrolled", id)
+		}
+	}
+	return mapping, known, nil
+}
+
+// validatePortableCertificates checks that every certificate row has consistent
+// material: custom certs carry a valid pair and need recovery storage, and no
+// unreferenced material is present.
+func (s *BackupService) validatePortableCertificates(payload *portablePayload) error {
+	certRows := map[int64]map[string]any{}
+	for _, row := range payload.Config.Tables["certificates"] {
+		id, err := backupID(row["id"])
+		if err != nil || certRows[id] != nil {
+			return fmt.Errorf("invalid or duplicate certificate ID")
+		}
+		certRows[id] = row
+		if row["provider"] == "custom" {
+			pair, ok := payload.Certificates[id]
+			if !ok {
+				return fmt.Errorf("missing certificate material")
+			}
+			var domains []string
+			domainJSON, _ := row["domain_names"].(string)
+			if err := json.Unmarshal([]byte(domainJSON), &domains); err != nil || len(domains) == 0 {
+				return fmt.Errorf("invalid certificate domains")
+			}
+			if _, err := certstore.Validate(pair, domains); err != nil {
+				return fmt.Errorf("invalid certificate %d: %w", id, err)
+			}
+			if s.store == nil {
+				return fmt.Errorf("certificate recovery storage is not configured")
+			}
+		} else if _, ok := payload.Certificates[id]; ok {
+			return fmt.Errorf("unexpected certificate material")
+		}
+	}
+	for id := range payload.Certificates {
+		if certRows[id] == nil {
+			return fmt.Errorf("unreferenced certificate material")
+		}
+	}
+	return nil
+}
+
 func backupID(value any) (int64, error) {
 	var text string
 	switch v := value.(type) {

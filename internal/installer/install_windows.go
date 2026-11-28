@@ -25,19 +25,8 @@ import (
 )
 
 func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.Config, version string) error {
-	if runtime.GOARCH != "amd64" {
-		return fmt.Errorf("windows installation supports amd64 only")
-	}
-	if !windows.GetCurrentProcessToken().IsElevated() {
-		return fmt.Errorf("install requires an elevated administrator terminal")
-	}
-	if opts.ConfigureFirewall {
-		return fmt.Errorf("configure Windows Firewall explicitly; --configure-firewall is a Linux option")
-	}
-	if enrollment != nil {
-		if err := verifyControllerIdentity(ctx, *enrollment); err != nil {
-			return err
-		}
+	if err := checkWindowsPreconditions(ctx, opts, enrollment); err != nil {
+		return err
 	}
 	stage, err := os.MkdirTemp("", "posternproxy-windows-install-*")
 	if err != nil {
@@ -51,17 +40,8 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	if err := stagePlatformArtifacts(ctx, opts, version, "windows", "amd64", stage); err != nil {
 		return err
 	}
-	if err := caddybuild.VerifyArtifact(filepath.Join(stage, "caddy.exe")); err != nil {
-		return err
-	}
-	if err := verifyWindowsAgent(ctx, filepath.Join(stage, "posternproxy-agent.exe"), version); err != nil {
-		return err
-	}
-	self, err := os.Executable()
+	self, err := verifyWindowsStage(ctx, stage, version)
 	if err != nil {
-		return err
-	}
-	if err := verifyPlatformArchitecture(self, "windows", "amd64"); err != nil {
 		return err
 	}
 	role, other := "posternproxy", "posternproxy-agent"
@@ -71,37 +51,12 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	if err := copyFile(self, filepath.Join(stage, role+".exe"), 0700); err != nil {
 		return err
 	}
-	bin, data, err := platformservice.Directories()
+	bin, data, definitions, appData, definitionPath, err := resolveWindowsDirs(role)
 	if err != nil {
 		return err
 	}
-	for _, path := range []string{bin, data} {
-		if err := ensureWindowsRoot(path); err != nil {
-			return err
-		}
-	}
-	definitions := filepath.Join(data, "services")
-	appData := filepath.Join(data, role)
-	definitionPath := filepath.Join(definitions, role+".dat")
-	for _, path := range []string{bin, data, definitions} {
-		if err := trustedWindowsPath(path, false); err != nil {
-			return err
-		}
-	}
-	if err := trustedWindowsPath(definitionPath, true); err != nil {
-		return err
-	}
-	definition := windowsDefinition(role, bin, appData, definitions, opts.Port)
-	if old, err := platformservice.ReadDefinition(definitionPath); err == nil {
-		if old.Name != role {
-			return fmt.Errorf("installed service role mismatch")
-		}
-		definition = old
-	} else if !os.IsNotExist(err) {
-		return err
-	} else if _, err := os.Stat(filepath.Join(appData, "posternproxy.db")); err == nil {
-		return fmt.Errorf("existing data has no service definition; restore its original configuration before reinstalling")
-	} else if !os.IsNotExist(err) {
+	definition, err := resolveWindowsDefinition(definitionPath, role, bin, appData, definitions, opts.Port)
+	if err != nil {
 		return err
 	}
 	if enrollment == nil {
@@ -175,39 +130,20 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	}
 	var initial *initialAdminCredentials
 	if enrollment == nil {
-		if _, err := os.Stat(definition.Environment["POSTERNPROXY_DB_PATH"]); os.IsNotExist(err) {
-			initial = &initialAdminCredentials{Email: "admin@posternproxy.local", Password: rand.Text()}
-			bootstrap := platformservice.Definition{Name: role, LogPath: definition.LogPath, Environment: map[string]string{
-				"POSTERNPROXY_ADMIN_EMAIL": initial.Email, "POSTERNPROXY_ADMIN_PASSWORD": initial.Password}}
-			if err := writeWindowsDefinition(definition.BootstrapPath, bootstrap, appSID); err != nil {
-				return err
-			}
-		} else if err != nil {
+		initial, err = stageWindowsBootstrap(definition, role, appSID)
+		if err != nil {
 			return err
 		}
-		defer func() {
-			if err := os.Remove(definition.BootstrapPath); err != nil && !os.IsNotExist(err) {
-				log.Warn().Err(err).Msg("remove Windows installation bootstrap")
-			}
-		}()
+		defer removeWindowsBootstrap(definition.BootstrapPath)
 	}
 	for _, service := range services {
 		if err := service.Start(); err != nil {
 			return fmt.Errorf("start service %s: %w", service.Name, err)
 		}
 	}
-	urls := []string{"http://127.0.0.1:2019/config/"}
-	if enrollment == nil {
-		host, port, err := net.SplitHostPort(definition.Environment["POSTERNPROXY_LISTEN"])
-		if err != nil {
-			return err
-		}
-		if host == "" || host == "0.0.0.0" {
-			host = "127.0.0.1"
-		} else if host == "::" {
-			host = "::1"
-		}
-		urls = append(urls, "http://"+net.JoinHostPort(host, port)+"/api/version")
+	urls, err := windowsReadinessURLs(enrollment, definition)
+	if err != nil {
+		return err
 	}
 	if err := waitWindowsReady(ctx, services, urls...); err != nil {
 		return fmt.Errorf("windows services did not become ready; inspect protected service logs: %w", err)
@@ -223,6 +159,136 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	}
 	log.Info().Str("actor", "administrator").Str("action", "windows_install").Str("service", role).Str("version", version).Msg("Windows services installed; agent readiness requires controller acknowledgement")
 	return nil
+}
+
+// stageWindowsBootstrap writes a first-run admin bootstrap definition when the
+// database does not yet exist, returning the generated credentials (nil when
+// the database is already present).
+func stageWindowsBootstrap(definition platformservice.Definition, role, appSID string) (*initialAdminCredentials, error) {
+	_, err := os.Stat(definition.Environment["POSTERNPROXY_DB_PATH"])
+	if err == nil {
+		return nil, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, err
+	}
+	initial := &initialAdminCredentials{Email: "admin@posternproxy.local", Password: rand.Text()}
+	bootstrap := platformservice.Definition{Name: role, LogPath: definition.LogPath, Environment: map[string]string{
+		"POSTERNPROXY_ADMIN_EMAIL": initial.Email, "POSTERNPROXY_ADMIN_PASSWORD": initial.Password}}
+	if err := writeWindowsDefinition(definition.BootstrapPath, bootstrap, appSID); err != nil {
+		return nil, err
+	}
+	return initial, nil
+}
+
+func removeWindowsBootstrap(path string) {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		log.Warn().Err(err).Msg("remove Windows installation bootstrap")
+	}
+}
+
+// verifyWindowsStage verifies the staged Caddy and agent artifacts and the
+// running installer binary, returning the installer's own path.
+func verifyWindowsStage(ctx context.Context, stage, version string) (string, error) {
+	if err := caddybuild.VerifyArtifact(filepath.Join(stage, "caddy.exe")); err != nil {
+		return "", err
+	}
+	if err := verifyWindowsAgent(ctx, filepath.Join(stage, "posternproxy-agent.exe"), version); err != nil {
+		return "", err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if err := verifyPlatformArchitecture(self, "windows", "amd64"); err != nil {
+		return "", err
+	}
+	return self, nil
+}
+
+// resolveWindowsDirs returns the install directories for a role, creating the
+// roots and applying the trusted-path ACLs.
+func resolveWindowsDirs(role string) (bin, data, definitions, appData, definitionPath string, err error) {
+	bin, data, err = platformservice.Directories()
+	if err != nil {
+		return
+	}
+	for _, path := range []string{bin, data} {
+		if err = ensureWindowsRoot(path); err != nil {
+			return
+		}
+	}
+	definitions = filepath.Join(data, "services")
+	appData = filepath.Join(data, role)
+	definitionPath = filepath.Join(definitions, role+".dat")
+	for _, path := range []string{bin, data, definitions} {
+		if err = trustedWindowsPath(path, false); err != nil {
+			return
+		}
+	}
+	err = trustedWindowsPath(definitionPath, true)
+	return
+}
+
+func checkWindowsPreconditions(ctx context.Context, opts Options, enrollment *agentconfig.Config) error {
+	if runtime.GOARCH != "amd64" {
+		return fmt.Errorf("windows installation supports amd64 only")
+	}
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		return fmt.Errorf("install requires an elevated administrator terminal")
+	}
+	if opts.ConfigureFirewall {
+		return fmt.Errorf("configure Windows Firewall explicitly; --configure-firewall is a Linux option")
+	}
+	if enrollment != nil {
+		if err := verifyControllerIdentity(ctx, *enrollment); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resolveWindowsDefinition returns the service definition to install: an
+// existing on-disk definition when one is present (rejecting a role mismatch or
+// orphaned data), otherwise a freshly built one.
+func resolveWindowsDefinition(definitionPath, role, bin, appData, definitions string, port int) (platformservice.Definition, error) {
+	definition := windowsDefinition(role, bin, appData, definitions, port)
+	old, err := platformservice.ReadDefinition(definitionPath)
+	if err == nil {
+		if old.Name != role {
+			return platformservice.Definition{}, fmt.Errorf("installed service role mismatch")
+		}
+		return old, nil
+	}
+	if !os.IsNotExist(err) {
+		return platformservice.Definition{}, err
+	}
+	if _, err := os.Stat(filepath.Join(appData, "posternproxy.db")); err == nil {
+		return platformservice.Definition{}, fmt.Errorf("existing data has no service definition; restore its original configuration before reinstalling")
+	} else if !os.IsNotExist(err) {
+		return platformservice.Definition{}, err
+	}
+	return definition, nil
+}
+
+// windowsReadinessURLs lists the endpoints that must respond before the install
+// is considered healthy: always the Caddy admin, plus the controller API when
+// installing the controller role.
+func windowsReadinessURLs(enrollment *agentconfig.Config, definition platformservice.Definition) ([]string, error) {
+	urls := []string{"http://127.0.0.1:2019/config/"}
+	if enrollment != nil {
+		return urls, nil
+	}
+	host, port, err := net.SplitHostPort(definition.Environment["POSTERNPROXY_LISTEN"])
+	if err != nil {
+		return nil, err
+	}
+	if host == "" || host == "0.0.0.0" {
+		host = "127.0.0.1"
+	} else if host == "::" {
+		host = "::1"
+	}
+	return append(urls, "http://"+net.JoinHostPort(host, port)+"/api/version"), nil
 }
 
 func verifyWindowsAgent(ctx context.Context, path, version string) error {

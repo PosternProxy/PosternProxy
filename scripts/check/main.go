@@ -41,12 +41,13 @@ const (
 	govulncheckVer = "v1.9.0"
 )
 
-// Maintainability limits (MT-2). maxComplexity is an adoption ceiling set at
-// today's most complex function; lower it toward ~15 as the hotspots in
-// installer/ and services/ are refactored, so complexity can only improve.
+// Maintainability limits (MT-2). maxComplexity is an adoption ceiling that
+// ratchets down as hotspots are refactored, so complexity can only improve.
+// Target ~20 over time (15 aspirational); the next hotspots are installWindows
+// (38) and installation.apply (35).
 const (
 	maxFileLines  = 700
-	maxComplexity = 62
+	maxComplexity = 40
 )
 
 // Go code the checks apply to. Excludes the vendored frontend node_modules and
