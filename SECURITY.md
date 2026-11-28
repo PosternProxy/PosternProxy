@@ -49,4 +49,4 @@ provided for the latest Beta release and the current `master` branch only.
 See [Security Hardening](docs/content/administration/security-hardening.md) for
 deployment guidance and verification commands. Some planned hardening work is
 described in [Beta limitations](docs/content/administration/beta-limitations.md)
-and tracked in `.agentplans/beta-exit-development-index.md`.
+and recorded as architecture decision records under `docs/adr/`.
