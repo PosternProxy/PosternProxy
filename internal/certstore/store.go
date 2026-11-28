@@ -214,42 +214,60 @@ func stage(root, name string, cert, key []byte, dirMode, fileMode os.FileMode) (
 	}
 	final := filepath.Join(root, name)
 	if info, err := os.Lstat(final); err == nil {
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("unsafe existing certificate directory")
-		}
-		for n, base := range []string{"cert.pem", "key.pem"} {
-			if err := noSymlinks(filepath.Join(final, base)); err != nil {
-				return "", err
-			}
-			actual, err := os.ReadFile(filepath.Join(final, base)) // #nosec G304 -- path is within the server's own certificate store, not request input
-			want := cert
-			if n == 1 {
-				want = key
-			}
-			if err != nil || !bytes.Equal(actual, want) {
-				return "", fmt.Errorf("existing runtime certificate pair is inconsistent")
-			}
-			if err := os.Chmod(filepath.Join(final, base), fileMode); err != nil {
-				return "", err
-			}
-			if dirMode == 0750 {
-				if err := runtimeGroup(filepath.Join(final, base)); err != nil {
-					return "", err
-				}
-			}
-		}
-		if err := os.Chmod(final, dirMode); err != nil {
-			return "", err
-		}
-		if dirMode == 0750 {
-			if err := runtimeGroup(final); err != nil {
-				return "", err
-			}
-		}
-		return final, nil
+		return reconcileExistingDir(final, info, cert, key, dirMode, fileMode)
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
+	return stageNewDir(root, final, cert, key, dirMode, fileMode)
+}
+
+// applyRuntimeGroup assigns the runtime group to path when staging into the
+// group-readable runtime tree (dirMode 0750); for any other mode it is a no-op.
+func applyRuntimeGroup(path string, dirMode os.FileMode) error {
+	if dirMode == 0750 {
+		return runtimeGroup(path)
+	}
+	return nil
+}
+
+// reconcileExistingDir verifies that an already-present certificate directory
+// holds exactly the expected pair, then re-applies the requested modes and
+// runtime group. Staging the same pair again is therefore idempotent.
+func reconcileExistingDir(final string, info os.FileInfo, cert, key []byte, dirMode, fileMode os.FileMode) (string, error) {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("unsafe existing certificate directory")
+	}
+	for n, base := range []string{"cert.pem", "key.pem"} {
+		if err := noSymlinks(filepath.Join(final, base)); err != nil {
+			return "", err
+		}
+		actual, err := os.ReadFile(filepath.Join(final, base)) // #nosec G304 -- path is within the server's own certificate store, not request input
+		want := cert
+		if n == 1 {
+			want = key
+		}
+		if err != nil || !bytes.Equal(actual, want) {
+			return "", fmt.Errorf("existing runtime certificate pair is inconsistent")
+		}
+		if err := os.Chmod(filepath.Join(final, base), fileMode); err != nil {
+			return "", err
+		}
+		if err := applyRuntimeGroup(filepath.Join(final, base), dirMode); err != nil {
+			return "", err
+		}
+	}
+	if err := os.Chmod(final, dirMode); err != nil {
+		return "", err
+	}
+	if err := applyRuntimeGroup(final, dirMode); err != nil {
+		return "", err
+	}
+	return final, nil
+}
+
+// stageNewDir writes the pair into a private temp directory, applies the modes
+// and runtime group, fsyncs, and atomically renames it into place.
+func stageNewDir(root, final string, cert, key []byte, dirMode, fileMode os.FileMode) (result string, err error) {
 	tmp, err := os.MkdirTemp(root, ".stage-*")
 	if err != nil {
 		return "", err
@@ -277,19 +295,15 @@ func stage(root, name string, cert, key []byte, dirMode, fileMode os.FileMode) (
 				return "", err
 			}
 		}
-		if dirMode == 0750 {
-			if err := runtimeGroup(filepath.Join(tmp, base)); err != nil {
-				return "", err
-			}
+		if err := applyRuntimeGroup(filepath.Join(tmp, base), dirMode); err != nil {
+			return "", err
 		}
 	}
 	if err := os.Chmod(tmp, dirMode); err != nil {
 		return "", err
 	}
-	if dirMode == 0750 {
-		if err := runtimeGroup(tmp); err != nil {
-			return "", err
-		}
+	if err := applyRuntimeGroup(tmp, dirMode); err != nil {
+		return "", err
 	}
 	if err := syncDirectory(tmp); err != nil {
 		return "", err

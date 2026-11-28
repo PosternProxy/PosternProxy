@@ -102,27 +102,10 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	if err := prepareWindowsLayout(bin, data, appData, definitions, appSID, caddySID); err != nil {
 		return err
 	}
-	binaries := []string{role, "caddy"}
-	if enrollment == nil {
-		binaries = append(binaries, "posternproxy-agent")
-	}
-	for _, name := range binaries {
-		if err := replaceWindowsBinary(filepath.Join(stage, name+".exe"), filepath.Join(bin, name+".exe")); err != nil {
-			return err
-		}
-	}
-	caddyConfig := filepath.Join(definitions, "caddy.json")
-	if err := atomicWrite(caddyConfig, strings.NewReader(`{"admin":{"listen":"127.0.0.1:2019"}}`), 0600); err != nil {
+	if err := replaceWindowsBinaries(stage, bin, role, enrollment); err != nil {
 		return err
 	}
-	if err := setWindowsACL(caddyConfig, map[string]string{caddySID: "RX"}); err != nil {
-		return err
-	}
-	caddyData := filepath.Join(data, "caddy")
-	caddyDefinition := platformservice.Definition{Name: platformservice.CaddyName, CaddyExecutable: filepath.Join(bin, "caddy.exe"),
-		CaddyConfig: caddyConfig, LogPath: filepath.Join(caddyData, "service.log"),
-		Environment: map[string]string{"XDG_DATA_HOME": caddyData, "XDG_CONFIG_HOME": caddyData}}
-	if err := writeWindowsDefinition(filepath.Join(definitions, platformservice.CaddyName+".dat"), caddyDefinition, caddySID); err != nil {
+	if err := configureWindowsCaddy(bin, data, definitions, caddySID); err != nil {
 		return err
 	}
 	if err := writeWindowsDefinition(definitionPath, definition, appSID); err != nil {
@@ -136,6 +119,49 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 		}
 		defer removeWindowsBootstrap(definition.BootstrapPath)
 	}
+	if err := startWindowsServices(ctx, services, enrollment, definition, initial); err != nil {
+		return err
+	}
+	log.Info().Str("actor", "administrator").Str("action", "windows_install").Str("service", role).Str("version", version).Msg("Windows services installed; agent readiness requires controller acknowledgement")
+	return nil
+}
+
+// replaceWindowsBinaries swaps the staged controller (or agent), Caddy, and —
+// for a controller install — the bundled agent binary into the bin directory.
+func replaceWindowsBinaries(stage, bin, role string, enrollment *agentconfig.Config) error {
+	binaries := []string{role, "caddy"}
+	if enrollment == nil {
+		binaries = append(binaries, "posternproxy-agent")
+	}
+	for _, name := range binaries {
+		if err := replaceWindowsBinary(filepath.Join(stage, name+".exe"), filepath.Join(bin, name+".exe")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// configureWindowsCaddy writes the locked-down Caddy admin config and its
+// service definition, granting Caddy's SID read access to both.
+func configureWindowsCaddy(bin, data, definitions, caddySID string) error {
+	caddyConfig := filepath.Join(definitions, "caddy.json")
+	if err := atomicWrite(caddyConfig, strings.NewReader(`{"admin":{"listen":"127.0.0.1:2019"}}`), 0600); err != nil {
+		return err
+	}
+	if err := setWindowsACL(caddyConfig, map[string]string{caddySID: "RX"}); err != nil {
+		return err
+	}
+	caddyData := filepath.Join(data, "caddy")
+	caddyDefinition := platformservice.Definition{Name: platformservice.CaddyName, CaddyExecutable: filepath.Join(bin, "caddy.exe"),
+		CaddyConfig: caddyConfig, LogPath: filepath.Join(caddyData, "service.log"),
+		Environment: map[string]string{"XDG_DATA_HOME": caddyData, "XDG_CONFIG_HOME": caddyData}}
+	return writeWindowsDefinition(filepath.Join(definitions, platformservice.CaddyName+".dat"), caddyDefinition, caddySID)
+}
+
+// startWindowsServices starts each installed service, waits for readiness, and
+// — for a controller install — clears the first-run bootstrap and prints the
+// generated admin credentials.
+func startWindowsServices(ctx context.Context, services []*mgr.Service, enrollment *agentconfig.Config, definition platformservice.Definition, initial *initialAdminCredentials) error {
 	for _, service := range services {
 		if err := service.Start(); err != nil {
 			return fmt.Errorf("start service %s: %w", service.Name, err)
@@ -157,7 +183,6 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 			return err
 		}
 	}
-	log.Info().Str("actor", "administrator").Str("action", "windows_install").Str("service", role).Str("version", version).Msg("Windows services installed; agent readiness requires controller acknowledgement")
 	return nil
 }
 

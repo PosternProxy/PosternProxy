@@ -261,31 +261,12 @@ func (i *installation) readExistingConfig() error {
 }
 
 func (i *installation) apply(ctx context.Context, stage string) error {
-	if !i.opts.SkipPackages {
-		log.Info().Msg("installing system packages")
-		if _, err := i.run(ctx, "apt-get", "update", "-qq"); err != nil {
-			return err
-		}
-		packages := []string{"install", "-y", "-qq", "ca-certificates", "fail2ban", "iptables", "unattended-upgrades", "apt-listchanges"}
-		if i.opts.ConfigureFirewall {
-			packages = append(packages, "ufw")
-		}
-		if _, err := i.run(ctx, "apt-get", packages...); err != nil {
-			return err
-		}
+	if err := i.installPackages(ctx); err != nil {
+		return err
 	}
 	user := i.serviceUser()
-	for _, name := range []string{"caddy", user} {
-		if _, err := i.run(ctx, "id", "-u", name); err != nil {
-			if _, err := i.run(ctx, "useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", name); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err := i.run(ctx, "getent", "group", "posternproxy-certs"); err != nil {
-		if _, err := i.run(ctx, "groupadd", "--system", "posternproxy-certs"); err != nil {
-			return err
-		}
+	if err := i.ensureUsersAndGroups(ctx, user); err != nil {
+		return err
 	}
 	for _, dir := range []struct{ path, owner, mode string }{
 		{"/var/lib/" + user, user, "0750"},
@@ -323,36 +304,14 @@ func (i *installation) apply(ctx context.Context, stage string) error {
 			return err
 		}
 	}
-	for _, file := range systemFiles {
-		if i.agentConfig != nil && (file.path == "/etc/systemd/system/posternproxy.service" || strings.HasPrefix(file.path, "/etc/fail2ban/")) {
-			continue
-		}
-		content := strings.ReplaceAll(file.content, "{{managementPort}}", strconv.Itoa(i.opts.Port))
-		if err := i.writeSystemFile(file.path, content, file.mode, file.preserve); err != nil {
-			return err
-		}
-	}
-	if i.agentConfig != nil {
-		if err := i.writeSystemFile("/etc/systemd/system/posternproxy-agent.service", agentUnit, 0644, false); err != nil {
-			return err
-		}
+	if err := i.writeSystemFiles(); err != nil {
+		return err
 	}
 	if _, err := i.run(ctx, "sysctl", "-p", i.path("/etc/sysctl.d/99-posternproxy.conf")); err != nil {
 		return err
 	}
-	if i.opts.ConfigureFirewall {
-		ports := []string{strconv.Itoa(i.opts.SSHPort) + "/tcp", "80/tcp", "443/tcp", "443/udp"}
-		if i.agentConfig == nil {
-			ports = append(ports, strconv.Itoa(i.opts.Port)+"/tcp")
-		}
-		for _, port := range ports {
-			if _, err := i.run(ctx, "ufw", "allow", port); err != nil {
-				return err
-			}
-		}
-		if _, err := i.run(ctx, "ufw", "--force", "enable"); err != nil {
-			return err
-		}
+	if err := i.configureFirewall(ctx); err != nil {
+		return err
 	}
 	for _, args := range [][]string{
 		{"daemon-reload"},
@@ -366,6 +325,79 @@ func (i *installation) apply(ctx context.Context, stage string) error {
 		}
 	}
 	return nil
+}
+
+// installPackages installs the OS packages the controller and agent depend on,
+// unless the operator opted out. ufw is added only when firewall setup is on.
+func (i *installation) installPackages(ctx context.Context) error {
+	if i.opts.SkipPackages {
+		return nil
+	}
+	log.Info().Msg("installing system packages")
+	if _, err := i.run(ctx, "apt-get", "update", "-qq"); err != nil {
+		return err
+	}
+	packages := []string{"install", "-y", "-qq", "ca-certificates", "fail2ban", "iptables", "unattended-upgrades", "apt-listchanges"}
+	if i.opts.ConfigureFirewall {
+		packages = append(packages, "ufw")
+	}
+	_, err := i.run(ctx, "apt-get", packages...)
+	return err
+}
+
+// ensureUsersAndGroups creates the caddy and service system users and the
+// shared certificate group when they are not already present.
+func (i *installation) ensureUsersAndGroups(ctx context.Context, user string) error {
+	for _, name := range []string{"caddy", user} {
+		if _, err := i.run(ctx, "id", "-u", name); err != nil {
+			if _, err := i.run(ctx, "useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", name); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := i.run(ctx, "getent", "group", "posternproxy-certs"); err != nil {
+		if _, err := i.run(ctx, "groupadd", "--system", "posternproxy-certs"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeSystemFiles renders and installs the systemd units and supporting system
+// files, skipping the controller-only units when installing an agent.
+func (i *installation) writeSystemFiles() error {
+	for _, file := range systemFiles {
+		if i.agentConfig != nil && (file.path == "/etc/systemd/system/posternproxy.service" || strings.HasPrefix(file.path, "/etc/fail2ban/")) {
+			continue
+		}
+		content := strings.ReplaceAll(file.content, "{{managementPort}}", strconv.Itoa(i.opts.Port))
+		if err := i.writeSystemFile(file.path, content, file.mode, file.preserve); err != nil {
+			return err
+		}
+	}
+	if i.agentConfig != nil {
+		return i.writeSystemFile("/etc/systemd/system/posternproxy-agent.service", agentUnit, 0644, false)
+	}
+	return nil
+}
+
+// configureFirewall opens the required ports and enables ufw when firewall
+// setup is requested; the management port is opened only on a controller.
+func (i *installation) configureFirewall(ctx context.Context) error {
+	if !i.opts.ConfigureFirewall {
+		return nil
+	}
+	ports := []string{strconv.Itoa(i.opts.SSHPort) + "/tcp", "80/tcp", "443/tcp", "443/udp"}
+	if i.agentConfig == nil {
+		ports = append(ports, strconv.Itoa(i.opts.Port)+"/tcp")
+	}
+	for _, port := range ports {
+		if _, err := i.run(ctx, "ufw", "allow", port); err != nil {
+			return err
+		}
+	}
+	_, err := i.run(ctx, "ufw", "--force", "enable")
+	return err
 }
 
 func (i installation) writeConfig() error {
