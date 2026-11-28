@@ -86,13 +86,14 @@ The project emphasizes operational features such as SSH-based server provisionin
 
 ## AI Code Generation Hygiene
 Code in this project must read as if a human wrote it. Follow these rules strictly:
-- **No audit-trail citations.** Never reference ticket IDs, checklist items, or audit codes in comments (e.g. "audit item H-3", "fixes #123"). If the reasoning matters, state it plainly.
+- **No audit-trail citations.** Never reference ticket IDs, checklist items, or audit codes in comments (e.g. "audit item H-3", "fixes #123"); `scripts/check` fails the build on them. If the reasoning matters, state it plainly.
 - **No pedagogical comments.** Do not explain what standard library functions do, why constant-time comparison is used, or how HTTP status codes work. Comment only what would surprise a Go developer reading the code for the first time.
 - **No identical code across packages.** If two `cmd/` binaries need the same function, extract it to an `internal/` package immediately — not on the third use.
 - **No uniform templates.** Handlers, services, and tests should reflect the actual complexity of their logic. Do not force every handler into an identical structure when the logic doesn't warrant it.
 - **No justification comments on status codes, middleware placement, or standard patterns.** `http.StatusCreated` does not need a comment explaining what 201 means. Middleware ordering does not need a paragraph if it follows the standard stack.
 
 ## Key Files & Directories
+- `CONTRIBUTING.md` — the step-by-step workflow for a feature or bug fix (spec → decision → implement → check → PR). Start here for how a change moves through the project.
 - `docs/specs/` — active plans, specs, and execution directives. Agents save any plan or spec they create or update here; consult relevant files before starting complex work. Architecture decisions live in `docs/adr/`.
 - `LICENSING.md` + `docs/commercial-licensing.md` — licensing model and commercial options.
 - `CLA.md` — contributor agreement (required for contributions).
