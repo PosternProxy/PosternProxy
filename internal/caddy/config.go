@@ -27,23 +27,9 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	l4Servers := make(map[string]*L4Server)
 
 	// Partition proxy hosts: passthrough (L4), HTTP-only (:80), or normal HTTPS
-	var passthroughHosts []models.ProxyHost
-	var httpOnlyHosts []models.ProxyHost
-	var normalHosts []models.ProxyHost
-	for _, h := range in.ProxyHosts {
-		if !h.Enabled {
-			continue
-		}
-		if err := validateHostNTLM(&h); err != nil {
-			return nil, fmt.Errorf("proxy host %d: %w", h.ID, err)
-		}
-		if h.TLSPassthrough {
-			passthroughHosts = append(passthroughHosts, h)
-		} else if h.HTTPOnly {
-			httpOnlyHosts = append(httpOnlyHosts, h)
-		} else {
-			normalHosts = append(normalHosts, h)
-		}
+	passthroughHosts, httpOnlyHosts, normalHosts, err := partitionProxyHosts(in.ProxyHosts)
+	if err != nil {
+		return nil, err
 	}
 
 	// --- Normal proxy hosts ---
@@ -52,105 +38,39 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	// does NOT force SSL is also served directly over plain HTTP (:80) so it
 	// works immediately without any certificate. SSL-forced hosts are not put on
 	// :80 directly — the :80 redirect catch-all sends them to HTTPS.
-	var http80Routes []*Route
-	for i := range normalHosts {
-		h := &normalHosts[i]
-		var al *models.AccessList
-		if h.AccessListID != nil {
-			al = in.accessListByID(*h.AccessListID)
-		}
-
-		serveHTTPS := h.SSLForced || h.CertificateID != nil
-		if serveHTTPS {
-			route, err := BuildProxyHostRoute(h, al)
-			if err != nil {
-				return nil, fmt.Errorf("proxy host %d: %w", h.ID, err)
-			}
-			httpRoutes = append(httpRoutes, route)
-		}
-
-		if !h.SSLForced {
-			route, err := BuildProxyHostRoute(h, al)
-			if err != nil {
-				return nil, fmt.Errorf("proxy host %d (http): %w", h.ID, err)
-			}
-			// When the same host is also on :443, drop the @id here so the two
-			// routes don't collide (Caddy requires @id to be unique).
-			if serveHTTPS {
-				route.ID = ""
-			}
-			http80Routes = append(http80Routes, route)
-		}
+	normalHTTPS, http80Routes, err := buildNormalProxyRoutes(normalHosts, in)
+	if err != nil {
+		return nil, err
 	}
+	httpRoutes = append(httpRoutes, normalHTTPS...)
 
 	// --- HTTP-only proxy hosts → plain :80 routes (no TLS, no redirect) ---
-	for i := range httpOnlyHosts {
-		h := &httpOnlyHosts[i]
-		var al *models.AccessList
-		if h.AccessListID != nil {
-			al = in.accessListByID(*h.AccessListID)
-		}
-		route, err := BuildProxyHostRoute(h, al)
-		if err != nil {
-			return nil, fmt.Errorf("http-only proxy host %d: %w", h.ID, err)
-		}
-		http80Routes = append(http80Routes, route)
+	httpOnly80, err := buildHTTPOnlyRoutes(httpOnlyHosts, in)
+	if err != nil {
+		return nil, err
 	}
+	http80Routes = append(http80Routes, httpOnly80...)
 
 	// --- Redirection hosts ---
 	// Same HTTP/HTTPS split as proxy hosts: served on :443 when SSL is forced or a
 	// certificate is assigned, and directly on :80 when not forced so the redirect
 	// works without a certificate. SSL-forced ones use the :80 redirect catch-all.
-	for i := range in.RedirectionHosts {
-		h := &in.RedirectionHosts[i]
-		if !h.Enabled {
-			continue
-		}
-		serveHTTPS := h.SSLForced || h.CertificateID != nil
-		if serveHTTPS {
-			route, err := BuildRedirectionHostRoute(h, in.optionalAccessList(h.AccessListID))
-			if err != nil {
-				return nil, fmt.Errorf("redirection host %d: %w", h.ID, err)
-			}
-			httpRoutes = append(httpRoutes, route)
-		}
-		if !h.SSLForced {
-			route, err := BuildRedirectionHostRoute(h, in.optionalAccessList(h.AccessListID))
-			if err != nil {
-				return nil, fmt.Errorf("redirection host %d (http): %w", h.ID, err)
-			}
-			if serveHTTPS {
-				route.ID = ""
-			}
-			http80Routes = append(http80Routes, route)
-		}
+	redirHTTPS, redirHTTP80, err := buildRedirectionRoutes(in)
+	if err != nil {
+		return nil, err
 	}
+	httpRoutes = append(httpRoutes, redirHTTPS...)
+	http80Routes = append(http80Routes, redirHTTP80...)
 
 	// --- Dead hosts ---
 	// A parked-domain response should answer over plain HTTP too, so serve dead
 	// hosts on both the :443 and :80 servers.
-	for i := range in.DeadHosts {
-		h := &in.DeadHosts[i]
-		if !h.Enabled {
-			continue
-		}
-		if !h.HTTPOnly {
-			route, err := BuildDeadHostRoute(h, in.ControllerVersion, in.optionalAccessList(h.AccessListID))
-			if err != nil {
-				return nil, fmt.Errorf("dead host %d: %w", h.ID, err)
-			}
-			httpRoutes = append(httpRoutes, route)
-		}
-
-		httpRoute, err := BuildDeadHostRoute(h, in.ControllerVersion, in.optionalAccessList(h.AccessListID))
-		if err != nil {
-			return nil, fmt.Errorf("dead host %d (http): %w", h.ID, err)
-		}
-		if !h.HTTPOnly {
-			httpRoute.ID = ""
-		}
-		http80Routes = append(http80Routes, httpRoute)
+	deadHTTPS, deadHTTP80, err := buildDeadHostRoutes(in)
+	if err != nil {
+		return nil, err
 	}
+	httpRoutes = append(httpRoutes, deadHTTPS...)
+	http80Routes = append(http80Routes, deadHTTP80...)
 
 	// --- Stream hosts (Layer 4) ---
 	for i := range in.StreamHosts {
@@ -304,6 +224,134 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		Admin: &AdminConfig{Listen: "127.0.0.1:2019"},
 		Apps:  apps,
 	}, nil
+}
+
+// partitionProxyHosts splits enabled proxy hosts into TLS-passthrough (L4),
+// HTTP-only (:80), and normal (HTTPS) groups, validating NTLM settings.
+func partitionProxyHosts(hosts []models.ProxyHost) (passthrough, httpOnly, normal []models.ProxyHost, err error) {
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		if err := validateHostNTLM(&h); err != nil {
+			return nil, nil, nil, fmt.Errorf("proxy host %d: %w", h.ID, err)
+		}
+		if h.TLSPassthrough {
+			passthrough = append(passthrough, h)
+		} else if h.HTTPOnly {
+			httpOnly = append(httpOnly, h)
+		} else {
+			normal = append(normal, h)
+		}
+	}
+	return passthrough, httpOnly, normal, nil
+}
+
+// buildNormalProxyRoutes serves each host over HTTPS (:443) when it forces SSL
+// or has a certificate, and directly over :80 when it does not force SSL so it
+// works without a certificate; the shared @id is dropped from the :80 copy.
+func buildNormalProxyRoutes(normalHosts []models.ProxyHost, in *BuildInput) ([]*Route, []*Route, error) {
+	var https, http80 []*Route
+	for i := range normalHosts {
+		h := &normalHosts[i]
+		var al *models.AccessList
+		if h.AccessListID != nil {
+			al = in.accessListByID(*h.AccessListID)
+		}
+		serveHTTPS := h.SSLForced || h.CertificateID != nil
+		if serveHTTPS {
+			route, err := BuildProxyHostRoute(h, al)
+			if err != nil {
+				return nil, nil, fmt.Errorf("proxy host %d: %w", h.ID, err)
+			}
+			https = append(https, route)
+		}
+		if !h.SSLForced {
+			route, err := BuildProxyHostRoute(h, al)
+			if err != nil {
+				return nil, nil, fmt.Errorf("proxy host %d (http): %w", h.ID, err)
+			}
+			if serveHTTPS {
+				route.ID = ""
+			}
+			http80 = append(http80, route)
+		}
+	}
+	return https, http80, nil
+}
+
+func buildHTTPOnlyRoutes(httpOnlyHosts []models.ProxyHost, in *BuildInput) ([]*Route, error) {
+	var http80 []*Route
+	for i := range httpOnlyHosts {
+		h := &httpOnlyHosts[i]
+		var al *models.AccessList
+		if h.AccessListID != nil {
+			al = in.accessListByID(*h.AccessListID)
+		}
+		route, err := BuildProxyHostRoute(h, al)
+		if err != nil {
+			return nil, fmt.Errorf("http-only proxy host %d: %w", h.ID, err)
+		}
+		http80 = append(http80, route)
+	}
+	return http80, nil
+}
+
+// buildRedirectionRoutes mirrors the proxy-host HTTP/HTTPS split for redirects.
+func buildRedirectionRoutes(in *BuildInput) ([]*Route, []*Route, error) {
+	var https, http80 []*Route
+	for i := range in.RedirectionHosts {
+		h := &in.RedirectionHosts[i]
+		if !h.Enabled {
+			continue
+		}
+		serveHTTPS := h.SSLForced || h.CertificateID != nil
+		if serveHTTPS {
+			route, err := BuildRedirectionHostRoute(h, in.optionalAccessList(h.AccessListID))
+			if err != nil {
+				return nil, nil, fmt.Errorf("redirection host %d: %w", h.ID, err)
+			}
+			https = append(https, route)
+		}
+		if !h.SSLForced {
+			route, err := BuildRedirectionHostRoute(h, in.optionalAccessList(h.AccessListID))
+			if err != nil {
+				return nil, nil, fmt.Errorf("redirection host %d (http): %w", h.ID, err)
+			}
+			if serveHTTPS {
+				route.ID = ""
+			}
+			http80 = append(http80, route)
+		}
+	}
+	return https, http80, nil
+}
+
+// buildDeadHostRoutes serves parked-domain responses over both :443 and :80.
+func buildDeadHostRoutes(in *BuildInput) ([]*Route, []*Route, error) {
+	var https, http80 []*Route
+	for i := range in.DeadHosts {
+		h := &in.DeadHosts[i]
+		if !h.Enabled {
+			continue
+		}
+		if !h.HTTPOnly {
+			route, err := BuildDeadHostRoute(h, in.ControllerVersion, in.optionalAccessList(h.AccessListID))
+			if err != nil {
+				return nil, nil, fmt.Errorf("dead host %d: %w", h.ID, err)
+			}
+			https = append(https, route)
+		}
+		httpRoute, err := BuildDeadHostRoute(h, in.ControllerVersion, in.optionalAccessList(h.AccessListID))
+		if err != nil {
+			return nil, nil, fmt.Errorf("dead host %d (http): %w", h.ID, err)
+		}
+		if !h.HTTPOnly {
+			httpRoute.ID = ""
+		}
+		http80 = append(http80, httpRoute)
+	}
+	return https, http80, nil
 }
 
 // BuildInput holds all entities needed to generate the full Caddy config.
