@@ -25,7 +25,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -125,6 +127,7 @@ func main() {
 			step{name: "gocyclo", fetch: true, argv: []string{"go", "run", "github.com/fzipp/gocyclo/cmd/gocyclo@" + gocycloVer, "-over", strconv.Itoa(maxComplexity), "-ignore", `_test\.go`, "cmd", "internal"}},
 			step{name: "file size", fn: fileSizeCheck},
 			step{name: "instructions", fn: instructionBudget},
+			step{name: "adr", fn: adrConsistency},
 			step{name: "go test", fn: func() error { return goTestCheck(race) }},
 		)
 		// G104 (unchecked errors) fires on every deferred Close/io.Copy and
@@ -346,6 +349,74 @@ func instructionBudget() error {
 		return fmt.Errorf("instruction files over budget (IN-3):\n%s", strings.Join(over, "\n"))
 	}
 	return nil
+}
+
+var numberedDocPattern = regexp.MustCompile(`^(\d{4})-.+\.md$`)
+
+// adrConsistency enforces the ADR/evidence numbering invariants (DC-2): ADR
+// numbers are unique and run contiguously from 0001, evidence numbers are
+// unique, and every evidence record points at an existing ADR. It exists
+// because a duplicate ADR number slipped in once; the build now names the
+// offending files instead of leaving the collision to a reader.
+func adrConsistency() error {
+	adrNums, err := numberedDocs("docs/adr")
+	if err != nil {
+		return err
+	}
+	evNums, err := numberedDocs("docs/evidence")
+	if err != nil {
+		return err
+	}
+	var problems []string
+	maxADR := 0
+	for n, files := range adrNums {
+		if len(files) > 1 {
+			problems = append(problems, fmt.Sprintf("  ADR number %04d is reused by: %s", n, strings.Join(files, ", ")))
+		}
+		if n > maxADR {
+			maxADR = n
+		}
+	}
+	for n := 1; n <= maxADR; n++ {
+		if _, ok := adrNums[n]; !ok {
+			problems = append(problems, fmt.Sprintf("  ADR number %04d is missing (numbers run contiguously from 0001)", n))
+		}
+	}
+	for n, files := range evNums {
+		if len(files) > 1 {
+			problems = append(problems, fmt.Sprintf("  evidence number %04d is reused by: %s", n, strings.Join(files, ", ")))
+		}
+		if _, ok := adrNums[n]; !ok {
+			problems = append(problems, fmt.Sprintf("  evidence record %04d (%s) has no matching ADR in docs/adr", n, files[0]))
+		}
+	}
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		return fmt.Errorf("ADR/evidence numbering is inconsistent (DC-2); fix the files below:\n%s", strings.Join(problems, "\n"))
+	}
+	return nil
+}
+
+// numberedDocs maps each NNNN prefix in dir to the NNNN-slug.md files that use
+// it; README.md and other non-matching names are ignored.
+func numberedDocs(dir string) (map[int][]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	nums := map[int][]string{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		m := numberedDocPattern.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		n, _ := strconv.Atoi(m[1])
+		nums[n] = append(nums[n], e.Name())
+	}
+	return nums, nil
 }
 
 // lineCount returns the number of newlines in a file.
