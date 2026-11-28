@@ -142,9 +142,11 @@ what you verified and what you did **not**.
 criteria and these points, not just for a green check. A clean CI run on an
 unfocused or wrongly-scoped change is still a reject.
 
-Some of this is mechanizable — the "AI tells" and a soft PR-size budget can become
-`scripts/check` steps (`sensor`). When a low-quality pattern keeps recurring,
-turn it into a check rather than re-explaining it in review.
+Some of this is now **enforced**: `scripts/check` fails on audit-trail "AI tells"
+in comments (issue-closing phrases, `audit item` / `checklist item` citations).
+The semantic tells (pedagogical comments, uniform templates) and a PR-size budget
+stay review concerns. When a low-quality pattern keeps recurring, turn it into a
+check (`sensor`) rather than re-explaining it in review.
 
 ## Keeping the project honest over time
 

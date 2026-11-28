@@ -21,6 +21,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -128,6 +130,7 @@ func main() {
 			step{name: "file size", fn: fileSizeCheck},
 			step{name: "instructions", fn: instructionBudget},
 			step{name: "adr", fn: adrConsistency},
+			step{name: "ai-hygiene", fn: aiHygiene},
 			step{name: "go test", fn: func() error { return goTestCheck(race) }},
 		)
 		// G104 (unchecked errors) fires on every deferred Close/io.Copy and
@@ -393,6 +396,61 @@ func adrConsistency() error {
 	if len(problems) > 0 {
 		sort.Strings(problems)
 		return fmt.Errorf("ADR/evidence numbering is inconsistent (DC-2); fix the files below:\n%s", strings.Join(problems, "\n"))
+	}
+	return nil
+}
+
+// aiTells are the mechanical "AI code-generation" markers AGENTS.md bans from
+// comments: an audit trail belongs in the PR, not the source. Kept deliberately
+// narrow (issue-closing phrases and audit/checklist citations) so it does not
+// fire on legitimate "why" comments; the semantic tells stay a review concern.
+var aiTells = []struct {
+	re  *regexp.Regexp
+	msg string
+}{
+	{regexp.MustCompile(`(?i)\b(fix(es|ed)?|close[sd]?|resolve[sd]?)\s+#\d+`), "issue-closing reference — put it in the PR or commit, not a code comment"},
+	{regexp.MustCompile(`(?i)\b(audit|checklist)\s+item\b`), "audit-trail citation — state the reasoning plainly instead"},
+}
+
+// aiHygiene fails when a Go comment under cmd/ or internal/ carries one of the
+// banned audit-trail markers (AGENTS.md "AI Code Generation Hygiene"). It parses
+// comments so matches in string literals or code are not flagged, and names the
+// file, line, and offending text so the fix is obvious.
+func aiHygiene() error {
+	var findings []string
+	for _, root := range goDirs {
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(p, ".go") {
+				return nil
+			}
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, p, nil, parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			for _, group := range file.Comments {
+				for _, comment := range group.List {
+					for _, tell := range aiTells {
+						if tell.re.MatchString(comment.Text) {
+							line := fset.Position(comment.Pos()).Line
+							text := strings.TrimSpace(strings.Trim(comment.Text, "/*"))
+							findings = append(findings, fmt.Sprintf("  %s:%d: %s\n    %q", filepath.ToSlash(p), line, tell.msg, text))
+						}
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if len(findings) > 0 {
+		sort.Strings(findings)
+		return fmt.Errorf("AI code-generation hygiene (AGENTS.md); remove these from comments:\n%s", strings.Join(findings, "\n"))
 	}
 	return nil
 }

@@ -86,7 +86,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 
 ## AI Code Generation Hygiene
 Code in this project must read as if a human wrote it. Follow these rules strictly:
-- **No audit-trail citations.** Never reference ticket IDs, checklist items, or audit codes in comments (e.g. "audit item H-3", "fixes #123"). If the reasoning matters, state it plainly.
+- **No audit-trail citations.** Never reference ticket IDs, checklist items, or audit codes in comments (e.g. "audit item H-3", "fixes #123"); `scripts/check` fails the build on them. If the reasoning matters, state it plainly.
 - **No pedagogical comments.** Do not explain what standard library functions do, why constant-time comparison is used, or how HTTP status codes work. Comment only what would surprise a Go developer reading the code for the first time.
 - **No identical code across packages.** If two `cmd/` binaries need the same function, extract it to an `internal/` package immediately — not on the third use.
 - **No uniform templates.** Handlers, services, and tests should reflect the actual complexity of their logic. Do not force every handler into an identical structure when the logic doesn't warrant it.
