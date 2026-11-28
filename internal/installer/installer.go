@@ -225,37 +225,47 @@ func (i *installation) readExistingConfig() error {
 		if value == "" {
 			continue
 		}
-		switch key {
-		case "POSTERNPROXY_DATA_DIR", "POSTERNPROXY_DB_PATH", "POSTERNPROXY_CERT_DIR":
-			clean := path.Clean(value)
-			if !path.IsAbs(value) || (clean != "/var/lib/posternproxy" && !strings.HasPrefix(clean, "/var/lib/posternproxy/")) {
-				return fmt.Errorf("existing %s uses a custom storage layout; migrate it under /var/lib/posternproxy or retain your existing service setup before using install", key)
-			}
-		case "POSTERNPROXY_LISTEN":
-			if err := config.ValidateManagementAddress(value); err != nil {
-				return fmt.Errorf("existing configuration: %w", err)
-			}
-			host, port, err := net.SplitHostPort(value)
-			if err != nil {
-				return fmt.Errorf("invalid management address in existing configuration: %w", err)
-			}
-			i.opts.Port, err = strconv.Atoi(port)
-			if err != nil || i.opts.Port < 1 || i.opts.Port > 65535 {
-				return fmt.Errorf("invalid management port in existing configuration")
-			}
-			if host == "" || host == "0.0.0.0" {
-				host = "127.0.0.1"
-			} else if host == "::" {
-				host = "::1"
-			}
-			i.controllerURL = "http://" + net.JoinHostPort(host, port) + "/api/version"
-		case "POSTERNPROXY_CADDY_API":
-			u, err := url.Parse(value)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-				return fmt.Errorf("invalid Caddy API URL in existing configuration")
-			}
-			i.caddyURL = strings.TrimRight(value, "/") + "/config/"
+		if err := i.applyConfigLine(key, value); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// applyConfigLine applies one key/value from an existing config.env, validating
+// the storage layout and the management and Caddy API addresses, and recording
+// the derived controller and Caddy URLs.
+func (i *installation) applyConfigLine(key, value string) error {
+	switch key {
+	case "POSTERNPROXY_DATA_DIR", "POSTERNPROXY_DB_PATH", "POSTERNPROXY_CERT_DIR":
+		clean := path.Clean(value)
+		if !path.IsAbs(value) || (clean != "/var/lib/posternproxy" && !strings.HasPrefix(clean, "/var/lib/posternproxy/")) {
+			return fmt.Errorf("existing %s uses a custom storage layout; migrate it under /var/lib/posternproxy or retain your existing service setup before using install", key)
+		}
+	case "POSTERNPROXY_LISTEN":
+		if err := config.ValidateManagementAddress(value); err != nil {
+			return fmt.Errorf("existing configuration: %w", err)
+		}
+		host, port, err := net.SplitHostPort(value)
+		if err != nil {
+			return fmt.Errorf("invalid management address in existing configuration: %w", err)
+		}
+		i.opts.Port, err = strconv.Atoi(port)
+		if err != nil || i.opts.Port < 1 || i.opts.Port > 65535 {
+			return fmt.Errorf("invalid management port in existing configuration")
+		}
+		if host == "" || host == "0.0.0.0" {
+			host = "127.0.0.1"
+		} else if host == "::" {
+			host = "::1"
+		}
+		i.controllerURL = "http://" + net.JoinHostPort(host, port) + "/api/version"
+	case "POSTERNPROXY_CADDY_API":
+		u, err := url.Parse(value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("invalid Caddy API URL in existing configuration")
+		}
+		i.caddyURL = strings.TrimRight(value, "/") + "/config/"
 	}
 	return nil
 }

@@ -73,10 +73,7 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 		return err
 	}
 	defer manager.Disconnect()
-	if service, err := manager.OpenService(other); err == nil {
-		service.Close()
-		return fmt.Errorf("controller and agent services cannot share ownership of Caddy on the same Windows machine")
-	} else if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+	if err := ensureNoConflictingService(manager, other); err != nil {
 		return err
 	}
 	services, err := windowsServices(manager, role, bin, definitions)
@@ -91,11 +88,7 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	if err := stopWindowsServices(ctx, services); err != nil {
 		return err
 	}
-	appSID, err := serviceSID(role)
-	if err != nil {
-		return err
-	}
-	caddySID, err := serviceSID(platformservice.CaddyName)
+	appSID, caddySID, err := resolveServiceSIDs(role)
 	if err != nil {
 		return err
 	}
@@ -124,6 +117,31 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	}
 	log.Info().Str("actor", "administrator").Str("action", "windows_install").Str("service", role).Str("version", version).Msg("Windows services installed; agent readiness requires controller acknowledgement")
 	return nil
+}
+
+// ensureNoConflictingService fails the install when the opposite role (agent vs
+// controller) already owns a service, so the two cannot contend for Caddy.
+func ensureNoConflictingService(manager *mgr.Mgr, other string) error {
+	if service, err := manager.OpenService(other); err == nil {
+		service.Close()
+		return fmt.Errorf("controller and agent services cannot share ownership of Caddy on the same Windows machine")
+	} else if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return err
+	}
+	return nil
+}
+
+// resolveServiceSIDs returns the service SIDs for this role and for Caddy.
+func resolveServiceSIDs(role string) (appSID, caddySID string, err error) {
+	appSID, err = serviceSID(role)
+	if err != nil {
+		return "", "", err
+	}
+	caddySID, err = serviceSID(platformservice.CaddyName)
+	if err != nil {
+		return "", "", err
+	}
+	return appSID, caddySID, nil
 }
 
 // replaceWindowsBinaries swaps the staged controller (or agent), Caddy, and —

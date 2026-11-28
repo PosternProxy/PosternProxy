@@ -48,33 +48,8 @@ func Dispatch(args []string, name string, run func(context.Context) error) (bool
 	if !isService {
 		return true, fmt.Errorf("service mode must be started through Windows Service Control Manager")
 	}
-	for _, variable := range os.Environ() {
-		key, _, _ := strings.Cut(variable, "=")
-		if strings.HasPrefix(key, "POSTERNPROXY_") {
-			if err := os.Unsetenv(key); err != nil {
-				return true, err
-			}
-		}
-	}
-	for key, value := range d.Environment {
-		if err := os.Setenv(key, value); err != nil {
-			return true, err
-		}
-	}
-	if d.BootstrapPath != "" {
-		bootstrap, err := ReadDefinition(d.BootstrapPath)
-		if err == nil {
-			if bootstrap.Name != d.Name {
-				return true, fmt.Errorf("bootstrap service role mismatch")
-			}
-			for key, value := range bootstrap.Environment {
-				if err := os.Setenv(key, value); err != nil {
-					return true, err
-				}
-			}
-		} else if !os.IsNotExist(err) {
-			return true, err
-		}
+	if err := applyServiceEnvironment(d); err != nil {
+		return true, err
 	}
 	file, err := os.OpenFile(d.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
@@ -86,6 +61,41 @@ func Dispatch(args []string, name string, run func(context.Context) error) (bool
 		run = func(ctx context.Context) error { return runCaddy(ctx, d, file) }
 	}
 	return true, svc.Run(d.Name, &serviceHandler{run: run})
+}
+
+// applyServiceEnvironment clears inherited POSTERNPROXY_* variables, then applies
+// the definition's environment and any one-time bootstrap environment, enforcing
+// that a bootstrap definition matches the service role.
+func applyServiceEnvironment(d Definition) error {
+	for _, variable := range os.Environ() {
+		key, _, _ := strings.Cut(variable, "=")
+		if strings.HasPrefix(key, "POSTERNPROXY_") {
+			if err := os.Unsetenv(key); err != nil {
+				return err
+			}
+		}
+	}
+	for key, value := range d.Environment {
+		if err := os.Setenv(key, value); err != nil {
+			return err
+		}
+	}
+	if d.BootstrapPath != "" {
+		bootstrap, err := ReadDefinition(d.BootstrapPath)
+		if err == nil {
+			if bootstrap.Name != d.Name {
+				return fmt.Errorf("bootstrap service role mismatch")
+			}
+			for key, value := range bootstrap.Environment {
+				if err := os.Setenv(key, value); err != nil {
+					return err
+				}
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 type serviceHandler struct{ run func(context.Context) error }
