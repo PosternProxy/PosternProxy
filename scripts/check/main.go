@@ -43,9 +43,11 @@ const (
 
 // Maintainability limits (MT-2). maxComplexity is an adoption ceiling that
 // ratchets down as hotspots are refactored, so complexity can only improve.
-// Target ~20 over time (15 aspirational); the remaining functions (a cluster at
-// 24: RestorePortable, installSystemdAgent, installWindows) are mostly flat
-// orchestration, where further extraction trades readability for the metric.
+// 24 is the settled target: the functions sitting here (RestorePortable,
+// installSystemdAgent, installWindows) are flat orchestration — long sequences
+// of guarded calls, not complex logic — so further extraction would trade
+// readability for the metric. Lower this only if a genuine refactor simplifies
+// one of them; it is not a number to force toward.
 const (
 	maxFileLines  = 700
 	maxComplexity = 24
