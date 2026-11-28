@@ -70,7 +70,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - Use `context.Context` for cancellation, deadlines, and request values.
 - Prefer table-driven tests.
 - Shared logic used by both `cmd/posternproxy` and `cmd/posternproxy-agent` must live in an `internal/` package — never duplicate functions between binaries.
-- Respect the package import boundaries enforced by `internal/architecture/boundaries_test.go` (ADR 0010); do not add a cross-layer import it forbids.
+- Respect the package import boundaries enforced by `internal/architecture/boundaries_test.go` (ADR 0014); do not add a cross-layer import it forbids.
 
 **Frontend (Vue 3 + TypeScript + Tailwind):**
 - Use `<script setup>` and Composition API.

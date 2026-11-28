@@ -27,6 +27,9 @@ provided for the latest Beta release and the current `master` branch only.
 
 ## Security Architecture
 
+The [threat model](docs/security.md) enumerates the assets, trust boundaries, and
+the control for each attack surface. In summary:
+
 - Management access uses short-lived JWT access tokens, refresh cookies, CSRF
   protection, bcrypt password hashes, and tighter rate limiting on login and
   agent authentication endpoints.
@@ -49,4 +52,4 @@ provided for the latest Beta release and the current `master` branch only.
 See [Security Hardening](docs/content/administration/security-hardening.md) for
 deployment guidance and verification commands. Some planned hardening work is
 described in [Beta limitations](docs/content/administration/beta-limitations.md)
-and tracked in `.agentplans/beta-exit-development-index.md`.
+and recorded as architecture decision records under `docs/adr/`.

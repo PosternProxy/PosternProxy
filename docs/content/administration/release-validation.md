@@ -5,7 +5,7 @@ weight: 7
 
 # Release validation
 
-The beta-exit work is tracked in `.agentplans/beta-exit-development-index.md`.
+The beta-exit work is recorded as architecture decision records under `docs/adr/`.
 Passing the development checks below establishes a foundation; it does not remove
 beta status or close the authentication, provisioning, synchronization,
 certificate, and recovery blockers.
