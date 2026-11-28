@@ -46,32 +46,8 @@ func Read(r io.Reader) ([]byte, error) {
 }
 
 func Validate(p Pair, domains []string) (*x509.Certificate, error) {
-	if len(p.Certificate) > MaxPEMSize || len(p.Key) > MaxPEMSize {
-		return nil, fmt.Errorf("certificate material exceeds size limit")
-	}
-	for kind, raw := range [][]byte{p.Certificate, p.Key} {
-		remaining := bytes.TrimSpace(raw)
-		blocks := 0
-		if len(remaining) == 0 {
-			return nil, fmt.Errorf("empty PEM data")
-		}
-		for len(remaining) > 0 {
-			if !bytes.HasPrefix(remaining, []byte("-----BEGIN ")) {
-				return nil, fmt.Errorf("invalid data outside PEM block")
-			}
-			block, rest := pem.Decode(remaining)
-			if block == nil {
-				return nil, fmt.Errorf("invalid PEM block")
-			}
-			blocks++
-			if kind == 0 && block.Type != "CERTIFICATE" {
-				return nil, fmt.Errorf("certificate chain contains an unexpected PEM block")
-			}
-			if kind == 1 && (blocks != 1 || (block.Type != "PRIVATE KEY" && block.Type != "RSA PRIVATE KEY" && block.Type != "EC PRIVATE KEY")) {
-				return nil, fmt.Errorf("expected exactly one unencrypted private-key PEM block")
-			}
-			remaining = bytes.TrimSpace(rest)
-		}
+	if err := validatePEMStructure(p); err != nil {
+		return nil, err
 	}
 	pair, err := tls.X509KeyPair(p.Certificate, p.Key)
 	if err != nil {
@@ -92,6 +68,50 @@ func Validate(p Pair, domains []string) (*x509.Certificate, error) {
 	if now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
 		return nil, fmt.Errorf("certificate is outside its validity period")
 	}
+	if err := verifyDomainCoverage(leaf, domains); err != nil {
+		return nil, err
+	}
+	return leaf, nil
+}
+
+// validatePEMStructure checks the pair is within the size limit, that the
+// certificate is only CERTIFICATE blocks, and that the key is exactly one
+// unencrypted private-key block, with no data outside the PEM blocks.
+func validatePEMStructure(p Pair) error {
+	if len(p.Certificate) > MaxPEMSize || len(p.Key) > MaxPEMSize {
+		return fmt.Errorf("certificate material exceeds size limit")
+	}
+	for kind, raw := range [][]byte{p.Certificate, p.Key} {
+		remaining := bytes.TrimSpace(raw)
+		blocks := 0
+		if len(remaining) == 0 {
+			return fmt.Errorf("empty PEM data")
+		}
+		for len(remaining) > 0 {
+			if !bytes.HasPrefix(remaining, []byte("-----BEGIN ")) {
+				return fmt.Errorf("invalid data outside PEM block")
+			}
+			block, rest := pem.Decode(remaining)
+			if block == nil {
+				return fmt.Errorf("invalid PEM block")
+			}
+			blocks++
+			if kind == 0 && block.Type != "CERTIFICATE" {
+				return fmt.Errorf("certificate chain contains an unexpected PEM block")
+			}
+			if kind == 1 && (blocks != 1 || (block.Type != "PRIVATE KEY" && block.Type != "RSA PRIVATE KEY" && block.Type != "EC PRIVATE KEY")) {
+				return fmt.Errorf("expected exactly one unencrypted private-key PEM block")
+			}
+			remaining = bytes.TrimSpace(rest)
+		}
+	}
+	return nil
+}
+
+// verifyDomainCoverage ensures the leaf certificate covers every requested
+// domain. A wildcard request must match one of the certificate's DNS names
+// exactly; other domains go through the standard hostname verification.
+func verifyDomainCoverage(leaf *x509.Certificate, domains []string) error {
 	for _, domain := range domains {
 		if strings.HasPrefix(domain, "*.") {
 			covered := false
@@ -99,13 +119,13 @@ func Validate(p Pair, domains []string) (*x509.Certificate, error) {
 				covered = covered || strings.EqualFold(domain, name)
 			}
 			if !covered {
-				return nil, fmt.Errorf("certificate does not cover requested wildcard")
+				return fmt.Errorf("certificate does not cover requested wildcard")
 			}
 		} else if err := leaf.VerifyHostname(domain); err != nil {
-			return nil, fmt.Errorf("certificate does not cover requested domain: %w", err)
+			return fmt.Errorf("certificate does not cover requested domain: %w", err)
 		}
 	}
-	return leaf, nil
+	return nil
 }
 
 func Name(id int64, p Pair) string {
@@ -214,42 +234,60 @@ func stage(root, name string, cert, key []byte, dirMode, fileMode os.FileMode) (
 	}
 	final := filepath.Join(root, name)
 	if info, err := os.Lstat(final); err == nil {
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("unsafe existing certificate directory")
-		}
-		for n, base := range []string{"cert.pem", "key.pem"} {
-			if err := noSymlinks(filepath.Join(final, base)); err != nil {
-				return "", err
-			}
-			actual, err := os.ReadFile(filepath.Join(final, base)) // #nosec G304 -- path is within the server's own certificate store, not request input
-			want := cert
-			if n == 1 {
-				want = key
-			}
-			if err != nil || !bytes.Equal(actual, want) {
-				return "", fmt.Errorf("existing runtime certificate pair is inconsistent")
-			}
-			if err := os.Chmod(filepath.Join(final, base), fileMode); err != nil {
-				return "", err
-			}
-			if dirMode == 0750 {
-				if err := runtimeGroup(filepath.Join(final, base)); err != nil {
-					return "", err
-				}
-			}
-		}
-		if err := os.Chmod(final, dirMode); err != nil {
-			return "", err
-		}
-		if dirMode == 0750 {
-			if err := runtimeGroup(final); err != nil {
-				return "", err
-			}
-		}
-		return final, nil
+		return reconcileExistingDir(final, info, cert, key, dirMode, fileMode)
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
+	return stageNewDir(root, final, cert, key, dirMode, fileMode)
+}
+
+// applyRuntimeGroup assigns the runtime group to path when staging into the
+// group-readable runtime tree (dirMode 0750); for any other mode it is a no-op.
+func applyRuntimeGroup(path string, dirMode os.FileMode) error {
+	if dirMode == 0750 {
+		return runtimeGroup(path)
+	}
+	return nil
+}
+
+// reconcileExistingDir verifies that an already-present certificate directory
+// holds exactly the expected pair, then re-applies the requested modes and
+// runtime group. Staging the same pair again is therefore idempotent.
+func reconcileExistingDir(final string, info os.FileInfo, cert, key []byte, dirMode, fileMode os.FileMode) (string, error) {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("unsafe existing certificate directory")
+	}
+	for n, base := range []string{"cert.pem", "key.pem"} {
+		if err := noSymlinks(filepath.Join(final, base)); err != nil {
+			return "", err
+		}
+		actual, err := os.ReadFile(filepath.Join(final, base)) // #nosec G304 -- path is within the server's own certificate store, not request input
+		want := cert
+		if n == 1 {
+			want = key
+		}
+		if err != nil || !bytes.Equal(actual, want) {
+			return "", fmt.Errorf("existing runtime certificate pair is inconsistent")
+		}
+		if err := os.Chmod(filepath.Join(final, base), fileMode); err != nil {
+			return "", err
+		}
+		if err := applyRuntimeGroup(filepath.Join(final, base), dirMode); err != nil {
+			return "", err
+		}
+	}
+	if err := os.Chmod(final, dirMode); err != nil {
+		return "", err
+	}
+	if err := applyRuntimeGroup(final, dirMode); err != nil {
+		return "", err
+	}
+	return final, nil
+}
+
+// stageNewDir writes the pair into a private temp directory, applies the modes
+// and runtime group, fsyncs, and atomically renames it into place.
+func stageNewDir(root, final string, cert, key []byte, dirMode, fileMode os.FileMode) (result string, err error) {
 	tmp, err := os.MkdirTemp(root, ".stage-*")
 	if err != nil {
 		return "", err
@@ -277,19 +315,15 @@ func stage(root, name string, cert, key []byte, dirMode, fileMode os.FileMode) (
 				return "", err
 			}
 		}
-		if dirMode == 0750 {
-			if err := runtimeGroup(filepath.Join(tmp, base)); err != nil {
-				return "", err
-			}
+		if err := applyRuntimeGroup(filepath.Join(tmp, base), dirMode); err != nil {
+			return "", err
 		}
 	}
 	if err := os.Chmod(tmp, dirMode); err != nil {
 		return "", err
 	}
-	if dirMode == 0750 {
-		if err := runtimeGroup(tmp); err != nil {
-			return "", err
-		}
+	if err := applyRuntimeGroup(tmp, dirMode); err != nil {
+		return "", err
 	}
 	if err := syncDirectory(tmp); err != nil {
 		return "", err

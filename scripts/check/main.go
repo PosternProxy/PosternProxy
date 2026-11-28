@@ -43,11 +43,11 @@ const (
 
 // Maintainability limits (MT-2). maxComplexity is an adoption ceiling that
 // ratchets down as hotspots are refactored, so complexity can only improve.
-// Target ~20 over time (15 aspirational); the next hotspots are installWindows
-// (38) and installation.apply (35).
+// Target ~20 over time (15 aspirational); the next hotspots are a cluster at 25
+// (installWindows, buildCustomHeadersHandler, BuildFullConfig).
 const (
 	maxFileLines  = 700
-	maxComplexity = 40
+	maxComplexity = 26
 )
 
 // Go code the checks apply to. Excludes the vendored frontend node_modules and

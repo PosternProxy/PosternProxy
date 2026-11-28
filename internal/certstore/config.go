@@ -40,21 +40,9 @@ func StageConfig(raw json.RawMessage, material []Material, root string) (json.Ra
 			return nil, nil, err
 		}
 	}
-	byName := make(map[string]Material)
-	ids := make(map[int64]bool)
-	for _, entry := range material {
-		if entry.ID <= 0 || ids[entry.ID] {
-			return nil, nil, fmt.Errorf("invalid certificate identity")
-		}
-		ids[entry.ID] = true
-		if _, err := Validate(entry.Pair, nil); err != nil {
-			return nil, nil, err
-		}
-		name := Name(entry.ID, entry.Pair)
-		if _, exists := byName[name]; exists {
-			return nil, nil, fmt.Errorf("duplicate certificate material")
-		}
-		byName[name] = entry
+	byName, err := indexMaterial(material)
+	if err != nil {
+		return nil, nil, err
 	}
 	keep := make(map[string]bool)
 	for n, file := range files {
@@ -100,6 +88,29 @@ func StageConfig(raw json.RawMessage, material []Material, root string) (json.Ra
 	}
 	result, err := json.Marshal(config)
 	return result, keep, err
+}
+
+// indexMaterial validates the delivered certificate material and indexes it by
+// managed certificate name, rejecting non-positive, duplicate, or invalid
+// identities and duplicate material.
+func indexMaterial(material []Material) (map[string]Material, error) {
+	byName := make(map[string]Material)
+	ids := make(map[int64]bool)
+	for _, entry := range material {
+		if entry.ID <= 0 || ids[entry.ID] {
+			return nil, fmt.Errorf("invalid certificate identity")
+		}
+		ids[entry.ID] = true
+		if _, err := Validate(entry.Pair, nil); err != nil {
+			return nil, err
+		}
+		name := Name(entry.ID, entry.Pair)
+		if _, exists := byName[name]; exists {
+			return nil, fmt.Errorf("duplicate certificate material")
+		}
+		byName[name] = entry
+	}
+	return byName, nil
 }
 
 func decodeObject(raw json.RawMessage, dest *map[string]json.RawMessage) error {

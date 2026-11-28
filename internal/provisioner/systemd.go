@@ -68,17 +68,9 @@ func installSystemdAgent(input ProvisionInput, c *sshClient, log func(string)) e
 			return err
 		}
 	}
-	output, err = c.output("id -u")
+	prefix, err := remotePrivilegePrefix(c)
 	if err != nil {
 		return err
-	}
-	prefix := ""
-	if strings.TrimSpace(string(output)) != "0" {
-		output, err = c.output("sudo -n id -u")
-		if err != nil || strings.TrimSpace(string(output)) != "0" {
-			return fmt.Errorf("remote SSH account requires root or passwordless sudo")
-		}
-		prefix = "sudo -n "
 	}
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
@@ -94,22 +86,9 @@ func installSystemdAgent(input ProvisionInput, c *sshClient, log func(string)) e
 		}
 	}()
 	log("Uploading verified Linux/" + arch + " agent and pinned Caddy; no remote compiler is needed.")
-	var checksums strings.Builder
-	for _, asset := range []struct{ name, path string }{{"posternproxy-agent", agentPath}, {"caddy", caddyPath}} {
-		f, err := os.Open(asset.path)
-		if err != nil {
-			return err
-		}
-		hash := sha256.New()
-		uploadErr := c.upload(dir+"/"+asset.name, io.TeeReader(f, hash))
-		closeErr := f.Close()
-		if uploadErr != nil {
-			return uploadErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		fmt.Fprintf(&checksums, "%x  %s\n", hash.Sum(nil), asset.name)
+	checksums, err := uploadProvisionArtifacts(c, dir, agentPath, caddyPath)
+	if err != nil {
+		return err
 	}
 	config, err := json.Marshal(agentconfig.Config{ControllerURL: input.ControllerURL, Token: input.AgentToken, ServerID: input.ServerID})
 	if err != nil {
@@ -118,23 +97,14 @@ func installSystemdAgent(input ProvisionInput, c *sshClient, log func(string)) e
 	if err := c.upload(dir+"/agent.json", bytes.NewReader(config)); err != nil {
 		return err
 	}
-	if err := c.upload(dir+"/checksums.txt", strings.NewReader(checksums.String())); err != nil {
+	if err := c.upload(dir+"/checksums.txt", strings.NewReader(checksums)); err != nil {
 		return err
 	}
 	if err := c.run("chmod 0700 -- "+shellQuote(dir+"/posternproxy-agent"), io.Discard); err != nil {
 		return err
 	}
-	if input.Version != "" {
-		output, err := c.output(shellQuote(dir+"/posternproxy-agent") + " version")
-		if err != nil {
-			return fmt.Errorf("agent artifact cannot report its version; use the matching bundle")
-		}
-		var identity struct {
-			Version string `json:"version"`
-		}
-		if err := json.Unmarshal(output, &identity); err != nil || identity.Version != input.Version {
-			return fmt.Errorf("agent artifact version does not match the controller; use the same release bundle")
-		}
+	if err := verifyRemoteAgentVersion(c, dir, input.Version); err != nil {
+		return err
 	}
 	writer := &lineWriter{onLine: log}
 	err = c.run(prefix+shellQuote(dir+"/posternproxy-agent")+" install --config-file "+shellQuote(dir+"/agent.json")+" --assets-dir "+shellQuote(dir), writer)
@@ -143,6 +113,67 @@ func installSystemdAgent(input ProvisionInput, c *sshClient, log func(string)) e
 		return fmt.Errorf("remote agent installer failed: %w", err)
 	}
 	log("Remote services installed; waiting for authenticated configuration application.")
+	return nil
+}
+
+// remotePrivilegePrefix returns the command prefix needed to run provisioning
+// steps as root: empty when the SSH account is already root, "sudo -n " when it
+// has passwordless sudo, and an error when neither holds.
+func remotePrivilegePrefix(c *sshClient) (string, error) {
+	output, err := c.output("id -u")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(string(output)) == "0" {
+		return "", nil
+	}
+	output, err = c.output("sudo -n id -u")
+	if err != nil || strings.TrimSpace(string(output)) != "0" {
+		return "", fmt.Errorf("remote SSH account requires root or passwordless sudo")
+	}
+	return "sudo -n ", nil
+}
+
+// uploadProvisionArtifacts uploads the agent and Caddy binaries into the staging
+// directory, hashing each as it streams, and returns the sha256 manifest.
+func uploadProvisionArtifacts(c *sshClient, dir, agentPath, caddyPath string) (string, error) {
+	var checksums strings.Builder
+	for _, asset := range []struct{ name, path string }{{"posternproxy-agent", agentPath}, {"caddy", caddyPath}} {
+		f, err := os.Open(asset.path)
+		if err != nil {
+			return "", err
+		}
+		hash := sha256.New()
+		uploadErr := c.upload(dir+"/"+asset.name, io.TeeReader(f, hash))
+		closeErr := f.Close()
+		if uploadErr != nil {
+			return "", uploadErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
+		fmt.Fprintf(&checksums, "%x  %s\n", hash.Sum(nil), asset.name)
+	}
+	return checksums.String(), nil
+}
+
+// verifyRemoteAgentVersion confirms the uploaded agent reports the controller's
+// version, rejecting a mismatched or unversioned artifact. An empty version
+// (development build) skips the check.
+func verifyRemoteAgentVersion(c *sshClient, dir, version string) error {
+	if version == "" {
+		return nil
+	}
+	output, err := c.output(shellQuote(dir+"/posternproxy-agent") + " version")
+	if err != nil {
+		return fmt.Errorf("agent artifact cannot report its version; use the matching bundle")
+	}
+	var identity struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(output, &identity); err != nil || identity.Version != version {
+		return fmt.Errorf("agent artifact version does not match the controller; use the same release bundle")
+	}
 	return nil
 }
 

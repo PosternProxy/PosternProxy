@@ -188,35 +188,9 @@ func (s *CaddySyncService) prepareCertificates(input *caddy.BuildInput, runtimeD
 		if err != nil {
 			return nil, nil, fmt.Errorf("read required certificate %d: %w", cert.ID, err)
 		}
-		var domains []string
-		addDomains := func(raw json.RawMessage) error {
-			var names []string
-			if err := json.Unmarshal(raw, &names); err != nil {
-				return err
-			}
-			domains = append(domains, names...)
-			return nil
-		}
-		for _, host := range input.ProxyHosts {
-			if host.CertificateID != nil && *host.CertificateID == cert.ID && !host.HTTPOnly && !host.TLSPassthrough {
-				if err := addDomains(host.DomainNames); err != nil {
-					return nil, nil, err
-				}
-			}
-		}
-		for _, host := range input.RedirectionHosts {
-			if host.CertificateID != nil && *host.CertificateID == cert.ID {
-				if err := addDomains(host.DomainNames); err != nil {
-					return nil, nil, err
-				}
-			}
-		}
-		for _, host := range input.DeadHosts {
-			if !host.HTTPOnly && host.CertificateID != nil && *host.CertificateID == cert.ID {
-				if err := addDomains(host.DomainNames); err != nil {
-					return nil, nil, err
-				}
-			}
+		domains, err := collectCertDomains(input, cert.ID)
+		if err != nil {
+			return nil, nil, err
 		}
 		if _, err := certstore.Validate(pair, domains); err != nil {
 			return nil, nil, fmt.Errorf("required certificate %d is invalid: %w", cert.ID, err)
@@ -236,6 +210,43 @@ func (s *CaddySyncService) prepareCertificates(input *caddy.BuildInput, runtimeD
 		files = append(files, agent.CertFile{CertID: cert.ID, CertPEM: pair.Certificate, KeyPEM: pair.Key})
 	}
 	return files, keep, nil
+}
+
+// collectCertDomains gathers the domain names served by every host that uses the
+// given certificate and would present it over TLS (HTTP-only and passthrough
+// proxy hosts, and HTTP-only dead hosts, are excluded).
+func collectCertDomains(input *caddy.BuildInput, certID int64) ([]string, error) {
+	var domains []string
+	addDomains := func(raw json.RawMessage) error {
+		var names []string
+		if err := json.Unmarshal(raw, &names); err != nil {
+			return err
+		}
+		domains = append(domains, names...)
+		return nil
+	}
+	for _, host := range input.ProxyHosts {
+		if host.CertificateID != nil && *host.CertificateID == certID && !host.HTTPOnly && !host.TLSPassthrough {
+			if err := addDomains(host.DomainNames); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, host := range input.RedirectionHosts {
+		if host.CertificateID != nil && *host.CertificateID == certID {
+			if err := addDomains(host.DomainNames); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, host := range input.DeadHosts {
+		if !host.HTTPOnly && host.CertificateID != nil && *host.CertificateID == certID {
+			if err := addDomains(host.DomainNames); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return domains, nil
 }
 
 // Reachable reports whether the local Caddy admin API is responding.
