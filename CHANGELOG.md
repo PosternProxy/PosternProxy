@@ -8,7 +8,7 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 - Enforce the controller's package layering with an architecture test that fails
-  the build on a forbidden import between `internal/` layers (ADR 0010), and
+  the build on a forbidden import between `internal/` layers (ADR 0014), and
   require every HTTP route to declare its auth class so an undeclared entry point
   fails the build and the declaration is checked against real behavior.
 

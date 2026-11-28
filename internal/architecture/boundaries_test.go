@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// This test enforces the package layering recorded in ADR 0010. It parses the
+// This test enforces the package layering recorded in ADR 0014. It parses the
 // direct imports of every production (non-test) Go file under internal/ and
 // cmd/ and fails on any edge the rules forbid. It is deliberately
 // dependency-free: it reads imports with go/parser rather than loading the

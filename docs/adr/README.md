@@ -19,5 +19,6 @@ Status lifecycle: Proposed → Validated / Accepted / Rejected / Superseded by N
 | [0011](0011-caddy-l4-forwarding.md) | Port forwarding is Caddy-L4 only; OS iptables/socat dropped | Accepted |
 | [0012](0012-tls-passthrough-bridge.md) | TLS passthrough via a layer-4 bridge on a reserved port | Accepted |
 | [0013](0013-ntlm-passthrough.md) | NTLM passthrough via a project-maintained fork of `http_ntlm` | Accepted |
+| [0014](0014-enforced-import-boundaries.md) | Package import boundaries enforced by an architecture test | Accepted |
 
 All records were accepted by the owner on 2026-11-27 (GR-7: only a person accepts an ADR). Each links an append-only evidence record under `../evidence/`; the shipped code and tagged releases are the initial evidence.

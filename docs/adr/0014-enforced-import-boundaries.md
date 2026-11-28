@@ -1,4 +1,4 @@
-# 0010. Package import boundaries are enforced by an architecture test
+# 0014. Package import boundaries are enforced by an architecture test
 
 - **Status:** Accepted
 - **Date:** 2026-11-27
@@ -52,4 +52,4 @@ to exercise them.
 
 `internal/architecture/boundaries_test.go` passes under `go run ./scripts/check`.
 Import direction derived from `go list -deps` across `internal/...` and
-`cmd/...`.
+`cmd/...`. See [../evidence/0014-enforced-import-boundaries.md](../evidence/0014-enforced-import-boundaries.md).
