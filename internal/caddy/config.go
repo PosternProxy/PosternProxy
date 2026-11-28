@@ -73,15 +73,7 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	http80Routes = append(http80Routes, deadHTTP80...)
 
 	// --- Stream hosts (Layer 4) ---
-	for i := range in.StreamHosts {
-		h := in.StreamHosts[i]
-		if !h.Enabled {
-			continue
-		}
-		for key, server := range BuildStreamServers(&h) {
-			l4Servers[key] = server
-		}
-	}
+	buildStreamL4Servers(in.StreamHosts, l4Servers)
 
 	// --- TLS passthrough hosts → L4 server on :443 ---
 	// When ANY passthrough host exists we take over port 443 at the L4 layer.
@@ -89,33 +81,11 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	// into the Caddy HTTP app without an explicit :443 listener on that app.
 	hasTLSPassthrough := len(passthroughHosts) > 0
 	if hasTLSPassthrough {
-		l4Routes := make([]*L4Route, 0, len(passthroughHosts)+1)
-
-		// One L4 route per passthrough host (SNI-matched raw TCP proxy).
-		for i := range passthroughHosts {
-			r, err := BuildPassthroughL4Route(&passthroughHosts[i])
-			if err != nil {
-				return nil, fmt.Errorf("tls passthrough host %d: %w", passthroughHosts[i].ID, err)
-			}
-			l4Routes = append(l4Routes, r)
+		server, err := buildPassthroughL4Server(passthroughHosts)
+		if err != nil {
+			return nil, err
 		}
-
-		// Fallthrough route: proxy all non-passthrough SNI traffic to the internal
-		// HTTPS listener, which terminates TLS and serves the HTTP app. PROXY
-		// protocol v2 carries the real client IP across the loopback hop.
-		// (caddy-l4 has no "http" handler, so terminating in place is impossible.)
-		l4Routes = append(l4Routes, &L4Route{
-			Handle: []L4Handler{{
-				Handler:       "proxy",
-				ProxyProtocol: "v2",
-				Upstreams:     []L4Upstream{{Dial: []string{internalHTTPSAddr}}},
-			}},
-		})
-
-		l4Servers["tls_passthrough_443"] = &L4Server{
-			Listen: []string{"0.0.0.0:443"},
-			Routes: l4Routes,
-		}
+		l4Servers["tls_passthrough_443"] = server
 	}
 
 	// --- Build TLS app ---
@@ -223,6 +193,46 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	return &Config{
 		Admin: &AdminConfig{Listen: "127.0.0.1:2019"},
 		Apps:  apps,
+	}, nil
+}
+
+// buildStreamL4Servers adds the Layer-4 servers for every enabled stream host
+// into l4Servers, keyed by listener.
+func buildStreamL4Servers(hosts []models.StreamHost, l4Servers map[string]*L4Server) {
+	for i := range hosts {
+		h := hosts[i]
+		if !h.Enabled {
+			continue
+		}
+		for key, server := range BuildStreamServers(&h) {
+			l4Servers[key] = server
+		}
+	}
+}
+
+// buildPassthroughL4Server builds the L4 server that owns :443 when TLS
+// passthrough hosts exist: one SNI-matched raw-TCP route per passthrough host,
+// then a fallthrough that proxies other SNI traffic to the loopback HTTPS app
+// over PROXY protocol v2 (caddy-l4 has no "http" handler to terminate in place).
+func buildPassthroughL4Server(passthroughHosts []models.ProxyHost) (*L4Server, error) {
+	l4Routes := make([]*L4Route, 0, len(passthroughHosts)+1)
+	for i := range passthroughHosts {
+		r, err := BuildPassthroughL4Route(&passthroughHosts[i])
+		if err != nil {
+			return nil, fmt.Errorf("tls passthrough host %d: %w", passthroughHosts[i].ID, err)
+		}
+		l4Routes = append(l4Routes, r)
+	}
+	l4Routes = append(l4Routes, &L4Route{
+		Handle: []L4Handler{{
+			Handler:       "proxy",
+			ProxyProtocol: "v2",
+			Upstreams:     []L4Upstream{{Dial: []string{internalHTTPSAddr}}},
+		}},
+	})
+	return &L4Server{
+		Listen: []string{"0.0.0.0:443"},
+		Routes: l4Routes,
 	}, nil
 }
 

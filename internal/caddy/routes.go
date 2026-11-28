@@ -599,35 +599,7 @@ func buildCustomHeadersHandler(h *models.ProxyHost) *Handler {
 		Deferred: true,
 	}
 
-	hasReq, hasRes := false, false
-
-	for _, rule := range rules {
-		if rule.Name == "" {
-			continue
-		}
-		switch rule.Direction {
-		case "request":
-			hasReq = true
-			switch rule.Operation {
-			case "set":
-				reqMut.Set[rule.Name] = []string{rule.Value}
-			case "add":
-				reqMut.Add[rule.Name] = append(reqMut.Add[rule.Name], rule.Value)
-			case "delete":
-				reqMut.Delete = append(reqMut.Delete, rule.Name)
-			}
-		case "response":
-			hasRes = true
-			switch rule.Operation {
-			case "set":
-				resMut.Set[rule.Name] = []string{rule.Value}
-			case "add":
-				resMut.Add[rule.Name] = append(resMut.Add[rule.Name], rule.Value)
-			case "delete":
-				resMut.Delete = append(resMut.Delete, rule.Name)
-			}
-		}
-	}
+	hasReq, hasRes := partitionHeaderRules(rules, reqMut, resMut)
 
 	// Inject HSTS if enabled (and not HTTP-only — HSTS over plain HTTP is a no-op).
 	if hstsApplies {
@@ -664,6 +636,40 @@ func buildCustomHeadersHandler(h *models.ProxyHost) *Handler {
 		hdr.Response = resMut
 	}
 	return hdr
+}
+
+// partitionHeaderRules applies each named custom header rule to the request or
+// response mutation according to its operation, reporting whether any rule of
+// each kind was present.
+func partitionHeaderRules(rules []models.CustomHeaderRule, reqMut *HeaderMutation, resMut *ResponseHeaderMutation) (hasReq, hasRes bool) {
+	for _, rule := range rules {
+		if rule.Name == "" {
+			continue
+		}
+		switch rule.Direction {
+		case "request":
+			hasReq = true
+			switch rule.Operation {
+			case "set":
+				reqMut.Set[rule.Name] = []string{rule.Value}
+			case "add":
+				reqMut.Add[rule.Name] = append(reqMut.Add[rule.Name], rule.Value)
+			case "delete":
+				reqMut.Delete = append(reqMut.Delete, rule.Name)
+			}
+		case "response":
+			hasRes = true
+			switch rule.Operation {
+			case "set":
+				resMut.Set[rule.Name] = []string{rule.Value}
+			case "add":
+				resMut.Add[rule.Name] = append(resMut.Add[rule.Name], rule.Value)
+			case "delete":
+				resMut.Delete = append(resMut.Delete, rule.Name)
+			}
+		}
+	}
+	return hasReq, hasRes
 }
 
 func restrictRoute(route *Route, al *models.AccessList) {
