@@ -97,7 +97,6 @@ Code in this project must read as if a human wrote it. Follow these rules strict
 - `LICENSING.md` + `docs/commercial-licensing.md` — licensing model and commercial options.
 - `CLA.md` — contributor agreement (required for contributions).
 - `SECURITY.md` — security policy.
-- `.claude/` — Claude-specific plans and todos (use when working with Claude).
 
 ## When Making Changes
 - Small fixes: implement + test + changelog.
