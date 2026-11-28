@@ -93,6 +93,7 @@ Code in this project must read as if a human wrote it. Follow these rules strict
 - **No justification comments on status codes, middleware placement, or standard patterns.** `http.StatusCreated` does not need a comment explaining what 201 means. Middleware ordering does not need a paragraph if it follows the standard stack.
 
 ## Key Files & Directories
+- `CONTRIBUTING.md` — the step-by-step workflow for a feature or bug fix (spec → decision → implement → check → PR). Start here for how a change moves through the project.
 - `docs/specs/` — active plans, specs, and execution directives. Agents save any plan or spec they create or update here; consult relevant files before starting complex work. Architecture decisions live in `docs/adr/`.
 - `LICENSING.md` + `docs/commercial-licensing.md` — licensing model and commercial options.
 - `CLA.md` — contributor agreement (required for contributions).
