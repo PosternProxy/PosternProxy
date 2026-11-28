@@ -59,14 +59,8 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 	if err != nil {
 		return err
 	}
-	if enrollment == nil {
-		if err := applyWindowsSettings(opts.ConfigFile, definition.Environment); err != nil {
-			return err
-		}
-	} else {
-		definition.Environment["POSTERNPROXY_CONTROLLER_URL"] = enrollment.ControllerURL
-		definition.Environment["POSTERNPROXY_AGENT_TOKEN"] = enrollment.Token
-		definition.Environment["POSTERNPROXY_SERVER_ID"] = strconv.FormatInt(enrollment.ServerID, 10)
+	if err := configureWindowsDefinitionEnv(definition, opts, enrollment); err != nil {
+		return err
 	}
 	manager, err := mgr.Connect()
 	if err != nil {
@@ -116,6 +110,19 @@ func installWindows(ctx context.Context, opts Options, enrollment *agentconfig.C
 		return err
 	}
 	log.Info().Str("actor", "administrator").Str("action", "windows_install").Str("service", role).Str("version", version).Msg("Windows services installed; agent readiness requires controller acknowledgement")
+	return nil
+}
+
+// configureWindowsDefinitionEnv populates the service definition's environment:
+// from the operator's config file for a controller install, or with the
+// controller URL, agent token, and server id for an enrolled agent.
+func configureWindowsDefinitionEnv(definition platformservice.Definition, opts Options, enrollment *agentconfig.Config) error {
+	if enrollment == nil {
+		return applyWindowsSettings(opts.ConfigFile, definition.Environment)
+	}
+	definition.Environment["POSTERNPROXY_CONTROLLER_URL"] = enrollment.ControllerURL
+	definition.Environment["POSTERNPROXY_AGENT_TOKEN"] = enrollment.Token
+	definition.Environment["POSTERNPROXY_SERVER_ID"] = strconv.FormatInt(enrollment.ServerID, 10)
 	return nil
 }
 
