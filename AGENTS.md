@@ -28,19 +28,18 @@ The project emphasizes operational features such as SSH-based server provisionin
 - Preserve dual-licensing model in all licensing-related work.
 
 ## Development Workflow
-- Before starting significant work, review documents in the `.agentplans/` directory for relevant context on current initiatives and priorities.
+- Before starting significant work, review relevant specs in `docs/specs/` and decisions in `docs/adr/` for context on current initiatives and priorities.
 - Update `CHANGELOG.md` (Unreleased section) for user-facing or architectural changes.
 - Run `go run ./scripts/check` (add `-go` or `-frontend` to scope it) before committing non-trivial changes; see the Checks section above.
 - Prefer small, focused changes. Update docs (README, LICENSING.md, etc.) in the same change when behavior shifts.
 - AI agents: keep changes minimal, follow existing patterns, and consider commercial implications of every modification.
 
 ## Working with Plans
-- When agents create, update, or work on plans, task breakdowns, or execution notes, always save the resulting documents to the `.agentplans/` directory.
-- Use clear, descriptive filenames (e.g. `feature-xyz.md` or `task-breakdown-*.md`).
-- Place plans directly in `.agentplans/`; use subdirectories only if they match the existing structure.
-- At the end of any planning activity, ensure updated plans are saved and referenced in the change (e.g. commit message or PR description).
-- `.agentplans/` is the single source of truth for all active and working plans.
-- when plans are fully completed, move the completed plans to `.agentplans/completed`
+- When agents create, update, or work on plans, specs, task breakdowns, or execution notes, save the resulting documents to `docs/specs/`.
+- Use clear, descriptive filenames (e.g. `feature-xyz.md`).
+- `docs/specs/` is the single source of truth for active plans and specs; architecture decisions are recorded as ADRs in `docs/adr/`.
+- At the end of any planning activity, ensure updated specs are saved and referenced in the change (e.g. commit message or PR description).
+- When a plan is fully delivered, keep its spec current and record the outcome (or link it from the relevant ADR) instead of leaving it stale.
 
 ## Security Standards
 - Validate and sanitize all external input at the API boundary.
@@ -50,6 +49,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - Log no secrets, tokens, or credentials.
 - Protect mutating and privileged operations with audit logging (actor, IP, before/after where applicable).
 - Apply least privilege: admin-only routes must use `RequireAdmin`.
+- Every HTTP route must declare its auth class in the route registry (`internal/api/route_auth_test.go`); an undeclared entry point fails the build.
 - Treat agent authentication and provisioning paths as high-security — any change here requires extra scrutiny.
 - Add HSTS, secure headers, CSRF, and rate limiting on management paths; do not remove or weaken them.
 
@@ -70,6 +70,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - Use `context.Context` for cancellation, deadlines, and request values.
 - Prefer table-driven tests.
 - Shared logic used by both `cmd/posternproxy` and `cmd/posternproxy-agent` must live in an `internal/` package — never duplicate functions between binaries.
+- Respect the package import boundaries enforced by `internal/architecture/boundaries_test.go` (ADR 0010); do not add a cross-layer import it forbids.
 
 **Frontend (Vue 3 + TypeScript + Tailwind):**
 - Use `<script setup>` and Composition API.
@@ -92,7 +93,7 @@ Code in this project must read as if a human wrote it. Follow these rules strict
 - **No justification comments on status codes, middleware placement, or standard patterns.** `http.StatusCreated` does not need a comment explaining what 201 means. Middleware ordering does not need a paragraph if it follows the standard stack.
 
 ## Key Files & Directories
-- `.agentplans/` — the directory for all active task plans, execution directives, and working plans. Agents must save any plans they create or update here. Consult relevant files before starting complex work.
+- `docs/specs/` — active plans, specs, and execution directives. Agents save any plan or spec they create or update here; consult relevant files before starting complex work. Architecture decisions live in `docs/adr/`.
 - `LICENSING.md` + `docs/commercial-licensing.md` — licensing model and commercial options.
 - `CLA.md` — contributor agreement (required for contributions).
 - `SECURITY.md` — security policy.
@@ -100,7 +101,7 @@ Code in this project must read as if a human wrote it. Follow these rules strict
 
 ## When Making Changes
 - Small fixes: implement + test + changelog.
-- Anything affecting agents, provisioning, auth, licensing, or multi-server behavior: review `.agentplans/` first and consider dual-licensing impact.
+- Anything affecting agents, provisioning, auth, licensing, or multi-server behavior: review `docs/specs/` and `docs/adr/` first and consider dual-licensing impact.
 - Always preserve the outbound-only agent model and single-binary controller constraint.
 
 Stay concise. Prioritize security, the dual-licensing model, and consistency with existing patterns.
