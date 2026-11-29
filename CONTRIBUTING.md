@@ -14,7 +14,8 @@ evidence) behind it.
 
 - **`master` is protected.** Branch off it; never commit to it directly. A human
   opens every pull request — agents prepare the branch and a draft, they do not
-  open PRs.
+  open PRs. The gate enforces this: `go run ./scripts/check` fails on a protected
+  branch with uncommitted changes (override with `POSTERNPROXY_ALLOW_MASTER=1`).
 - **One gate for everything:** `go run ./scripts/check`. It runs gofmt, vet,
   staticcheck and gosec (for both Linux and Windows), govulncheck, gitleaks,
   gocyclo, the file-size and instruction-budget limits, the ADR-numbering check,
@@ -61,6 +62,7 @@ hygiene). The gate enforces the non-negotiables so you can't forget them:
 
 | Guardrail | Fails the build if… |
 |---|---|
+| **branch guard** | you run the gate on `master`/`main` with uncommitted changes (work belongs on a branch) |
 | **AR-1** route auth (`internal/api/route_auth_test.go`) | a new HTTP route doesn't declare its auth class |
 | **AR-3** import boundaries (`internal/architecture/boundaries_test.go`) | you add a forbidden cross-layer import |
 | **MT-2** complexity | a function exceeds 24 cyclomatic complexity |

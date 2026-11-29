@@ -103,6 +103,9 @@ func main() {
 	runFE := !goOnly
 
 	var steps []step
+	// The branch guard runs first and in every mode: working directly on the
+	// protected branch is a process error no language-specific check would catch.
+	steps = append(steps, step{name: "branch guard", fn: branchGuard})
 	if runGo {
 		// Build the external analyzers as host-native binaries so they can be
 		// run under any GOOS; `go run tool@ver` would cross-compile the tool.
@@ -484,6 +487,48 @@ func lineCount(p string) (int, error) {
 		return 0, err
 	}
 	return bytes.Count(b, []byte{'\n'}), nil
+}
+
+// protectedBranches must never be edited or committed to directly; work goes on
+// a branch cut from them (CONTRIBUTING.md Ground rules).
+var protectedBranches = map[string]bool{"master": true, "main": true}
+
+// onProtectedBranchWithChanges decides whether the branch guard fires: a
+// protected branch carrying tracked changes, unless an explicit override is set.
+// Kept pure so the decision is unit-tested without a git checkout.
+func onProtectedBranchWithChanges(branch string, dirty, override bool) bool {
+	if override {
+		return false
+	}
+	return protectedBranches[branch] && dirty
+}
+
+// branchGuard enforces "master is protected" (CONTRIBUTING.md Ground rules): it
+// fails when HEAD is a protected branch and the working tree carries tracked
+// changes — someone editing or committing directly on master instead of a
+// feature branch, which is how unrelated work gets swept into the wrong diff. It
+// is a no-op outside a git checkout (a release tarball) and on a clean tree (a
+// fresh checkout or a post-merge CI run), so it only fires on the mistake it
+// guards. Set POSTERNPROXY_ALLOW_MASTER=1 for a deliberate, rare exception.
+func branchGuard() error {
+	override := os.Getenv("POSTERNPROXY_ALLOW_MASTER") != ""
+	out, err := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD").Output()
+	if err != nil {
+		return nil // not a git checkout — nothing to guard
+	}
+	branch := strings.TrimSpace(string(out))
+	status, err := exec.Command("git", "status", "--porcelain", "--untracked-files=no").Output()
+	if err != nil {
+		return nil
+	}
+	dirty := len(bytes.TrimSpace(status)) > 0
+	if !onProtectedBranchWithChanges(branch, dirty, override) {
+		return nil
+	}
+	return fmt.Errorf("working directly on protected branch %q (CONTRIBUTING.md Ground rules).\n"+
+		"Move the work onto a branch, then re-run the gate:\n"+
+		"  git switch -c <feature-branch>\n"+
+		"Set POSTERNPROXY_ALLOW_MASTER=1 only for a deliberate exception.", branch)
 }
 
 // fileSizeCheck fails when a non-test Go file exceeds maxFileLines.

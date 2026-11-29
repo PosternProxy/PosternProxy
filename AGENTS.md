@@ -12,6 +12,11 @@ runs on Windows, Linux, and CI, and a green run locally means what CI enforces. 
 `-go` or `-frontend` for one half, `-fast` to skip network-fetched tools, `-race` to
 add the race detector to the Go tests.
 
+The first check is a branch guard: it fails when you run the gate on a protected
+branch (`master`/`main`) with uncommitted changes, enforcing the "work on a
+branch" rule below. Set `POSTERNPROXY_ALLOW_MASTER=1` only for a rare deliberate
+exception.
+
 ## Core Architecture
 - Single static Go binary (controller) with embedded Vue 3 frontend.
 - Remote servers run lightweight `posternproxy-agent` that maintains outbound WebSocket connection only.
@@ -28,6 +33,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - Preserve dual-licensing model in all licensing-related work.
 
 ## Development Workflow
+- **`master` is protected — work on a branch.** Branch off `master` before making any change; never edit, commit to, or leave uncommitted work directly on `master`. Agents prepare the branch and a draft; a human opens every pull request (agents do not open PRs). See the Ground rules in `CONTRIBUTING.md`.
 - Before starting significant work, review relevant specs in `docs/specs/` and decisions in `docs/adr/` for context on current initiatives and priorities.
 - Update `CHANGELOG.md` (Unreleased section) for user-facing or architectural changes.
 - Run `go run ./scripts/check` (add `-go` or `-frontend` to scope it) before committing non-trivial changes; see the Checks section above.
@@ -40,6 +46,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - `docs/specs/` is the single source of truth for active plans and specs; architecture decisions are recorded as ADRs in `docs/adr/`.
 - At the end of any planning activity, ensure updated specs are saved and referenced in the change (e.g. commit message or PR description).
 - When a plan is fully delivered, keep its spec current and record the outcome (or link it from the relevant ADR) instead of leaving it stale.
+- Keep real infrastructure identifiers out of committed specs, evidence, and ADRs: no live host names, IP addresses, domain names, server labels, or other deployment-specific values. Describe infrastructure generically (e.g. "the development server") or use documentation-reserved examples (`example.com`, RFC 5737 IP ranges such as `192.0.2.0/24`). Redact or replace personal and environment-specific values before committing a document.
 
 ## Security Standards
 - Validate and sanitize all external input at the API boundary.
