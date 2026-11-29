@@ -6,9 +6,10 @@ import { errorMessage } from '@/utils/errors'
 const loading = ref(true)
 const error = ref('')
 
-// Editable fields
+// Read-only values sourced from the service environment.
 const caddyAPIURL = ref('')
 const certStoragePath = ref('')
+const controllerURL = ref('')
 
 async function fetchSettings() {
   loading.value = true
@@ -17,6 +18,7 @@ async function fetchSettings() {
     const s = await getSettings()
     caddyAPIURL.value = s['caddy_api_url'] ?? ''
     certStoragePath.value = s['cert_storage_path'] ?? ''
+    controllerURL.value = s['controller_url'] ?? ''
   } catch (e: unknown) {
     error.value = errorMessage(e, 'Failed to load settings')
   } finally {
@@ -102,7 +104,35 @@ onMounted(fetchSettings)
         </div>
       </div>
 
-      <p class="text-sm text-slate-600">These values come from the service environment. Change POSTERNPROXY_CADDY_API or POSTERNPROXY_CERT_DIR and restart the controller. Migrate existing certificate storage before changing its path.</p>
+      <!-- Multi-server Settings -->
+      <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 px-6 py-4">
+          <h3 class="font-semibold text-slate-800">Multi-server</h3>
+          <p class="mt-0.5 text-sm text-slate-500">
+            Controller address that remote agents connect back to.
+          </p>
+        </div>
+        <div class="px-6 py-5 space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">
+              Controller URL
+            </label>
+            <input
+              v-model="controllerURL"
+              type="text" readonly
+              placeholder="Not set — remote provisioning disabled"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"
+            />
+            <p class="mt-1 text-xs text-slate-400">
+              Required to add remote servers. An absolute URL with a scheme and no
+              path, query or fragment (e.g. <code>wss://controller-host:81</code>).
+              Leave unset for a single-server deployment.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-sm text-slate-600">These values come from the service environment. Change POSTERNPROXY_CADDY_API, POSTERNPROXY_CERT_DIR or POSTERNPROXY_CONTROLLER_URL and restart the controller. Migrate existing certificate storage before changing its path.</p>
     </div>
   </div>
 </template>

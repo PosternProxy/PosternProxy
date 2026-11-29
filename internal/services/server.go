@@ -142,6 +142,19 @@ func (s *ServerService) GetByID(ctx context.Context, id int64) (*models.Server, 
 	return srv, nil
 }
 
+// RemoteProvisioningReady reports whether this controller can provision remote
+// servers at all — i.e. whether POSTERNPROXY_CONTROLLER_URL is a valid callback
+// URL. Agents embed that URL to dial back, so when it is missing or malformed
+// both automatic SSH installs and manual enrollment are rejected. Single-server
+// deployments leave it unset and never reach this path. The reason is empty when
+// ready and a user-facing explanation otherwise.
+func (s *ServerService) RemoteProvisioningReady() (bool, string) {
+	if err := agentconfig.ValidateURL(s.controllerURL); err != nil {
+		return false, "Remote provisioning is not configured on this controller. Set POSTERNPROXY_CONTROLLER_URL to the address agents should connect back to (for example wss://controller-host:81 — an absolute URL with a scheme and no path, query or fragment), then restart the controller."
+	}
+	return true, ""
+}
+
 // Create registers a new remote server and starts provisioning in the
 // background. Callers can watch progress via GetProvisionRun(serverID) and
 // subscribing to the returned ProvisionRun.

@@ -9,6 +9,7 @@ import {
   deleteServer,
   resyncServer,
   setServerHTTP2,
+  getProvisioningCapability,
   type CreateServerInput,
 } from '@/api/servers'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
@@ -46,6 +47,12 @@ const provisionStatus = ref<'running' | 'online' | 'error' | 'timeout'>('running
 const provisionLines = ref<string[]>([])
 const provisionLogEl = ref<HTMLElement | null>(null)
 let eventSource: EventSource | null = null
+
+// Remote-provisioning readiness: whether this controller has a valid
+// POSTERNPROXY_CONTROLLER_URL. When it doesn't, both automatic and manual adds
+// would be rejected with a 400, so we surface that up front and block submit.
+const remoteReady = ref(true)
+const remoteReason = ref('')
 
 // Edit modal (separate from useResourceList's create-modal slice)
 const showEditModal = ref(false)
@@ -106,6 +113,20 @@ function openWizard() {
   provisionLines.value = []
   provisionStatus.value = 'running'
   showWizard.value = true
+  checkRemoteReady()
+}
+
+async function checkRemoteReady() {
+  try {
+    const cap = await getProvisioningCapability()
+    remoteReady.value = cap.remote_provisioning
+    remoteReason.value = cap.reason
+  } catch {
+    // Non-fatal: if the probe fails, don't block the form — Create still
+    // validates server-side and will report any real problem.
+    remoteReady.value = true
+    remoteReason.value = ''
+  }
 }
 
 function closeWizard() {
@@ -118,6 +139,10 @@ function closeWizard() {
 }
 
 async function submitCredentials() {
+  if (!remoteReady.value) {
+    wizardError.value = remoteReason.value || 'Remote provisioning is not configured on this controller.'
+    return
+  }
   if (!form.name || !form.hostname || (form.deployment_type !== 'manual' && !form.ssh_credentials)) {
     wizardError.value = 'Name, hostname, and credentials are required.'
     return
@@ -544,6 +569,14 @@ function formatUptime(seconds: number): string {
               {{ wizardError }}
             </div>
 
+            <div
+              v-if="!remoteReady"
+              class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+            >
+              <p class="font-medium">Remote provisioning isn't configured</p>
+              <p class="mt-1">{{ remoteReason }}</p>
+            </div>
+
             <label class="block text-sm">Installation
               <select v-model="form.deployment_type" class="ml-2 rounded border p-2">
                 <option value="systemd">Automatic SSH install</option>
@@ -726,8 +759,8 @@ function formatUptime(seconds: number): string {
                 Cancel
               </button>
               <button
-                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-                :disabled="wizardSaving"
+                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="wizardSaving || !remoteReady"
                 @click="submitCredentials"
               >
                 {{ wizardSaving ? 'Saving…' : form.deployment_type === 'manual' ? 'Create enrollment' : 'Start Provisioning →' }}

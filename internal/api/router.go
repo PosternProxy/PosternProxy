@@ -178,6 +178,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			r.Route("/servers", func(r chi.Router) {
 				r.Use(auth.RequireAdmin)
 				r.Get("/", serverHandler.List)
+				r.Get("/capabilities", serverHandler.Capabilities)
 				r.Post("/", serverHandler.Create)
 				r.Get("/{id}", serverHandler.Get)
 				r.Put("/{id}", serverHandler.Update)

@@ -49,3 +49,9 @@ export function openProvisionLog(id: number): EventSource {
 export async function rotateAgentCredentials(id: number): Promise<{controller_url: string; agent_token: string; server_id: number}> {
  const {data}=await client.post(`/servers/${id}/agent-credentials`); return data
 }
+
+/** Reports whether this controller is configured to provision remote servers. */
+export async function getProvisioningCapability(): Promise<{ remote_provisioning: boolean; reason: string }> {
+  const { data } = await client.get('/servers/capabilities')
+  return data
+}

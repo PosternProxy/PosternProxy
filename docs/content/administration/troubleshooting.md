@@ -161,6 +161,19 @@ configuration keeps serving.
 
 ## Multi-server issues
 
+### Add Server fails immediately, or says remote provisioning isn't configured
+
+Both automatic SSH installs and manual enrollment require the controller's
+advertised callback URL. If `POSTERNPROXY_CONTROLLER_URL` is unset or malformed,
+the Add Server wizard reports that remote provisioning isn't configured and
+blocks submit; older builds instead returned a `400` with
+`controller URL must be an absolute base URL without credentials, query or fragment`.
+
+Set it to the address agents should connect back to — an absolute URL with a
+scheme and no path, query or fragment (for example `wss://controller-host:81`) —
+then restart the controller. See
+[Provisioning]({{< relref "/multi-server/provisioning" >}}).
+
 ### Agent shows as Offline
 
 1. SSH into the remote server and check the agent:

@@ -79,6 +79,17 @@ func (h *ServerHandler) Create(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusCreated, srv)
 }
 
+// Capabilities reports controller-level provisioning readiness so the Add Server
+// UI can explain an unconfigured controller before the form is submitted, rather
+// than surfacing it as a late 400 from Create.
+func (h *ServerHandler) Capabilities(w http.ResponseWriter, r *http.Request) {
+	ready, reason := h.svc.RemoteProvisioningReady()
+	respondJSON(w, http.StatusOK, map[string]any{
+		"remote_provisioning": ready,
+		"reason":              reason,
+	})
+}
+
 // Update changes name / SSH credentials for an existing server.
 func (h *ServerHandler) Update(w http.ResponseWriter, r *http.Request) {
 	claims := requireClaims(w, r)

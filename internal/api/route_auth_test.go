@@ -77,6 +77,7 @@ func authRegistry() []routeAuth {
 		{"DELETE", "/api/certificates/{id}", "/api/certificates/1", classAdmin},
 
 		{"GET", "/api/servers/", "/api/servers/", classAdmin},
+		{"GET", "/api/servers/capabilities", "/api/servers/capabilities", classAdmin},
 		{"POST", "/api/servers/", "/api/servers/", classAdmin},
 		{"GET", "/api/servers/{id}", "/api/servers/1", classAdmin},
 		{"PUT", "/api/servers/{id}", "/api/servers/1", classAdmin},
