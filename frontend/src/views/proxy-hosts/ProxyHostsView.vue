@@ -330,7 +330,7 @@ function openHistory(host: ProxyHost) {
                 Passthrough
               </span>
               <span
-                v-else-if="host.http_only"
+                v-else-if="host.http_only || (!host.ssl_forced && !host.certificate_id)"
                 class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700"
               >
                 HTTP

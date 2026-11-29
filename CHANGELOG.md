@@ -7,6 +7,15 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add an opt-in synthetic control-plane soak for repeated browser host
+  configuration, agent acknowledgement, rejection/retry and reconnect cycles,
+  with controller/browser resource samples and a machine-readable report.
+
+- Fix proxy-host Auto HTTPS saving as HTTP: new hosts now enable automatic TLS
+  and HTTP redirects, and switching SSL modes updates the required flags.
+  Existing HTTP hosts remain HTTP until Auto HTTPS is explicitly selected;
+  their list and edit labels now reflect their saved configuration.
+
 - Enforce the controller's package layering with an architecture test that fails
   the build on a forbidden import between `internal/` layers (ADR 0014), and
   require every HTTP route to declare its auth class so an undeclared entry point

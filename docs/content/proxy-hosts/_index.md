@@ -42,7 +42,7 @@ The **Add / Edit Proxy Host** modal has the following tabs:
 | Forward Scheme | `http` or `https` — protocol used to reach your upstream |
 | Forward Hostname / IP | Internal address of the service to proxy |
 | Port | Upstream port number |
-| Force HTTPS | Redirect HTTP to HTTPS (otherwise the host is served over HTTP) |
+| SSL Mode | Auto HTTPS obtains a certificate and redirects HTTP to HTTPS; Custom Cert uses a stored certificate; HTTP Only disables TLS |
 | Access List | Restrict access by IP via an access list. Choose it on the basic host form and on the SSL tab. |
 
 ## NTLM authentication passthrough
