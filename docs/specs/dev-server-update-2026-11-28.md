@@ -3,7 +3,7 @@
 - Status: delivered; authorized by owner in chat.
 - Source: clean checkout at `9e6d993`; build identity
   `v0.1.5-beta-16-g9e6d993` (this execution note is not a product change).
-- Target: existing native Ubuntu amd64 installation at 165.227.3.116.
+- Target: the existing native Ubuntu amd64 development-server installation.
 - Scope: run `go run ./scripts/check`, build embedded frontend, controller,
   bundled agent and the current pinned Caddy including NTLM; deploy through
   the native installer with a private stopped-service backup.

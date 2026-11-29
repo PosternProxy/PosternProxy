@@ -5,7 +5,7 @@
 ## 2026-11-27: implementation, review, and race verification
 
 - **Spec and criteria:** [../specs/ntlm-passthrough.md](../specs/ntlm-passthrough.md); AC1–AC6 (AC7–AC11 pending).
-- **Revision:** controller `0ea37ed`; fork `github.com/PosternProxy/ntlm-transport` `66b6501` (pseudo-version `v0.0.0-20261127162849-66b6501bd51c`). Fork repo at `C:\Users\Michael\Repos\PosternProxy-ntlm-transport`.
+- **Revision:** controller `0ea37ed`; fork `github.com/PosternProxy/ntlm-transport` `66b6501` (pseudo-version `v0.0.0-20261127162849-66b6501bd51c`). Built from a local clone of the fork repository.
 - **Tests:** `internal/models/ntlm_test.go`, `internal/services/ntlm_{proxy_host,apply,backup}_test.go`, `internal/caddy/ntlm_route_test.go`, `internal/app/ntlm_rollback_test.go`, `internal/api/ntlm_passthrough_test.go`; fork `ntlm_test.go`.
 - **Command and result:**
   - `go test ./...` (controller) — exit 0.
