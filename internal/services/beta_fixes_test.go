@@ -70,7 +70,7 @@ func TestManualEnrollmentReturnsCredentialOnlyOnceAndRotationRevokes(t *testing.
 func TestRuntimeSettingsReportActualValuesAndRefuseChanges(t *testing.T) {
 	db := testDB(t)
 	svc := NewSettingsService(db)
-	svc.ConfigureRuntime("http://127.0.0.1:2019", "/private/certs")
+	svc.ConfigureRuntime("http://127.0.0.1:2019", "/private/certs", "wss://controller.example.com:81")
 	if err := svc.SetBulk(context.Background(), map[string]string{SettingCaddyAPIURL: "http://other:2019"}); err == nil {
 		t.Fatal("runtime change silently accepted")
 	}

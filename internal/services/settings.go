@@ -12,6 +12,7 @@ type SettingKey = string
 const (
 	SettingCaddyAPIURL     SettingKey = "caddy_api_url"
 	SettingCertStoragePath SettingKey = "cert_storage_path"
+	SettingControllerURL   SettingKey = "controller_url"
 	SettingSetupComplete   SettingKey = "setup_complete"
 )
 
@@ -19,6 +20,7 @@ const (
 var AllowedKeys = []SettingKey{
 	SettingCaddyAPIURL,
 	SettingCertStoragePath,
+	SettingControllerURL,
 }
 
 // SettingsService manages key/value settings stored in SQLite.
@@ -135,8 +137,12 @@ func isAllowedKey(key string) bool {
 	return false
 }
 
-func (s *SettingsService) ConfigureRuntime(caddyAPI, certRoot string) {
-	s.runtime = map[string]string{SettingCaddyAPIURL: caddyAPI, SettingCertStoragePath: certRoot}
+func (s *SettingsService) ConfigureRuntime(caddyAPI, certRoot, controllerURL string) {
+	s.runtime = map[string]string{
+		SettingCaddyAPIURL:     caddyAPI,
+		SettingCertStoragePath: certRoot,
+		SettingControllerURL:   controllerURL,
+	}
 }
 
 // AuditChange records a settings edit with a redacted before/after snapshot and

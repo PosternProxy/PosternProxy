@@ -7,6 +7,14 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Surface remote-provisioning readiness in the Add Server flow. When the
+  controller has no valid `POSTERNPROXY_CONTROLLER_URL`, the wizard now explains
+  that remote provisioning is unconfigured and how to set it, and blocks submit,
+  instead of failing late with an opaque `400`. A new admin-only
+  `GET /api/servers/capabilities` reports this, and the Settings page shows the
+  controller URL read-only alongside the other environment-sourced values.
+  Single-server deployments are unaffected.
+
 - Add an opt-in synthetic control-plane soak for repeated browser host
   configuration, agent acknowledgement, rejection/retry and reconnect cycles,
   with controller/browser resource samples and a machine-readable report.

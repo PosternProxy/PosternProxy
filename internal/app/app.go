@@ -96,7 +96,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// ── Services ──────────────────────────────────────────────────────────
 	auditSvc := services.NewAuditService(db)
 	settingsSvc := services.NewSettingsService(db)
-	settingsSvc.ConfigureRuntime(cfg.CaddyAPI, cfg.CertDir)
+	settingsSvc.ConfigureRuntime(cfg.CaddyAPI, cfg.CertDir, cfg.ControllerURL)
 	tokenSvc := services.NewAPITokenService(db)
 	joinTokenSvc := services.NewJoinTokenService(db)
 	userSvc := services.NewUserService(db, auditSvc)
