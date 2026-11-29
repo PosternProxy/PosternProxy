@@ -13,6 +13,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/api/handlers"
 	"github.com/posternproxy/posternproxy/internal/auth"
+	"github.com/posternproxy/posternproxy/internal/config"
 	"github.com/posternproxy/posternproxy/internal/security"
 	"github.com/posternproxy/posternproxy/internal/services"
 )
@@ -45,7 +46,9 @@ type RouterConfig struct {
 	CaddySyncService       *services.CaddySyncService
 	FrontendFS             fs.FS
 	Version                string
-	SecureCookies          bool // Set Secure flag on cookies (true when behind TLS proxy)
+	DataDir                string              // Data directory the controller owns, shown read-only in Settings
+	SystemEnv              []config.EnvSetting // Non-secret effective configuration snapshot for Settings
+	SecureCookies          bool                // Set Secure flag on cookies (true when behind TLS proxy)
 	SessionService         *services.SessionService
 	LoginRateLimit         int // Max POST /login attempts per minute per IP; <=0 uses the default
 }
@@ -98,6 +101,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	backupHandler := handlers.NewBackupHandler(cfg.BackupService)
 	configHistoryHandler := handlers.NewConfigHistoryHandler(cfg.ConfigHistoryService)
 	nginxImportHandler := handlers.NewNginxImportHandler(cfg.NginxImportService)
+	systemHandler := handlers.NewSystemHandler(cfg.SystemEnv, cfg.DataDir, cfg.Version)
 
 	loginLimit := cfg.LoginRateLimit
 	if loginLimit <= 0 {
@@ -230,6 +234,8 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Get("/", settingsHandler.List)
 				r.Put("/", settingsHandler.Update)
 			})
+
+			r.With(auth.RequireAdmin).Get("/system/environment", systemHandler.Environment)
 
 			r.Route("/backup", func(r chi.Router) {
 				r.Use(auth.RequireAdmin)

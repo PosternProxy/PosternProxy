@@ -7,6 +7,13 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Expand the Settings page into a read-only view of the controller's effective
+  non-secret configuration: every environment variable in use with its value,
+  whether it is overridden or default, plus the data directory and build version.
+  Secrets and first-boot-only bootstrap values are never exposed. Backed by a new
+  admin-only `GET /api/system/environment`. The installation docs now explain how
+  and where to set variables (systemd, Docker, Windows, manual).
+
 - Surface remote-provisioning readiness in the Add Server flow. When the
   controller has no valid `POSTERNPROXY_CONTROLLER_URL`, the wizard now explains
   that remote provisioning is unconfigured and how to set it, and blocks submit,

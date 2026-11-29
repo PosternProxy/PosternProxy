@@ -107,6 +107,8 @@ func authRegistry() []routeAuth {
 		{"GET", "/api/settings/", "/api/settings/", classAdmin},
 		{"PUT", "/api/settings/", "/api/settings/", classAdmin},
 
+		{"GET", "/api/system/environment", "/api/system/environment", classAdmin},
+
 		{"GET", "/api/backup/export", "/api/backup/export", classAdmin},
 		{"POST", "/api/backup/export", "/api/backup/export", classAdmin},
 		{"POST", "/api/backup/restore", "/api/backup/restore", classAdmin},
