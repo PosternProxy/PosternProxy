@@ -12,6 +12,11 @@ runs on Windows, Linux, and CI, and a green run locally means what CI enforces. 
 `-go` or `-frontend` for one half, `-fast` to skip network-fetched tools, `-race` to
 add the race detector to the Go tests.
 
+The first check is a branch guard: it fails when you run the gate on a protected
+branch (`master`/`main`) with uncommitted changes, enforcing the "work on a
+branch" rule below. Set `POSTERNPROXY_ALLOW_MASTER=1` only for a rare deliberate
+exception.
+
 ## Core Architecture
 - Single static Go binary (controller) with embedded Vue 3 frontend.
 - Remote servers run lightweight `posternproxy-agent` that maintains outbound WebSocket connection only.
