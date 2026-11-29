@@ -17,3 +17,17 @@
 - **Learned:** upstream `caddyserver/ntlm-transport` is dormant (last real work 2023; one external 2026 commit still carrying the lock leak); terminating TLS at the proxy can conflict with IIS Extended Protection; locations/header/401 misconfigurations fail closed (broken auth, not an identity leak), which is why a warning plus rejection — rather than exhaustive runtime guards — is sufficient.
 - **Not tested or built:** AC7–AC11 against live IIS (real-user identity, cross-user isolation under concurrency, failure/idle/reload recovery, sustained workload). No IIS environment available.
 - **Owner follow-up:** accept ADR-0001 to freeze it; record IIS qualification before advertising verified support.
+
+## 2026-11-28: owner-reported functional acceptance
+
+- Michael confirmed NTLM working, followed by failure/recovery testing: wrong
+  password, cancelled login and repeated page reloads behaved as expected,
+  requesting the proper password. He reported no user leakage in those cases.
+- This is owner-run manual evidence, not an independently observed or automated
+  IIS qualification run. The exact tested build, browser, IIS version and
+  Extended Protection configuration were not supplied.
+- Distinct accounts operating concurrently behind one source IP, idle and
+  service-restart recovery, and sustained resource/connection measurements remain
+  unverified unless separately reported. Do not treat the earlier lack of an IIS
+  environment as absence of this new owner evidence, or the owner evidence as
+  completion of the entire acceptance matrix.

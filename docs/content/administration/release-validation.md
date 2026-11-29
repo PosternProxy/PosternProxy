@@ -147,6 +147,23 @@ Caddy traffic are qualified separately by native/integration checks.
 
 ## Required checks
 
+### Synthetic sustained control-plane operation
+
+From `frontend/`, run `npm run test:soak` for a 30-minute browser/controller/agent
+observation, or set `POSTERNPROXY_SOAK_SECONDS=180` for a three-minute smoke.
+The run uses disposable local state and must not run alongside the ordinary
+browser suite. See `frontend/README.md` for platform requirements, resource
+budgets and the `soak-summary.json` result location.
+
+The soak repeatedly configures hosts through the UI, checks persisted state,
+acknowledged revisions and the configuration sent to the outbound agent, and
+exercises rejection/retry and disconnected edits. It measures controller and
+browser resources. Its Caddy admin fixture does not proxy traffic or validate
+NTLM; real-Caddy acceptance remains a separate check. A short smoke result does
+not establish that a full-duration observation passed.
+
+### Release matrix
+
 Run Go tests/build/vet, frontend type-check/build/lint, Hugo, and the smoke and
 integration checks. CI additionally runs Linux race detection, Go vulnerability
 scanning, and npm audit. Dependency findings must be investigated; adding a scan

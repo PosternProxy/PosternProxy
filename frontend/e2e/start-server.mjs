@@ -1,10 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHTTPSServer } from 'node:https'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createCaddyAdmin } from './soak/caddy-admin.mjs'
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(frontend, '..')
@@ -16,6 +18,7 @@ const metadata = join(frontend, 'node_modules', '.tmp', 'posternproxy-e2e.json')
 const children = []
 const servers = []
 let stopping = false
+let controllerCaddyAPI = 'http://127.0.0.1:1'
 
 function stop(code = 0) {
   if (stopping) return
@@ -54,7 +57,6 @@ if (agentBuild.status !== 0) {
   process.exit(1)
 }
 mkdirSync(dirname(metadata), { recursive: true })
-writeFileSync(metadata, JSON.stringify({ agentBinary }), { mode: 0o600 })
 
 function launch(command, args, options) {
   const child = spawn(command, args, { stdio: 'ignore', ...options })
@@ -64,7 +66,15 @@ function launch(command, args, options) {
   return child
 }
 
-launch(binary, [], {
+if (process.env.POSTERNPROXY_E2E_SOAK === '1') {
+  const { server } = createCaddyAdmin()
+  servers.push(server)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  controllerCaddyAPI = `http://127.0.0.1:${server.address().port}`
+}
+
+const controller = launch(binary, [], {
   cwd: root,
   env: {
     ...process.env,
@@ -74,7 +84,7 @@ launch(binary, [], {
     POSTERNPROXY_CERT_RUNTIME_DIR: join(data, 'runtime'),
     POSTERNPROXY_LISTEN: '127.0.0.1:18181',
     POSTERNPROXY_CONTROLLER_URL: 'http://127.0.0.1:18181',
-    POSTERNPROXY_CADDY_API: 'http://127.0.0.1:1',
+    POSTERNPROXY_CADDY_API: controllerCaddyAPI,
     POSTERNPROXY_JWT_SECRET: 'disposable-browser-test-secret-never-use-in-deployment',
     POSTERNPROXY_ADMIN_EMAIL: 'admin@e2e.test',
     POSTERNPROXY_ADMIN_PASSWORD: 'Disposable-browser-test-password',
@@ -85,6 +95,7 @@ launch(binary, [], {
     POSTERNPROXY_LOGIN_RATE_LIMIT: '1000',
   },
 })
+writeFileSync(metadata, JSON.stringify({ agentBinary, controllerPid: controller.pid }), { mode: 0o600 })
 
 const secureData = join(data, 'https')
 mkdirSync(secureData)
