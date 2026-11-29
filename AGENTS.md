@@ -40,6 +40,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - `docs/specs/` is the single source of truth for active plans and specs; architecture decisions are recorded as ADRs in `docs/adr/`.
 - At the end of any planning activity, ensure updated specs are saved and referenced in the change (e.g. commit message or PR description).
 - When a plan is fully delivered, keep its spec current and record the outcome (or link it from the relevant ADR) instead of leaving it stale.
+- Keep real infrastructure identifiers out of committed specs, evidence, and ADRs: no live host names, IP addresses, domain names, server labels, or other deployment-specific values. Describe infrastructure generically (e.g. "the development server") or use documentation-reserved examples (`example.com`, RFC 5737 IP ranges such as `192.0.2.0/24`). Redact or replace personal and environment-specific values before committing a document.
 
 ## Security Standards
 - Validate and sanitize all external input at the API boundary.
