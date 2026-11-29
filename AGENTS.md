@@ -28,6 +28,7 @@ The project emphasizes operational features such as SSH-based server provisionin
 - Preserve dual-licensing model in all licensing-related work.
 
 ## Development Workflow
+- **`master` is protected — work on a branch.** Branch off `master` before making any change; never edit, commit to, or leave uncommitted work directly on `master`. Agents prepare the branch and a draft; a human opens every pull request (agents do not open PRs). See the Ground rules in `CONTRIBUTING.md`.
 - Before starting significant work, review relevant specs in `docs/specs/` and decisions in `docs/adr/` for context on current initiatives and priorities.
 - Update `CHANGELOG.md` (Unreleased section) for user-facing or architectural changes.
 - Run `go run ./scripts/check` (add `-go` or `-frontend` to scope it) before committing non-trivial changes; see the Checks section above.
