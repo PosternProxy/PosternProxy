@@ -107,7 +107,7 @@ function defaultForm(): ProxyHostForm {
     forward_scheme: 'http',
     forward_host: '',
     forward_port: 80,
-    ssl_forced: false,
+    ssl_forced: true,
     hsts_enabled: false,
     hsts_subdomains: false,
     certificate_id: null,
@@ -149,18 +149,20 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
   function initSslMode() {
     if (form.http_only) sslMode.value = 'http'
     else if (form.certificate_id) sslMode.value = 'https'
-    else sslMode.value = 'auto'
+    else sslMode.value = form.ssl_forced ? 'auto' : 'http'
   }
 
   function setSslMode(m: SslMode) {
     sslMode.value = m
     if (m === 'http') {
       form.http_only = true
+      form.ssl_forced = false
       form.certificate_id = null
       form.hsts_enabled = false
       form.hsts_subdomains = false
     } else if (m === 'auto') {
       form.http_only = false
+      form.ssl_forced = true
       form.certificate_id = null
     } else {
       form.http_only = false

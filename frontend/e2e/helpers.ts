@@ -36,6 +36,13 @@ type ProxyHost = {
   enabled: boolean
   forward_port: number
   ntlm_enabled: boolean
+  ssl_forced: boolean
+  http_only: boolean
+  certificate_id: number | null
+  forward_scheme: string
+  hsts_enabled: boolean
+  hsts_subdomains: boolean
+  tls_passthrough: boolean
 }
 
 // Fetches the current proxy host for a domain, or undefined if absent. Used to

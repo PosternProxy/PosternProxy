@@ -9,28 +9,27 @@ PosternProxy leverages Caddy's automatic HTTPS to handle TLS with minimal config
 
 ## How a host is served
 
-Whether a proxy host is reachable over HTTP, HTTPS, or both depends on the
-**Force HTTPS** toggle and the selected certificate:
+Select **Auto HTTPS**, **Custom Cert**, or **HTTP Only** in the basic form or
+the advanced **SSL** tab:
 
-| Force HTTPS | Certificate | Result |
-|---|---|---|
-| Off (default) | None | Served over **plain HTTP** on port 80 immediately. No Let's Encrypt certificate is requested, so the host works even for internal domains or before DNS is pointed. |
-| Off | Custom/managed cert | Served over **both** HTTP (port 80) and HTTPS (port 443). |
-| On | None | Caddy obtains a **Let's Encrypt** certificate and redirects HTTP → HTTPS. |
-| On | Custom/managed cert | Uses the supplied certificate and redirects HTTP → HTTPS. |
+| SSL mode | Result |
+|---|---|
+| Auto HTTPS (default for new hosts) | Caddy obtains a **Let's Encrypt** certificate and redirects HTTP → HTTPS. |
+| Custom Cert | Uses the selected stored certificate on HTTPS. The host's existing forced-HTTPS setting determines whether HTTP redirects or remains available. |
+| HTTP Only | Served over **plain HTTP** on port 80. No certificate is requested. |
 
-This means a newly added host works right away over HTTP; turn on Force HTTPS (or
-assign a certificate) when you are ready to serve it over TLS.
+Previously saved hosts without forced HTTPS or a certificate remain on HTTP and
+open as **HTTP Only** when edited. To enable TLS for an affected host, explicitly
+select **Auto HTTPS** and save. Check configuration application and TLS status
+after changing the mode; a saved setting does not prove a certificate is ready.
 
-The separate **HTTP Only** option forces the host onto the plain-HTTP route and
-excludes it from the normal HTTPS grouping. Check configuration application
-status after changing any of these options.
+The upstream **Scheme** controls the connection from Caddy to your application.
+It is independent of the SSL mode used by visitors.
 
 ## Automatic Let's Encrypt
 
-Enable **Force HTTPS** without assigning a custom certificate to use automatic
-issuance. When a custom certificate is assigned, Caddy loads that certificate
-instead. For automatic certificates, Caddy will:
+Select **Auto HTTPS** to use automatic issuance. For automatic certificates,
+Caddy will:
 
 1. Manage certificate issuance for the configured public domains
 2. Store the certificate in its managed certificate store
@@ -40,8 +39,8 @@ instead. For automatic certificates, Caddy will:
 - The domain must resolve publicly to the server's IP address
 - Port 80 must be reachable for the ACME HTTP-01 challenge
 
-If these requirements are not met, leave Force HTTPS off (the host stays on HTTP)
-or upload a custom certificate instead.
+If these requirements are not met, choose **HTTP Only** or upload and select a
+custom certificate instead.
 
 ## Custom certificates
 
@@ -49,18 +48,12 @@ If you have your own certificate (e.g. a wildcard or internal CA certificate), u
 
 <!-- TODO: Screenshot — SSL tab with a custom certificate selected -->
 
-## Force HTTPS
+## HTTP redirects
 
-When **Force HTTPS** is enabled, the host is served on HTTPS (port 443) and all
-plain-HTTP requests receive a 301 redirect to `https://`. Caddy will obtain a
-Let's Encrypt certificate automatically if none is assigned.
-
-{{< hint info >}}
-**Without Force HTTPS**  
-The host is served over plain HTTP and is *not* redirected. Caddy only requests a
-Let's Encrypt certificate for this normal proxy-host path when Force HTTPS is on
-and no custom certificate is supplied. HTTP-only hosts do not request one.
-{{< /hint >}}
+**Auto HTTPS** enables forced HTTPS: the host is served on port 443 and
+plain-HTTP requests receive a 301 redirect to `https://`. **HTTP Only** clears
+forced HTTPS. API clients can also set `ssl_forced` explicitly; an existing
+custom-certificate host with it off serves both HTTP and HTTPS.
 
 ## HSTS
 
@@ -100,8 +93,8 @@ For services that must handle TLS themselves (e.g. databases with mutual TLS, or
 
 | Field | Description |
 |---|---|
-| SSL Certificate | Select an uploaded custom certificate, or leave blank (Let's Encrypt is used automatically when Force HTTPS is on; otherwise the host stays on HTTP) |
-| Force HTTPS | Issue 301 redirect for HTTP requests |
+| SSL Mode | Auto HTTPS, Custom Cert, or HTTP Only |
+| Certificate | Select a stored certificate when using Custom Cert |
 | HSTS Enabled | Add `Strict-Transport-Security` header |
 | Include Subdomains | Add `includeSubDomains` to HSTS header |
 
