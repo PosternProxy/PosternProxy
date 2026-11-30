@@ -53,6 +53,13 @@ export async function findProxyHost(
   domain: string
 ): Promise<ProxyHost | undefined> {
   const response = await context.request.get('/api/proxy-hosts', { headers })
+  // A transient non-2xx (e.g. a momentary auth/rate hiccup under CI load)
+  // returns a JSON error object, not a list. Callers use this inside
+  // expect.poll, so report "not found yet" and let the poll retry instead of
+  // crashing on hosts.find.
+  if (!response.ok()) {
+    return undefined
+  }
   const hosts = (await response.json()) as ProxyHost[]
   return hosts.find((host) => host.domain_names.includes(domain))
 }

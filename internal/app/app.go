@@ -224,6 +224,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		CaddySyncService:       caddySyncSvc,
 		FrontendFS:             ui.FS(),
 		Version:                cfg.Version,
+		DataDir:                cfg.DataDir,
+		SystemEnv:              cfg.NonSecretEnv(),
 		SecureCookies:          cfg.BehindTLSProxy,
 		LoginRateLimit:         cfg.LoginRateLimit,
 	})

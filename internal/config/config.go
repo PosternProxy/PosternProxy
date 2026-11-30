@@ -75,6 +75,46 @@ func Load() *Config {
 	return cfg
 }
 
+// EnvSetting is one non-secret configuration value for display: its environment
+// variable name, the effective value in use, and whether it was set explicitly
+// (false means the built-in default is in effect).
+type EnvSetting struct {
+	Name       string `json:"name"`
+	Value      string `json:"value"`
+	Overridden bool   `json:"overridden"`
+}
+
+// NonSecretEnv returns the effective, non-secret configuration for the Settings
+// view. Secrets (POSTERNPROXY_JWT_SECRET) and first-boot-only bootstrap values
+// (POSTERNPROXY_ADMIN_EMAIL / POSTERNPROXY_ADMIN_PASSWORD) are deliberately
+// omitted so they never reach an API response.
+func (c *Config) NonSecretEnv() []EnvSetting {
+	set := func(names ...string) bool {
+		for _, n := range names {
+			if os.Getenv(n) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	return []EnvSetting{
+		{"POSTERNPROXY_LISTEN", c.ListenAddr, set("POSTERNPROXY_LISTEN")},
+		{"POSTERNPROXY_DATA_DIR", c.DataDir, set("POSTERNPROXY_DATA_DIR")},
+		{"POSTERNPROXY_DB_PATH", c.DBPath, set("POSTERNPROXY_DB_PATH")},
+		{"POSTERNPROXY_CADDY_API", c.CaddyAPI, set("POSTERNPROXY_CADDY_API")},
+		{"POSTERNPROXY_CERT_DIR", c.CertDir, set("POSTERNPROXY_CERT_DIR")},
+		{"POSTERNPROXY_CERT_RUNTIME_DIR", c.CertRuntimeDir, set("POSTERNPROXY_CERT_RUNTIME_DIR")},
+		{"POSTERNPROXY_CADDY_BIN", c.CaddyBinPath, set("POSTERNPROXY_CADDY_BIN")},
+		{"POSTERNPROXY_AGENT_BIN", c.AgentBinPath, set("POSTERNPROXY_AGENT_BIN", "POSTERNPROXY_AGENT_BIN_PATH")},
+		{"POSTERNPROXY_CONTROLLER_URL", c.ControllerURL, set("POSTERNPROXY_CONTROLLER_URL")},
+		{"POSTERNPROXY_BEHIND_TLS_PROXY", strconv.FormatBool(c.BehindTLSProxy), set("POSTERNPROXY_BEHIND_TLS_PROXY")},
+		{"POSTERNPROXY_TRUSTED_PROXIES", strings.Join(c.TrustedProxies, ", "), set("POSTERNPROXY_TRUSTED_PROXIES")},
+		{"POSTERNPROXY_CADDY_TRUSTED_PROXIES", c.CaddyTrustedProxies, set("POSTERNPROXY_CADDY_TRUSTED_PROXIES")},
+		{"POSTERNPROXY_ALLOWED_ORIGINS", strings.Join(c.AllowedOrigins, ", "), set("POSTERNPROXY_ALLOWED_ORIGINS")},
+		{"POSTERNPROXY_LOGIN_RATE_LIMIT", strconv.Itoa(c.LoginRateLimit), set("POSTERNPROXY_LOGIN_RATE_LIMIT")},
+	}
+}
+
 // loadOrCreateSecret reads the persisted secret from path. If the file does
 // not exist (first boot), a new random secret is generated, written to path
 // with mode 0600, and returned. The directory is created if necessary.

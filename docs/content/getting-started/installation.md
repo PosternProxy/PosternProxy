@@ -225,6 +225,24 @@ PosternProxy is configured via `/etc/posternproxy/config.env`. All variables are
 | `POSTERNPROXY_ADMIN_PASSWORD` | *(random generated)* | Initial admin password (first boot only; native install displays it in the terminal) |
 | `POSTERNPROXY_BEHIND_TLS_PROXY` | `true` | Marks session/CSRF cookies `Secure`. The installer writes `false` because the UI is served over HTTP on port 81 — browsers drop `Secure` cookies over HTTP, causing "missing CSRF token" errors. Set to `true` only when the UI is fronted by TLS and accessed over HTTPS. |
 
+The controller reads these from its process environment at startup — it does not
+load a config file itself, so changes take effect only after a restart. The
+current effective (non-secret) values are visible read-only under **Settings**.
+
+### Where to set them
+
+- **systemd (native install):** values live in `/etc/posternproxy/config.env`,
+  loaded by the unit's `EnvironmentFile=`. Edit the file, then
+  `sudo systemctl restart posternproxy`. Add or change a variable as
+  `NAME=value` on its own line; quote values containing spaces.
+- **Docker:** pass each variable with `-e NAME=value` (or an `environment:` /
+  `env_file:` entry in Compose) and recreate the container. There is no
+  `config.env` inside the container unless you mount one.
+- **Windows service:** the installer stores the service environment; update it
+  and restart the PosternProxy service.
+- **Manual / development:** export the variable in the shell (or your process
+  manager) before launching the binary, e.g. `POSTERNPROXY_LISTEN=:8080 ./posternproxy`.
+
 ## Systemd management
 
 ```bash
