@@ -14,7 +14,7 @@ export default defineConfig({
     video: 'off',
   },
   projects: [
-    { name: 'chromium', testIgnore: '**/https.spec.ts', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: ['**/https.spec.ts', '**/soak/**'], use: { ...devices['Desktop Chrome'] } },
     { name: 'chromium-https', testMatch: '**/https.spec.ts', use: {
       ...devices['Desktop Chrome'],
       baseURL: 'https://cert-upload.e2e.test:18184',

@@ -83,6 +83,42 @@ mapping, so the system hosts file and trust store are unchanged. Tests cover
 encrypted recovery, applied agent readiness and HTTPS cookies/CSRF in addition
 to normal management workflows. `npm run type-check` also checks the test files.
 
+## Sustained control-plane test
+
+Run `npm run test:soak` for a 30-minute observation in a disposable installation.
+It drives the UI through repeated host changes using the real controller and
+outbound agent. A deterministic Caddy admin fixture records accepted configuration
+and injects rejection; it does not proxy traffic. Real-Caddy translation/traffic
+coverage remains in the Go integration suite.
+
+For a three-minute harness smoke run in PowerShell:
+
+```powershell
+$env:POSTERNPROXY_SOAK_SECONDS = '180'
+npm run test:soak
+Remove-Item Env:POSTERNPROXY_SOAK_SECONDS
+```
+
+In Bash, use `POSTERNPROXY_SOAK_SECONDS=180 npm run test:soak`. Durations must be
+integer seconds between 180 and 86400. Cycles are paced to respect the unchanged
+management rate limit. Do not run this alongside the ordinary browser suite;
+both use the disposable harness ports listed above. Linux and Windows resource
+sampling is supported; an unavailable measurement fails the run.
+
+The test keeps a browser page alive, checks saved and applied revisions and
+configuration contents, and exercises rejection/retry and offline edits followed
+by agent reconnection. It samples controller RSS and handles/file descriptors,
+garbage-collected browser JS heap and DOM counts after warmup. Settled growth
+budgets are controller RSS +64 MiB, handles/FDs +64, browser heap +32 MiB and DOM
+nodes +2000. These budgets detect bounded regressions; they are not a capacity
+benchmark or proof that no slow leak exists. History and audit storage growth
+from mutations is intentional.
+
+The result is written to `soak-results/**/soak-summary.json`, including failures
+and resource samples without credentials or full configuration. A smoke pass
+validates the harness; record a completed 30-minute run separately before citing
+sustained qualification.
+
 ## Recommended IDE setup
 
 VS Code + the official [Vue (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.volar)

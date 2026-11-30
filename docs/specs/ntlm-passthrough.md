@@ -29,11 +29,19 @@ Adds `ntlm_enabled` (migration `006`, default 0) through the model, service scan
 4. **Given** the flag **when** config is generated **then** enabled selects `http_ntlm` and disabled restores `http`, with verified HTTPS and unrelated policy intact. (AC4)
 5. **Given** a managed artifact **when** verified **then** it contains the pinned module; an absent/wrong version fails verification. (AC5)
 6. **Given** a Caddy without the module **when** applied **then** application fails visibly, the last working config and `applied_revision` are retained, and there is no `http` fallback. (AC6)
-7. **Given** real IIS **when** users authenticate **then** they are themselves, concurrent users from one source address never see each other's identity, failures recover safely, and a sustained workload shows no leak or unbounded retained connections. (AC7–AC11 — **pending**, no IIS environment)
+7. **Given** real IIS **when** users authenticate **then** they are themselves, concurrent users from one source address never see each other's identity, failures recover safely, and a sustained workload shows no leak or unbounded retained connections. (AC7–AC11 — partially verified by owner; see evidence.)
 
 ## Verification boundaries
 
-Unit/integration cover AC1–AC6 and generated JSON; Playwright e2e covers the form; the fork's concurrency is covered by `-race`. AC7–AC11 require a live IIS lab and are not verified. Expected results come from the criteria, not copied production logic.
+Unit/integration cover AC1–AC6 and generated JSON; Playwright e2e covers the form;
+the fork's concurrency is covered by `-race`. On November 28 the owner confirmed
+working NTLM authentication and failure/recovery behavior, including wrong
+passwords, cancelled login and repeated page reloads requesting the proper
+password, with no user leakage observed in those cases. Concurrent distinct-user
+isolation from one source IP, service-restart/idle scenarios, exact IIS/browser/
+Extended Protection configuration and sustained resource behavior were not
+separately established by that report. Expected results come from the criteria,
+not copied production logic.
 
 ## Requirement trace
 
@@ -46,7 +54,7 @@ Unit/integration cover AC1–AC6 and generated JSON; Playwright e2e covers the f
 | Build contract | AC5 | `internal/caddybuild/*` fixtures | `0ea37ed` | pass |
 | Fail-closed apply | AC6 | `internal/services/ntlm_apply_test.go` | `0ea37ed` | pass |
 | Fork concurrency | — | fork `ntlm_test.go` | `66b6501` | `-race` clean (reproduced) |
-| IIS end-to-end | AC7–AC11 | not written | `0ea37ed` | pending (no IIS) |
+| IIS end-to-end | AC7–AC11 | owner manual testing; automated IIS cases not written | exact tested build not supplied | authentication and exercised failure/recovery passed per owner; concurrency and sustained behavior remain unverified |
 
 See [../evidence/0013-ntlm-passthrough.md](../evidence/0013-ntlm-passthrough.md) for commands and results.
 

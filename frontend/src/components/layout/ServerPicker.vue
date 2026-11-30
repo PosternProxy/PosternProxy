@@ -54,9 +54,7 @@ function pick(id: number) {
         </svg>
       </button>
 
-      <Teleport to="body">
-        <div v-if="open" class="fixed inset-0 z-40" @click="close" />
-      </Teleport>
+      <div v-if="open" class="fixed inset-0 z-40" @click="close" />
 
       <div
         v-if="open"
