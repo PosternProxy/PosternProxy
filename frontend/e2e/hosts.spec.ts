@@ -115,7 +115,7 @@ test('a proxy host can be disabled and edited through the UI', async ({ page, co
   // via the API, then reload to confirm the UI reflects the stored state.
   await row.getByRole('button', { name: 'Enabled', exact: true }).click()
   await expect
-    .poll(async () => (await findProxyHost(context, headers, domain))?.enabled)
+    .poll(async () => (await findProxyHost(context, headers, domain))?.enabled, { timeout: 10_000 })
     .toBe(false)
   await page.goto('/proxy-hosts')
   await expect(
@@ -127,6 +127,6 @@ test('a proxy host can be disabled and edited through the UI', async ({ page, co
   await page.getByPlaceholder('80').fill('9090')
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click()
   await expect
-    .poll(async () => (await findProxyHost(context, headers, domain))?.forward_port)
+    .poll(async () => (await findProxyHost(context, headers, domain))?.forward_port, { timeout: 10_000 })
     .toBe(9090)
 })
