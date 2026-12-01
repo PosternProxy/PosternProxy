@@ -155,10 +155,25 @@ for (let attempt = 0; ; attempt++) {
   await new Promise((done) => setTimeout(done, 100))
 }
 if (!stopping) {
-  launch(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '18180', '--strictPort'], {
+  // Serve a production build rather than the Vite dev server. On constrained CI
+  // runners, Vite's on-demand dev compilation stalls the first interaction and
+  // makes the browser suite flaky; a one-time build plus `vite preview` serves
+  // static assets with no compile-time jank.
+  const viteEnv = { ...process.env, POSTERNPROXY_DEV_API: 'http://127.0.0.1:18181' }
+  const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
     cwd: frontend,
-    env: { ...process.env, POSTERNPROXY_DEV_API: 'http://127.0.0.1:18181' },
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: viteEnv,
   })
+  if (build.status !== 0) {
+    process.stderr.write(build.stderr ?? 'frontend build failed')
+    stop(1)
+  } else if (!stopping) {
+    launch(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '18180', '--strictPort'], {
+      cwd: frontend,
+      env: viteEnv,
+    })
+  }
 }
 process.on('SIGINT', () => stop())
 process.on('SIGTERM', () => stop())
