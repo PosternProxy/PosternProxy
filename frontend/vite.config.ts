@@ -8,8 +8,12 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [
     vue(),
-    vueDevTools(),
     tailwindcss(),
+    // vue-devtools instruments every component and adds HMR overhead. The e2e
+    // harness (which sets POSTERNPROXY_DEV_API) runs on constrained CI runners
+    // where that overhead causes first-interaction timeouts, so skip it there;
+    // ordinary `npm run dev` keeps it.
+    ...(process.env.POSTERNPROXY_DEV_API ? [] : [vueDevTools()]),
   ],
   resolve: {
     alias: {
