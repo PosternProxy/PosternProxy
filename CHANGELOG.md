@@ -7,6 +7,10 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Show the local server's installed Caddy version and controller uptime on the
+  Servers page. Uptime labels distinguish controller runtime from remote agent
+  runtime; neither represents machine or Caddy process uptime.
+
 - Expand the Settings page into a read-only view of the controller's effective
   non-secret configuration: every environment variable in use with its value,
   whether it is overridden or default, plus the data directory and build version.

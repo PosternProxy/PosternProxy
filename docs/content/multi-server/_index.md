@@ -78,11 +78,18 @@ The Servers page shows all registered servers:
 | **Name** | Display name |
 | **Hostname** | IP or FQDN |
 | **Status** | Online / Offline / Provisioning / Error |
-| **Caddy version** | Reported by the agent |
+| **Caddy version** | Local: installed binary configured by `POSTERNPROXY_CADDY_BIN`; remote: reported by the agent |
+| **Uptime** | Controller runtime for local; agent runtime for remote servers |
 | **Last seen** | Time of last heartbeat |
 | **Active routes** | Number of proxy hosts, stream hosts, etc. |
 
 <!-- TODO: Screenshot — Server list with two servers (one online, one offline) -->
+
+Uptime resets when the controller or agent restarts; it is not machine or Caddy
+process uptime. The local Caddy version is unknown if its configured binary is
+missing or unreadable. It describes the installed artifact, which can differ
+from an already running or separately hosted Caddy instance. Local availability
+is checked independently through the configured Caddy admin API.
 
 ## Assigning resources to servers
 

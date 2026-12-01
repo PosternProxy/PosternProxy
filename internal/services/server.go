@@ -12,6 +12,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/caddy"
+	"github.com/posternproxy/posternproxy/internal/caddybuild"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/provisioner"
 	"github.com/posternproxy/posternproxy/internal/security"
@@ -29,6 +30,7 @@ type ServerService struct {
 	controllerURL    string // e.g. "wss://my-controller:81" — sent to agent config
 	caddyBinPath     string
 	version          string
+	startedAt        time.Time
 	agentBinPath     string // optional; path to local caddyproxy-agent binary
 	artifactCacheDir string
 
@@ -49,6 +51,7 @@ func NewServerService(db *sql.DB, audit *AuditService, hub *agent.Hub, tokens *A
 		encKey:        encKey,
 		controllerURL: controllerURL,
 		agentBinPath:  agentBinPath,
+		startedAt:     time.Now(),
 		runs:          make(map[int64]*ProvisionRun),
 	}
 }
@@ -61,6 +64,16 @@ func NewServerService(db *sql.DB, audit *AuditService, hub *agent.Hub, tokens *A
 // made the dashboard show green even when Caddy was down or unconfigured).
 func (s *ServerService) reconcileStatus(srv *models.Server) {
 	if srv.IsLocal {
+		srv.UptimeSeconds = int64(time.Since(s.startedAt).Seconds())
+		srv.CaddyVersion = ""
+		if s.caddyBinPath != "" {
+			version, err := caddybuild.Version(s.caddyBinPath)
+			if err != nil {
+				log.Debug().Err(err).Msg("local Caddy version unavailable")
+			} else {
+				srv.CaddyVersion = version
+			}
+		}
 		if s.caddy != nil && s.caddy.Ping() == nil {
 			srv.Online = true
 			srv.Status = "online"
