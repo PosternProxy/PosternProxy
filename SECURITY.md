@@ -33,7 +33,8 @@ the control for each attack surface. In summary:
 - Management access uses short-lived JWT access tokens, refresh cookies, CSRF
   protection, bcrypt password hashes, and tighter rate limiting on login and
   agent authentication endpoints.
-- Authenticated management API routes have a 120-request/minute per-IP limit;
+- Authenticated management API routes have a default 120-request/minute per-IP
+  limit (`POSTERNPROXY_API_RATE_LIMIT`);
   login and agent authentication have stricter limits. Management forwarding
   headers are accepted only from configured trusted proxy CIDRs; keep that list
   restricted and use network/reverse-proxy access controls as appropriate.

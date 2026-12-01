@@ -1,6 +1,9 @@
 # Access lists: provider presets, URL feeds, and origin lockdown
 
-- **Status:** Proposed.
+- **Status:** Built. ADR 0015 stays Proposed until the owner accepts it. The live
+  Caddy peer-matcher check is behind the `integration` tag and was not run;
+  `go run ./scripts/check` covers the generated matchers, and `npm run test:e2e`
+  covers the editor.
 - **Size/zone:** large. Security-sensitive, changes generated Caddy matchers, adds
   schema and an admin-triggered outbound fetch. Requires extra review.
 - **Requested by:** the owner: "if I set up Cloudflare to be my WAF, I would only

@@ -114,6 +114,7 @@ func (c *Config) NonSecretEnv() []EnvSetting {
 		{"POSTERNPROXY_CADDY_TRUSTED_PROXIES", c.CaddyTrustedProxies, set("POSTERNPROXY_CADDY_TRUSTED_PROXIES")},
 		{"POSTERNPROXY_ALLOWED_ORIGINS", strings.Join(c.AllowedOrigins, ", "), set("POSTERNPROXY_ALLOWED_ORIGINS")},
 		{"POSTERNPROXY_LOGIN_RATE_LIMIT", strconv.Itoa(c.LoginRateLimit), set("POSTERNPROXY_LOGIN_RATE_LIMIT")},
+		{"POSTERNPROXY_API_RATE_LIMIT", strconv.Itoa(c.APIRateLimit), set("POSTERNPROXY_API_RATE_LIMIT")},
 	}
 }
 

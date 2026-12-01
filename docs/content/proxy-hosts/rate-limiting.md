@@ -41,6 +41,6 @@ To allow a maximum of 100 requests per minute per IP:
 ## Notes
 
 - Rate limiting applies to all requests to the proxy host, including static assets. Consider setting a high limit for asset-heavy applications.
-- The management UI (`/api` endpoints) has its own separate built-in rate limits (120 req/min per IP on authenticated routes, 5 login attempts/min per IP) that are not configurable here.
+- The management UI (`/api` endpoints) has its own separate built-in rate limits (120 req/min per IP on authenticated routes by default, 5 login attempts/min per IP) that are not configurable here.
 - To completely block certain IP ranges rather than rate-limit them, use an [access list]({{< relref "/access-lists" >}}) instead.
 - Rate limiting state is in-memory and does not persist across Caddy restarts.

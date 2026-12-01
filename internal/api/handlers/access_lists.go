@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/posternproxy/posternproxy/internal/models"
@@ -42,11 +43,7 @@ func (h *AccessListHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	al, err := h.svc.Create(r.Context(), &claims.UserID, input, r.RemoteAddr)
-	if err != nil {
-		respondServiceError(w, http.StatusBadRequest, err)
-		return
-	}
-	respondJSON(w, http.StatusCreated, al)
+	respondAccessListWrite(w, al, err, http.StatusCreated)
 }
 
 // Get writes a single AccessList record looked up by URL parameter "id".
@@ -85,11 +82,7 @@ func (h *AccessListHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	al, err := h.svc.Update(r.Context(), &claims.UserID, id, input, r.RemoteAddr)
-	if err != nil {
-		respondServiceError(w, http.StatusBadRequest, err)
-		return
-	}
-	respondJSON(w, http.StatusOK, al)
+	respondAccessListWrite(w, al, err, http.StatusOK)
 }
 
 // Delete removes an AccessList record by URL parameter "id".
@@ -108,4 +101,25 @@ func (h *AccessListHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// respondAccessListWrite reports a committed list even when Caddy did not apply
+// it. The saved list is in the body so the editor can continue with feeds
+// instead of treating the apply failure as a lost write.
+func respondAccessListWrite(w http.ResponseWriter, al *models.AccessList, err error, okStatus int) {
+	if err == nil {
+		respondJSON(w, okStatus, al)
+		return
+	}
+	var apply *services.ConfigApplyError
+	if al != nil && errors.As(err, &apply) {
+		respondJSON(w, http.StatusBadGateway, map[string]any{
+			"error":       apply.Error(),
+			"saved":       true,
+			"server_id":   apply.ServerID,
+			"access_list": al,
+		})
+		return
+	}
+	respondServiceError(w, http.StatusBadRequest, err)
 }

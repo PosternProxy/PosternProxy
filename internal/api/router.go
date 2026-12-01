@@ -172,11 +172,17 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			mountHostRoutes(r, "/stream-hosts", streamHostHandler)
 
 			r.Route("/access-lists", func(r chi.Router) {
+				r.Get("/providers", accessListHandler.Providers)
+				r.With(auth.RequireAdmin).Post("/feed-preview", accessListHandler.PreviewFeed)
 				r.Get("/", accessListHandler.List)
 				r.Get("/{id}", accessListHandler.Get)
 				r.With(auth.RequireAdmin).Post("/", accessListHandler.Create)
 				r.With(auth.RequireAdmin).Put("/{id}", accessListHandler.Update)
 				r.With(auth.RequireAdmin).Delete("/{id}", accessListHandler.Delete)
+				r.With(auth.RequireAdmin).Post("/{id}/feeds", accessListHandler.CreateFeed)
+				r.With(auth.RequireAdmin).Post("/{id}/feeds/{feedID}/refresh", accessListHandler.RefreshFeed)
+				r.With(auth.RequireAdmin).Put("/{id}/feeds/{feedID}", accessListHandler.UpdateFeed)
+				r.With(auth.RequireAdmin).Delete("/{id}/feeds/{feedID}", accessListHandler.DeleteFeed)
 			})
 
 			r.Route("/certificates", func(r chi.Router) {

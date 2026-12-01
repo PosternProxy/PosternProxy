@@ -185,6 +185,52 @@ func TestPinnedCaddyClientIdentityAndStreaming(t *testing.T) {
 		request(t, "/", "198.51.100.7, 203.0.113.8", 403, "")
 		request(t, "/", "malformed", 403, "")
 	})
+	t.Run("peer ACL matches the socket, not the visitor", func(t *testing.T) {
+		loadPeer := func(ranges []string) {
+			t.Helper()
+			id := int64(8)
+			h := models.ProxyHost{ID: 1, CaddyID: "identity", Enabled: true, HTTPOnly: true,
+				DomainNames: json.RawMessage(`["127.0.0.1"]`), ForwardScheme: "http", ForwardHost: u.Hostname(), ForwardPort: port,
+				Locations: json.RawMessage(fmt.Sprintf(`[{"path":"/location","forward_scheme":"http","forward_host":"%s","forward_port":%d}]`, u.Hostname(), port)),
+			}
+			h.AccessListID = &id
+			clients := make([]models.AccessListClient, len(ranges))
+			for i, cidr := range ranges {
+				clients[i] = models.AccessListClient{Address: cidr, Directive: "allow"}
+			}
+			in := &BuildInput{
+				TrustedProxies: []string{"127.0.0.1/32"},
+				ProxyHosts:     []models.ProxyHost{h},
+				AccessLists:    []models.AccessList{{ID: id, MatchMode: models.MatchModePeer, Clients: clients}},
+			}
+			cfg, err := BuildFullConfig(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var app HTTPApp
+			if err := json.Unmarshal(cfg.Apps["http"], &app); err != nil {
+				t.Fatal(err)
+			}
+			delete(app.Servers, "https")
+			app.Servers["http"].Listen = []string{"127.0.0.1:" + strconv.Itoa(proxyPort)}
+			app.Servers["http"].AutomaticHTTPS = &AutoHTTPS{Disable: true}
+			cfg.Apps["http"], err = json.Marshal(app)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Admin.Listen = admin
+			if err := api.Load(cfg); err != nil {
+				t.Fatal(err)
+			}
+			transport.CloseIdleConnections()
+		}
+		// The socket is 127.0.0.1. Trusted proxies would otherwise treat the
+		// forwarded address as the client. Peer mode must ignore that.
+		loadPeer([]string{"127.0.0.1/32"})
+		request(t, "/", "203.0.113.9", 200, "203.0.113.9|203.0.113.9")
+		loadPeer([]string{"173.245.48.0/20"})
+		request(t, "/", "173.245.48.10", 403, "")
+	})
 	t.Run("rate keys isolate visitors", func(t *testing.T) {
 		load(trust, false, 1)
 		request(t, "/", "198.51.100.11", 200, "")

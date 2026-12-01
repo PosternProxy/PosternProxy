@@ -310,7 +310,7 @@ func buildIPRestrictionRoutes(al *models.AccessList) []*Route {
 	// Explicit deny rules run first — block these IPs regardless of allow list.
 	if len(denyRanges) > 0 {
 		routes = append(routes, &Route{
-			Match:    []Matcher{{ClientIP: &RemoteIPMatcher{Ranges: denyRanges}}},
+			Match:    []Matcher{accessIPMatcher(al.MatchMode, denyRanges)},
 			Handle:   []Handler{{Handler: "static_response", StatusCode: 403}},
 			Terminal: true,
 		})
@@ -320,7 +320,7 @@ func buildIPRestrictionRoutes(al *models.AccessList) []*Route {
 	if len(allowRanges) > 0 {
 		routes = append(routes, &Route{
 			Match: []Matcher{{
-				Not: []Matcher{{ClientIP: &RemoteIPMatcher{Ranges: allowRanges}}},
+				Not: []Matcher{accessIPMatcher(al.MatchMode, allowRanges)},
 			}},
 			Handle:   []Handler{{Handler: "static_response", StatusCode: 403}},
 			Terminal: true,
@@ -328,6 +328,17 @@ func buildIPRestrictionRoutes(al *models.AccessList) []*Route {
 	}
 
 	return routes
+}
+
+// accessIPMatcher selects the socket peer for origin lockdown. Client mode
+// keeps the trusted visitor IP, which is the CDN's customer once that CDN is
+// a trusted proxy — the wrong address for "only the edge may connect."
+func accessIPMatcher(mode string, ranges []string) Matcher {
+	m := &RemoteIPMatcher{Ranges: ranges}
+	if mode == models.MatchModePeer {
+		return Matcher{RemoteIP: m}
+	}
+	return Matcher{ClientIP: m}
 }
 
 // buildRateLimitHandler returns a rate_limit handler for the proxy host.
