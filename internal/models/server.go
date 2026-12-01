@@ -63,6 +63,7 @@ type TrustedProxyUpdate struct {
 	Ranges         []string `json:"ranges"`
 	ClientIPHeader string   `json:"client_ip_header"`
 	Source         string   `json:"source"`
+	SourceURL      string   `json:"source_url"`
 	AsOf           string   `json:"as_of"`
 }
 

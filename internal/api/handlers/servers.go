@@ -400,6 +400,26 @@ func (h *ServerHandler) RefreshTrustedProxyProvider(w http.ResponseWriter, r *ht
 	respondJSON(w, http.StatusOK, preview)
 }
 
+// RefreshTrustedProxyCustomURL fetches an admin-supplied list URL under SSRF
+// controls and returns the ranges as a preview, without persisting. A rejected
+// URL (non-https, non-public address, fetch failure) is a 400 — it reflects the
+// admin-supplied input.
+func (h *ServerHandler) RefreshTrustedProxyCustomURL(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		respondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	preview, err := h.svc.RefreshTrustedProxyCustomURL(r.Context(), body.URL)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, preview)
+}
+
 // Status returns the real-time connectivity status of one server.
 func (h *ServerHandler) Status(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r)

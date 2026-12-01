@@ -74,7 +74,16 @@ func (s *ServerService) SetTrustedProxies(ctx context.Context, callerID *int64, 
 	if source == "" {
 		source = "custom"
 	}
-	if source != "custom" {
+	sourceURL := ""
+	switch source {
+	case "custom":
+	case "custom-url":
+		u, err := trustedproxy.ValidateCustomURL(upd.SourceURL)
+		if err != nil {
+			return err
+		}
+		sourceURL = u.String()
+	default:
 		if _, ok := trustedproxy.Lookup(source); !ok {
 			return ErrUnknownTrustedProxySource
 		}
@@ -90,9 +99,9 @@ func (s *ServerService) SetTrustedProxies(ctx context.Context, callerID *int64, 
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE servers
 		SET trusted_proxies = ?, trusted_proxy_source = ?,
-		    trusted_proxy_source_url = '', trusted_proxy_as_of = ?,
+		    trusted_proxy_source_url = ?, trusted_proxy_as_of = ?,
 		    client_ip_header = ?, updated_at = datetime('now')
-		WHERE id = ?`, string(blob), source, asOf, header, id)
+		WHERE id = ?`, string(blob), source, sourceURL, asOf, header, id)
 	if err != nil {
 		return err
 	}
@@ -144,6 +153,25 @@ func (s *ServerService) RefreshTrustedProxyProvider(ctx context.Context, provide
 	return &models.TrustedProxyPreview{
 		Ranges:         ranges,
 		ClientIPHeader: provider.DefaultHeader,
+		AsOf:           time.Now().UTC().Format("2006-01-02"),
+	}, nil
+}
+
+// RefreshTrustedProxyCustomURL fetches an admin-supplied list URL under SSRF
+// controls, validates the ranges, and returns them as a preview. It persists
+// nothing.
+func (s *ServerService) RefreshTrustedProxyCustomURL(ctx context.Context, rawURL string) (*models.TrustedProxyPreview, error) {
+	raw, err := trustedproxy.FetchCustom(ctx, rawURL)
+	if err != nil {
+		return nil, err
+	}
+	ranges, err := caddy.ValidateProxyRanges(raw)
+	if err != nil {
+		return nil, fmt.Errorf("custom list rejected: %w", err)
+	}
+	return &models.TrustedProxyPreview{
+		Ranges:         ranges,
+		ClientIPHeader: "X-Forwarded-For",
 		AsOf:           time.Now().UTC().Format("2006-01-02"),
 	}, nil
 }

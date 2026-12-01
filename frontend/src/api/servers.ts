@@ -71,6 +71,7 @@ export interface TrustedProxyUpdate {
   ranges: string[]
   client_ip_header: string
   source?: string
+  source_url?: string
   as_of?: string
 }
 
@@ -109,5 +110,11 @@ export async function getTrustedProxyProviders(): Promise<TrustedProxyProvider[]
 /** Fetches a provider's current ranges from its source as a preview (not saved). */
 export async function refreshTrustedProxyProvider(provider: string): Promise<TrustedProxyPreview> {
   const { data } = await client.post<TrustedProxyPreview>(`/servers/trusted-proxy-providers/${provider}/refresh`)
+  return data
+}
+
+/** Fetches an admin-supplied list URL (under SSRF controls) as a preview. */
+export async function refreshTrustedProxyCustomURL(url: string): Promise<TrustedProxyPreview> {
+  const { data } = await client.post<TrustedProxyPreview>('/servers/trusted-proxy-refresh-url', { url })
   return data
 }

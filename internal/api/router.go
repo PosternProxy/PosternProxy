@@ -186,6 +186,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Get("/trusted-proxies", serverHandler.ListTrustedProxies)
 				r.Get("/trusted-proxy-providers", serverHandler.ListTrustedProxyProviders)
 				r.Post("/trusted-proxy-providers/{provider}/refresh", serverHandler.RefreshTrustedProxyProvider)
+				r.Post("/trusted-proxy-refresh-url", serverHandler.RefreshTrustedProxyCustomURL)
 				r.Post("/", serverHandler.Create)
 				r.Get("/{id}", serverHandler.Get)
 				r.Put("/{id}", serverHandler.Update)

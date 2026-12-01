@@ -5,6 +5,7 @@ import {
   setTrustedProxies,
   getTrustedProxyProviders,
   refreshTrustedProxyProvider,
+  refreshTrustedProxyCustomURL,
   type TrustedProxyConfig,
   type TrustedProxyProvider,
 } from '@/api/servers'
@@ -16,7 +17,7 @@ const servers = ref<TrustedProxyConfig[]>([])
 const providers = ref<TrustedProxyProvider[]>([])
 
 const editingId = ref<number | null>(null)
-const form = reactive({ ranges: '', header: '', source: 'custom', asOf: '' })
+const form = reactive({ ranges: '', header: '', source: 'custom', sourceUrl: '', asOf: '' })
 const saving = ref(false)
 const saveError = ref('')
 const refreshing = ref(false)
@@ -43,7 +44,9 @@ async function load() {
 onMounted(load)
 
 function sourceLabel(src: string): string {
-  return providers.value.find((p) => p.id === src)?.name ?? (src === 'custom' ? 'Custom' : src)
+  if (src === 'custom') return 'Custom'
+  if (src === 'custom-url') return 'Custom URL'
+  return providers.value.find((p) => p.id === src)?.name ?? src
 }
 
 function startEdit(srv: TrustedProxyConfig) {
@@ -53,6 +56,7 @@ function startEdit(srv: TrustedProxyConfig) {
   form.ranges = srv.ranges.join('\n')
   form.header = srv.client_ip_header
   form.source = srv.source || 'custom'
+  form.sourceUrl = srv.source_url
   form.asOf = srv.as_of ?? ''
 }
 
@@ -73,10 +77,18 @@ function applySnapshot(p: TrustedProxyProvider) {
 }
 
 async function refresh(p: TrustedProxyProvider) {
+  await runRefresh(() => refreshTrustedProxyProvider(p.id))
+}
+
+async function refreshCustomUrl() {
+  await runRefresh(() => refreshTrustedProxyCustomURL(form.sourceUrl.trim()))
+}
+
+async function runRefresh(fetchPreview: () => Promise<{ ranges: string[]; client_ip_header: string; as_of: string }>) {
   refreshing.value = true
   refreshError.value = ''
   try {
-    const preview = await refreshTrustedProxyProvider(p.id)
+    const preview = await fetchPreview()
     form.ranges = preview.ranges.join('\n')
     form.header = preview.client_ip_header
     form.asOf = preview.as_of
@@ -99,6 +111,7 @@ async function save(srv: TrustedProxyConfig) {
       ranges,
       client_ip_header: form.header.trim(),
       source: form.source || 'custom',
+      source_url: form.sourceUrl.trim(),
       as_of: form.asOf,
     })
     const idx = servers.value.findIndex((s) => s.server_id === srv.server_id)
@@ -188,6 +201,7 @@ function formatAsOf(value: string | null): string {
               >
                 <option value="custom">Custom (manual)</option>
                 <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+                <option value="custom-url">Custom URL</option>
               </select>
               <template v-if="selectedProvider">
                 <button
@@ -207,6 +221,25 @@ function formatAsOf(value: string | null): string {
                 </button>
               </template>
             </div>
+            <div v-if="form.source === 'custom-url'" class="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                v-model="form.sourceUrl"
+                type="url"
+                placeholder="https://example.com/ips.txt"
+                class="min-w-[18rem] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+              <button
+                class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                :disabled="refreshing || !form.sourceUrl.trim()"
+                @click="refreshCustomUrl"
+              >
+                {{ refreshing ? 'Refreshing…' : 'Refresh from source' }}
+              </button>
+            </div>
+            <p v-if="form.source === 'custom-url'" class="mt-1 text-xs text-slate-400">
+              An https URL returning a plain-text CIDR list (one per line, <code>#</code> comments ok).
+              URLs resolving to private or internal addresses are refused.
+            </p>
             <p v-if="refreshError" class="mt-1 text-xs text-red-600">{{ refreshError }}</p>
             <p v-else-if="form.asOf && form.source !== 'custom'" class="mt-1 text-xs text-slate-400">
               Ranges below are from {{ sourceLabel(form.source) }}, as of {{ form.asOf }}. Review and Save to apply.
