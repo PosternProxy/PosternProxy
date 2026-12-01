@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/services"
@@ -377,6 +378,26 @@ func (h *ServerHandler) SetTrustedProxies(w http.ResponseWriter, r *http.Request
 	}
 	cfg, _ := h.svc.GetTrustedProxies(r.Context(), id)
 	respondJSON(w, http.StatusOK, cfg)
+}
+
+// ListTrustedProxyProviders returns the built-in preset sources for the UI.
+func (h *ServerHandler) ListTrustedProxyProviders(w http.ResponseWriter, r *http.Request) {
+	respondJSON(w, http.StatusOK, h.svc.TrustedProxyProviders())
+}
+
+// RefreshTrustedProxyProvider fetches a provider's current list from its
+// authoritative source and returns it as a preview, without persisting.
+func (h *ServerHandler) RefreshTrustedProxyProvider(w http.ResponseWriter, r *http.Request) {
+	preview, err := h.svc.RefreshTrustedProxyProvider(r.Context(), chi.URLParam(r, "provider"))
+	if errors.Is(err, services.ErrUnknownTrustedProxySource) {
+		respondError(w, http.StatusBadRequest, "unknown provider")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusBadGateway, "could not fetch provider list: "+err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, preview)
 }
 
 // Status returns the real-time connectivity status of one server.

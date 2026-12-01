@@ -1,27 +1,38 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import {
   listTrustedProxies,
   setTrustedProxies,
+  getTrustedProxyProviders,
+  refreshTrustedProxyProvider,
   type TrustedProxyConfig,
+  type TrustedProxyProvider,
 } from '@/api/servers'
 import { errorMessage } from '@/utils/errors'
 
 const loading = ref(true)
 const loadError = ref('')
 const servers = ref<TrustedProxyConfig[]>([])
+const providers = ref<TrustedProxyProvider[]>([])
 
-// Edit state, keyed by server id.
 const editingId = ref<number | null>(null)
-const form = reactive({ ranges: '', header: '' })
+const form = reactive({ ranges: '', header: '', source: 'custom', asOf: '' })
 const saving = ref(false)
 const saveError = ref('')
+const refreshing = ref(false)
+const refreshError = ref('')
+
+const selectedProvider = computed(() =>
+  providers.value.find((p) => p.id === form.source),
+)
 
 async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    servers.value = await listTrustedProxies()
+    const [cfg, provs] = await Promise.all([listTrustedProxies(), getTrustedProxyProviders()])
+    servers.value = cfg
+    providers.value = provs
   } catch (e: unknown) {
     loadError.value = errorMessage(e, 'Failed to load trusted proxies')
   } finally {
@@ -31,15 +42,49 @@ async function load() {
 
 onMounted(load)
 
+function sourceLabel(src: string): string {
+  return providers.value.find((p) => p.id === src)?.name ?? (src === 'custom' ? 'Custom' : src)
+}
+
 function startEdit(srv: TrustedProxyConfig) {
   editingId.value = srv.server_id
   saveError.value = ''
+  refreshError.value = ''
   form.ranges = srv.ranges.join('\n')
   form.header = srv.client_ip_header
+  form.source = srv.source || 'custom'
+  form.asOf = srv.as_of ?? ''
 }
 
 function cancelEdit() {
   editingId.value = null
+}
+
+function onSourceChange() {
+  refreshError.value = ''
+  if (form.source === 'custom') form.asOf = ''
+}
+
+function applySnapshot(p: TrustedProxyProvider) {
+  form.ranges = p.snapshot_ranges.join('\n')
+  form.header = p.default_header
+  form.asOf = p.snapshot_as_of
+  refreshError.value = ''
+}
+
+async function refresh(p: TrustedProxyProvider) {
+  refreshing.value = true
+  refreshError.value = ''
+  try {
+    const preview = await refreshTrustedProxyProvider(p.id)
+    form.ranges = preview.ranges.join('\n')
+    form.header = preview.client_ip_header
+    form.asOf = preview.as_of
+  } catch (e: unknown) {
+    refreshError.value = errorMessage(e, 'Refresh failed')
+  } finally {
+    refreshing.value = false
+  }
 }
 
 async function save(srv: TrustedProxyConfig) {
@@ -53,6 +98,8 @@ async function save(srv: TrustedProxyConfig) {
     const updated = await setTrustedProxies(srv.server_id, {
       ranges,
       client_ip_header: form.header.trim(),
+      source: form.source || 'custom',
+      as_of: form.asOf,
     })
     const idx = servers.value.findIndex((s) => s.server_id === srv.server_id)
     if (idx >= 0) servers.value[idx] = updated
@@ -108,6 +155,7 @@ function formatAsOf(value: string | null): string {
                 Edge-facing — no upstream proxy trusted
               </span>
               <span v-else>
+                {{ sourceLabel(srv.source) }} ·
                 {{ srv.ranges.length }} range{{ srv.ranges.length === 1 ? '' : 's' }} ·
                 header <code class="text-slate-600">{{ srv.client_ip_header }}</code>
                 <span v-if="srv.as_of"> · as of {{ formatAsOf(srv.as_of) }}</span>
@@ -128,6 +176,43 @@ function formatAsOf(value: string | null): string {
           <div v-if="saveError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">
             {{ saveError }}
           </div>
+
+          <!-- Preset source -->
+          <div>
+            <label class="mb-1 block text-sm font-medium text-slate-700">Source</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                v-model="form.source"
+                class="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                @change="onSourceChange"
+              >
+                <option value="custom">Custom (manual)</option>
+                <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
+              <template v-if="selectedProvider">
+                <button
+                  v-if="selectedProvider.snapshot_ranges.length"
+                  class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  @click="applySnapshot(selectedProvider)"
+                >
+                  Apply snapshot
+                  <span class="text-xs text-slate-400">(as of {{ selectedProvider.snapshot_as_of }})</span>
+                </button>
+                <button
+                  class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                  :disabled="refreshing"
+                  @click="refresh(selectedProvider)"
+                >
+                  {{ refreshing ? 'Refreshing…' : 'Refresh from source' }}
+                </button>
+              </template>
+            </div>
+            <p v-if="refreshError" class="mt-1 text-xs text-red-600">{{ refreshError }}</p>
+            <p v-else-if="form.asOf && form.source !== 'custom'" class="mt-1 text-xs text-slate-400">
+              Ranges below are from {{ sourceLabel(form.source) }}, as of {{ form.asOf }}. Review and Save to apply.
+            </p>
+          </div>
+
           <div>
             <label class="mb-1 block text-sm font-medium text-slate-700">
               Trusted proxy ranges
@@ -135,7 +220,7 @@ function formatAsOf(value: string | null): string {
             </label>
             <textarea
               v-model="form.ranges"
-              rows="4"
+              rows="6"
               spellcheck="false"
               placeholder="10.0.0.0/8&#10;2400:cb00::/32"
               class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"

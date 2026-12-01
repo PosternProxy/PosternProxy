@@ -79,6 +79,8 @@ func authRegistry() []routeAuth {
 		{"GET", "/api/servers/", "/api/servers/", classAdmin},
 		{"GET", "/api/servers/capabilities", "/api/servers/capabilities", classAdmin},
 		{"GET", "/api/servers/trusted-proxies", "/api/servers/trusted-proxies", classAdmin},
+		{"GET", "/api/servers/trusted-proxy-providers", "/api/servers/trusted-proxy-providers", classAdmin},
+		{"POST", "/api/servers/trusted-proxy-providers/{provider}/refresh", "/api/servers/trusted-proxy-providers/cloudflare/refresh", classAdmin},
 		{"POST", "/api/servers/", "/api/servers/", classAdmin},
 		{"GET", "/api/servers/{id}", "/api/servers/1", classAdmin},
 		{"PUT", "/api/servers/{id}", "/api/servers/1", classAdmin},

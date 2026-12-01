@@ -4,12 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
+	"time"
 
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/trustedproxy"
 )
+
+// ErrUnknownTrustedProxySource is returned when an update or refresh names a
+// source that is neither "custom" nor a known provider.
+var ErrUnknownTrustedProxySource = errors.New("unknown trusted-proxy source")
 
 // ListTrustedProxies returns every server's trusted-proxy configuration for the
 // Security UI, ordered by id.
@@ -62,16 +70,29 @@ func (s *ServerService) SetTrustedProxies(ctx context.Context, callerID *int64, 
 	if !validHeaderName(header) {
 		return fmt.Errorf("client IP header must be a valid header name")
 	}
+	source := strings.TrimSpace(upd.Source)
+	if source == "" {
+		source = "custom"
+	}
+	if source != "custom" {
+		if _, ok := trustedproxy.Lookup(source); !ok {
+			return ErrUnknownTrustedProxySource
+		}
+	}
+	var asOf any
+	if source != "custom" && strings.TrimSpace(upd.AsOf) != "" {
+		asOf = strings.TrimSpace(upd.AsOf)
+	}
 	blob, err := json.Marshal(ranges)
 	if err != nil {
 		return err
 	}
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE servers
-		SET trusted_proxies = ?, trusted_proxy_source = 'custom',
-		    trusted_proxy_source_url = '', trusted_proxy_as_of = NULL,
+		SET trusted_proxies = ?, trusted_proxy_source = ?,
+		    trusted_proxy_source_url = '', trusted_proxy_as_of = ?,
 		    client_ip_header = ?, updated_at = datetime('now')
-		WHERE id = ?`, string(blob), header, id)
+		WHERE id = ?`, string(blob), source, asOf, header, id)
 	if err != nil {
 		return err
 	}
@@ -79,8 +100,52 @@ func (s *ServerService) SetTrustedProxies(ctx context.Context, callerID *int64, 
 		return ErrServerNotFound
 	}
 	s.audit.Log(ctx, callerID, "update", "server", &id,
-		map[string]any{"trusted_proxies": ranges, "client_ip_header": header}, ip)
+		map[string]any{"trusted_proxies": ranges, "client_ip_header": header, "source": source}, ip)
 	return nil
+}
+
+// TrustedProxyProviders returns the built-in preset sources for the Security UI.
+func (s *ServerService) TrustedProxyProviders() []models.TrustedProxyProvider {
+	providers := trustedproxy.Providers()
+	out := make([]models.TrustedProxyProvider, 0, len(providers))
+	for _, p := range providers {
+		ranges := p.Snapshot
+		if ranges == nil {
+			ranges = []string{}
+		}
+		out = append(out, models.TrustedProxyProvider{
+			ID:             p.ID,
+			Name:           p.Name,
+			DefaultHeader:  p.DefaultHeader,
+			SnapshotRanges: ranges,
+			SnapshotAsOf:   p.SnapshotAsOf,
+		})
+	}
+	return out
+}
+
+// RefreshTrustedProxyProvider fetches a provider's current list from its
+// authoritative source, validates the ranges, and returns them as a preview for
+// the admin to review. It persists nothing.
+func (s *ServerService) RefreshTrustedProxyProvider(ctx context.Context, providerID string) (*models.TrustedProxyPreview, error) {
+	provider, ok := trustedproxy.Lookup(providerID)
+	if !ok {
+		return nil, ErrUnknownTrustedProxySource
+	}
+	client := &http.Client{Timeout: time.Duration(trustedproxy.FetchTimeoutSeconds()) * time.Second}
+	raw, err := provider.Fetch(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	ranges, err := caddy.ValidateProxyRanges(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s list rejected: %w", provider.Name, err)
+	}
+	return &models.TrustedProxyPreview{
+		Ranges:         ranges,
+		ClientIPHeader: provider.DefaultHeader,
+		AsOf:           time.Now().UTC().Format("2006-01-02"),
+	}, nil
 }
 
 // SeedTrustedProxiesFromEnv migrates the deprecated

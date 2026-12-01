@@ -57,11 +57,30 @@ type TrustedProxyConfig struct {
 }
 
 // TrustedProxyUpdate is the admin-supplied change to a server's trusted proxies.
-// Phase 1 supports hand-entered ranges; provider presets and refresh arrive in a
-// later phase.
+// Source is "custom" (hand-entered ranges) or a built-in provider id; AsOf is the
+// snapshot/refresh date for a provider source and is ignored for custom.
 type TrustedProxyUpdate struct {
 	Ranges         []string `json:"ranges"`
 	ClientIPHeader string   `json:"client_ip_header"`
+	Source         string   `json:"source"`
+	AsOf           string   `json:"as_of"`
+}
+
+// TrustedProxyProvider is a built-in preset source offered to the Security UI.
+type TrustedProxyProvider struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	DefaultHeader  string   `json:"default_header"`
+	SnapshotRanges []string `json:"snapshot_ranges"`
+	SnapshotAsOf   string   `json:"snapshot_as_of"`
+}
+
+// TrustedProxyPreview is a refreshed-from-source range list the admin reviews
+// before saving. It is not persisted until the admin applies it.
+type TrustedProxyPreview struct {
+	Ranges         []string `json:"ranges"`
+	ClientIPHeader string   `json:"client_ip_header"`
+	AsOf           string   `json:"as_of"`
 }
 
 // CreateServerInput is the payload for registering a new remote server.
