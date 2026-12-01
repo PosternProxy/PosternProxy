@@ -55,3 +55,66 @@ export async function getProvisioningCapability(): Promise<{ remote_provisioning
   const { data } = await client.get('/servers/capabilities')
   return data
 }
+
+export interface TrustedProxyConfig {
+  server_id: number
+  server_name: string
+  is_local: boolean
+  ranges: string[]
+  source: string
+  source_url: string
+  as_of: string | null
+  client_ip_header: string
+}
+
+export interface TrustedProxyUpdate {
+  ranges: string[]
+  client_ip_header: string
+  source?: string
+  source_url?: string
+  as_of?: string
+}
+
+export interface TrustedProxyProvider {
+  id: string
+  name: string
+  default_header: string
+  snapshot_ranges: string[]
+  snapshot_as_of: string
+}
+
+export interface TrustedProxyPreview {
+  ranges: string[]
+  client_ip_header: string
+  as_of: string
+}
+
+/** Lists every server's trusted-proxy configuration. */
+export async function listTrustedProxies(): Promise<TrustedProxyConfig[]> {
+  const { data } = await client.get<TrustedProxyConfig[]>('/servers/trusted-proxies')
+  return data
+}
+
+/** Updates a server's trusted-proxy ranges and client-IP header, then re-syncs Caddy. */
+export async function setTrustedProxies(id: number, update: TrustedProxyUpdate): Promise<TrustedProxyConfig> {
+  const { data } = await client.put<TrustedProxyConfig>(`/servers/${id}/trusted-proxies`, update)
+  return data
+}
+
+/** Lists the built-in trusted-proxy provider presets. */
+export async function getTrustedProxyProviders(): Promise<TrustedProxyProvider[]> {
+  const { data } = await client.get<TrustedProxyProvider[]>('/servers/trusted-proxy-providers')
+  return data
+}
+
+/** Fetches a provider's current ranges from its source as a preview (not saved). */
+export async function refreshTrustedProxyProvider(provider: string): Promise<TrustedProxyPreview> {
+  const { data } = await client.post<TrustedProxyPreview>(`/servers/trusted-proxy-providers/${provider}/refresh`)
+  return data
+}
+
+/** Fetches an admin-supplied list URL (under SSRF controls) as a preview. */
+export async function refreshTrustedProxyCustomURL(url: string): Promise<TrustedProxyPreview> {
+  const { data } = await client.post<TrustedProxyPreview>('/servers/trusted-proxy-refresh-url', { url })
+  return data
+}

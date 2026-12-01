@@ -19,7 +19,7 @@ const internalHTTPSAddr = "127.0.0.1:8443"
 // BuildFullConfig constructs the complete Caddy JSON configuration from all
 // enabled entities. This is the DB → Caddy translation layer.
 func BuildFullConfig(in *BuildInput) (*Config, error) {
-	trusted, err := validateProxyRanges(in.TrustedProxies)
+	trusted, err := ValidateProxyRanges(in.TrustedProxies)
 	if err != nil {
 		return nil, err
 	}
@@ -139,9 +139,13 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		server.IdleTimeout = "2m"
 		server.MaxHeaderBytes = 1 << 20
 		if len(trusted) > 0 {
+			header := in.ClientIPHeader
+			if header == "" {
+				header = "X-Forwarded-For"
+			}
 			server.TrustedProxies = &TrustedProxySource{Source: "static", Ranges: trusted}
 			server.TrustedProxiesStrict = 1
-			server.ClientIPHeaders = []string{"X-Forwarded-For"}
+			server.ClientIPHeaders = []string{header}
 		}
 	}
 
@@ -366,7 +370,10 @@ func buildDeadHostRoutes(in *BuildInput) ([]*Route, []*Route, error) {
 
 // BuildInput holds all entities needed to generate the full Caddy config.
 type BuildInput struct {
-	TrustedProxies   []string
+	TrustedProxies []string
+	// ClientIPHeader is the header Caddy reads the real client IP from when
+	// TrustedProxies is set. Empty means the default, X-Forwarded-For.
+	ClientIPHeader   string
 	ProxyHosts       []models.ProxyHost
 	RedirectionHosts []models.RedirectionHost
 	StreamHosts      []models.StreamHost

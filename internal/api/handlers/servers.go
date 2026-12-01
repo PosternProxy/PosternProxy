@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/services"
@@ -315,6 +316,108 @@ func (h *ServerHandler) SetHTTP2(w http.ResponseWriter, r *http.Request) {
 	}
 	srv, _ := h.svc.GetByID(r.Context(), id)
 	respondJSON(w, http.StatusOK, srv)
+}
+
+// ListTrustedProxies returns every server's trusted-proxy configuration.
+func (h *ServerHandler) ListTrustedProxies(w http.ResponseWriter, r *http.Request) {
+	configs, err := h.svc.ListTrustedProxies(r.Context())
+	if err != nil {
+		respondServiceError(w, http.StatusInternalServerError, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, configs)
+}
+
+// GetTrustedProxies returns one server's trusted-proxy configuration.
+func (h *ServerHandler) GetTrustedProxies(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	cfg, err := h.svc.GetTrustedProxies(r.Context(), id)
+	if errors.Is(err, services.ErrServerNotFound) {
+		respondError(w, http.StatusNotFound, "server not found")
+		return
+	}
+	if err != nil {
+		respondServiceError(w, http.StatusInternalServerError, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, cfg)
+}
+
+// SetTrustedProxies updates a server's trusted-proxy ranges and client-IP header,
+// then re-syncs Caddy so the change takes effect.
+func (h *ServerHandler) SetTrustedProxies(w http.ResponseWriter, r *http.Request) {
+	claims := requireClaims(w, r)
+	if claims == nil {
+		return
+	}
+	id, err := parseID(r)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var upd models.TrustedProxyUpdate
+	if err := json.NewDecoder(r.Body).Decode(&upd); err != nil {
+		respondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if err := h.svc.SetTrustedProxies(r.Context(), &claims.UserID, id, upd, r.RemoteAddr); err != nil {
+		if errors.Is(err, services.ErrServerNotFound) {
+			respondError(w, http.StatusNotFound, "server not found")
+			return
+		}
+		respondServiceError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := h.sync.SyncServer(r.Context(), id); err != nil {
+		respondError(w, http.StatusBadGateway, "saved but failed to apply to Caddy: "+err.Error())
+		return
+	}
+	cfg, _ := h.svc.GetTrustedProxies(r.Context(), id)
+	respondJSON(w, http.StatusOK, cfg)
+}
+
+// ListTrustedProxyProviders returns the built-in preset sources for the UI.
+func (h *ServerHandler) ListTrustedProxyProviders(w http.ResponseWriter, r *http.Request) {
+	respondJSON(w, http.StatusOK, h.svc.TrustedProxyProviders())
+}
+
+// RefreshTrustedProxyProvider fetches a provider's current list from its
+// authoritative source and returns it as a preview, without persisting.
+func (h *ServerHandler) RefreshTrustedProxyProvider(w http.ResponseWriter, r *http.Request) {
+	preview, err := h.svc.RefreshTrustedProxyProvider(r.Context(), chi.URLParam(r, "provider"))
+	if errors.Is(err, services.ErrUnknownTrustedProxySource) {
+		respondError(w, http.StatusBadRequest, "unknown provider")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusBadGateway, "could not fetch provider list: "+err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, preview)
+}
+
+// RefreshTrustedProxyCustomURL fetches an admin-supplied list URL under SSRF
+// controls and returns the ranges as a preview, without persisting. A rejected
+// URL (non-https, non-public address, fetch failure) is a 400 — it reflects the
+// admin-supplied input.
+func (h *ServerHandler) RefreshTrustedProxyCustomURL(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		respondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	preview, err := h.svc.RefreshTrustedProxyCustomURL(r.Context(), body.URL)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, preview)
 }
 
 // Status returns the real-time connectivity status of one server.

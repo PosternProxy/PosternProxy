@@ -21,7 +21,6 @@ const agentCertDir = "/run/posternproxy-agent-certs"
 // CaddySyncService rebuilds and pushes the full Caddy configuration from the DB.
 // It is called once on startup and can be triggered manually after bulk changes.
 type CaddySyncService struct {
-	trustedProxies map[int64][]string
 	mu             sync.Mutex
 	locks          map[int64]*sync.Mutex
 	pending        map[int64]configAttempt
@@ -33,11 +32,6 @@ type CaddySyncService struct {
 	version        string
 	certStore      *certstore.Store
 	certRuntimeDir string
-}
-
-// ConfigureTrustedProxies is called before the sync workers start.
-func (s *CaddySyncService) ConfigureTrustedProxies(policies map[int64][]string) {
-	s.trustedProxies = policies
 }
 
 func (s *CaddySyncService) ConfigureCertificates(store certstore.Store, runtimeDir string) {
@@ -313,12 +307,22 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 	}
 
 	http2Enabled := 1
-	if err := s.db.QueryRowContext(ctx, `SELECT http2_enabled FROM servers WHERE id = ?`, serverID).Scan(&http2Enabled); err != nil {
+	var trustedProxiesJSON, clientIPHeader string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT http2_enabled, trusted_proxies, client_ip_header FROM servers WHERE id = ?`, serverID,
+	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader); err != nil {
 		return nil, fmt.Errorf("load server settings: %w", err)
+	}
+	var trustedProxies []string
+	if trustedProxiesJSON != "" {
+		if err := json.Unmarshal([]byte(trustedProxiesJSON), &trustedProxies); err != nil {
+			return nil, fmt.Errorf("parse trusted proxies for server %d: %w", serverID, err)
+		}
 	}
 
 	return &caddy.BuildInput{
-		TrustedProxies:    s.trustedProxies[serverID],
+		TrustedProxies:    trustedProxies,
+		ClientIPHeader:    clientIPHeader,
 		ProxyHosts:        proxyHosts,
 		RedirectionHosts:  redirectionHosts,
 		StreamHosts:       streamHosts,

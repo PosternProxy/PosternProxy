@@ -42,6 +42,48 @@ type Server struct {
 	SSHHostKey string `json:"-"`
 }
 
+// TrustedProxyConfig is a server's trusted-proxy configuration, returned to the
+// Security UI. Ranges is the list of trusted upstream proxy CIDRs; empty means
+// the server is edge-facing and trusts no forwarded client IP.
+type TrustedProxyConfig struct {
+	ServerID       int64    `json:"server_id"`
+	ServerName     string   `json:"server_name"`
+	IsLocal        bool     `json:"is_local"`
+	Ranges         []string `json:"ranges"`
+	Source         string   `json:"source"`
+	SourceURL      string   `json:"source_url"`
+	AsOf           *string  `json:"as_of"`
+	ClientIPHeader string   `json:"client_ip_header"`
+}
+
+// TrustedProxyUpdate is the admin-supplied change to a server's trusted proxies.
+// Source is "custom" (hand-entered ranges) or a built-in provider id; AsOf is the
+// snapshot/refresh date for a provider source and is ignored for custom.
+type TrustedProxyUpdate struct {
+	Ranges         []string `json:"ranges"`
+	ClientIPHeader string   `json:"client_ip_header"`
+	Source         string   `json:"source"`
+	SourceURL      string   `json:"source_url"`
+	AsOf           string   `json:"as_of"`
+}
+
+// TrustedProxyProvider is a built-in preset source offered to the Security UI.
+type TrustedProxyProvider struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	DefaultHeader  string   `json:"default_header"`
+	SnapshotRanges []string `json:"snapshot_ranges"`
+	SnapshotAsOf   string   `json:"snapshot_as_of"`
+}
+
+// TrustedProxyPreview is a refreshed-from-source range list the admin reviews
+// before saving. It is not persisted until the admin applies it.
+type TrustedProxyPreview struct {
+	Ranges         []string `json:"ranges"`
+	ClientIPHeader string   `json:"client_ip_header"`
+	AsOf           string   `json:"as_of"`
+}
+
 // CreateServerInput is the payload for registering a new remote server.
 type CreateServerInput struct {
 	Name           string `json:"name"`

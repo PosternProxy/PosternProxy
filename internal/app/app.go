@@ -140,7 +140,6 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	caddySyncSvc = services.NewCaddySyncService(db, caddyClient, hub, cfg.Version)
 	caddySyncSvc.ConfigureCertificates(certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey}, cfg.CertRuntimeDir)
-	caddySyncSvc.ConfigureTrustedProxies(caddyProxies)
 	accessListSvc = services.NewAccessListService(db, auditSvc, caddySyncSvc)
 
 	// Host services route remote-server mutations through the hub via
@@ -160,6 +159,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	serverSvc = services.NewServerService(db, auditSvc, hub, tokenSvc, caddyClient, cfg.EncryptionKey, cfg.ControllerURL, cfg.AgentBinPath)
 	serverSvc.ConfigureArtifacts(cfg.CaddyBinPath, cfg.Version)
 	serverSvc.ConfigureArtifactCache(filepath.Join(cfg.DataDir, "artifacts"))
+	// One-time migration of the deprecated POSTERNPROXY_CADDY_TRUSTED_PROXIES env
+	// policies into per-server columns, before the first sync reads them.
+	if err := serverSvc.SeedTrustedProxiesFromEnv(ctx, caddyProxies); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate trusted proxies from environment: %w", err)
+	}
 	nginxImportSvc := services.NewNginxImportService(proxyHostSvc, redirectionHostSvc)
 
 	registerRollbackHandlers(historySvc, proxyHostSvc)
