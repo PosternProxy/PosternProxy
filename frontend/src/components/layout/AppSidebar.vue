@@ -71,6 +71,12 @@ const navGroups: NavGroup[] = [
         label: 'Access Lists',
         icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z',
       },
+      {
+        path: '/trusted-proxies',
+        label: 'Trusted Proxies',
+        icon: 'M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0',
+        adminOnly: true,
+      },
     ],
   },
   {

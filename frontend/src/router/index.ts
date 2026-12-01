@@ -53,6 +53,12 @@ const router = createRouter({
           name: 'access-lists',
           component: () => import('@/views/AccessListsView.vue'),
         },
+        {
+          path: 'trusted-proxies',
+          name: 'trusted-proxies',
+          component: () => import('@/views/TrustedProxiesView.vue'),
+          meta: { adminOnly: true },
+        },
         { path: 'port-forwards', redirect: { name: 'traffic-forwarding' } },
         {
           path: 'servers',

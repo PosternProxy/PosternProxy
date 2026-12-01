@@ -38,7 +38,7 @@ func ParseTrustedProxyPolicies(raw string) (map[int64][]string, error) {
 		if err := d.Decode(&values); err != nil {
 			return nil, fmt.Errorf("read proxy ranges for server %d: %w", id, err)
 		}
-		ranges, err := validateProxyRanges(values)
+		ranges, err := ValidateProxyRanges(values)
 		if err != nil {
 			return nil, fmt.Errorf("proxy policy for server %d: %w", id, err)
 		}
@@ -53,7 +53,9 @@ func ParseTrustedProxyPolicies(raw string) (map[int64][]string, error) {
 	return policies, nil
 }
 
-func validateProxyRanges(values []string) ([]string, error) {
+// ValidateProxyRanges parses and normalizes trusted-proxy CIDRs, rejecting
+// invalid ranges, IPv4-mapped IPv6, and the trust-everything `0.0.0.0/0`.
+func ValidateProxyRanges(values []string) ([]string, error) {
 	prefixes, err := security.ParseTrustedProxies(values)
 	if err != nil {
 		return nil, err

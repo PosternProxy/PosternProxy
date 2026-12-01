@@ -78,6 +78,7 @@ func authRegistry() []routeAuth {
 
 		{"GET", "/api/servers/", "/api/servers/", classAdmin},
 		{"GET", "/api/servers/capabilities", "/api/servers/capabilities", classAdmin},
+		{"GET", "/api/servers/trusted-proxies", "/api/servers/trusted-proxies", classAdmin},
 		{"POST", "/api/servers/", "/api/servers/", classAdmin},
 		{"GET", "/api/servers/{id}", "/api/servers/1", classAdmin},
 		{"PUT", "/api/servers/{id}", "/api/servers/1", classAdmin},
@@ -85,6 +86,8 @@ func authRegistry() []routeAuth {
 		{"GET", "/api/servers/{id}/status", "/api/servers/1/status", classAdmin},
 		{"POST", "/api/servers/{id}/resync", "/api/servers/1/resync", classAdmin},
 		{"PUT", "/api/servers/{id}/http2", "/api/servers/1/http2", classAdmin},
+		{"GET", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
+		{"PUT", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
 		{"POST", "/api/servers/{id}/provision", "/api/servers/1/provision", classAdmin},
 		{"GET", "/api/servers/{id}/provision-log", "/api/servers/1/provision-log", classAdmin},
 		{"POST", "/api/servers/{id}/join-token", "/api/servers/1/join-token", classAdmin},

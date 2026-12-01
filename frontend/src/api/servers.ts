@@ -55,3 +55,31 @@ export async function getProvisioningCapability(): Promise<{ remote_provisioning
   const { data } = await client.get('/servers/capabilities')
   return data
 }
+
+export interface TrustedProxyConfig {
+  server_id: number
+  server_name: string
+  is_local: boolean
+  ranges: string[]
+  source: string
+  source_url: string
+  as_of: string | null
+  client_ip_header: string
+}
+
+export interface TrustedProxyUpdate {
+  ranges: string[]
+  client_ip_header: string
+}
+
+/** Lists every server's trusted-proxy configuration. */
+export async function listTrustedProxies(): Promise<TrustedProxyConfig[]> {
+  const { data } = await client.get<TrustedProxyConfig[]>('/servers/trusted-proxies')
+  return data
+}
+
+/** Updates a server's trusted-proxy ranges and client-IP header, then re-syncs Caddy. */
+export async function setTrustedProxies(id: number, update: TrustedProxyUpdate): Promise<TrustedProxyConfig> {
+  const { data } = await client.put<TrustedProxyConfig>(`/servers/${id}/trusted-proxies`, update)
+  return data
+}
