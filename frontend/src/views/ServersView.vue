@@ -421,7 +421,10 @@ function formatUptime(seconds: number): string {
               {{ srv.caddy_version || '—' }}
             </td>
             <td class="px-4 py-3 text-xs text-slate-500">
-              {{ formatUptime(srv.uptime_seconds) }}
+              <span :title="srv.is_local ? 'Controller uptime' : 'Agent uptime'">
+                {{ formatUptime(srv.uptime_seconds) }}
+                <span class="text-xs text-slate-400">{{ srv.is_local ? '(controller)' : '(agent)' }}</span>
+              </span>
             </td>
             <td class="px-4 py-3 text-xs text-slate-500">
               {{ srv.active_routes > 0 ? srv.active_routes : srv.online ? '0' : '—' }}
