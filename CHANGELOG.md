@@ -7,6 +7,16 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add a per-server Trusted Proxies page under Security. Trusted-proxy ranges move
+  from the `POSTERNPROXY_CADDY_TRUSTED_PROXIES` env blob (migrated once on upgrade)
+  into per-server database state with a selectable client-IP header, so each
+  server's access-list matching, rate limiting and logging use the right client IP.
+  Built-in presets for Cloudflare, AWS CloudFront, Google Cloud and Fastly offer a
+  dated snapshot and an admin-triggered "refresh from source"; a custom source URL
+  is supported under SSRF controls (https only, private/internal addresses refused).
+  All changes are admin-only, audited, and apply after re-sync; `0.0.0.0/0` is
+  always rejected.
+
 - Expand the Settings page into a read-only view of the controller's effective
   non-secret configuration: every environment variable in use with its value,
   whether it is overridden or default, plus the data directory and build version.
