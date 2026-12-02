@@ -93,6 +93,7 @@ const controller = launch(binary, [], {
     // The suite logs in per test; relax the per-IP login throttle (default 5/min)
     // so sequential scenarios are not rate-limited. Production keeps the default.
     POSTERNPROXY_LOGIN_RATE_LIMIT: '1000',
+    POSTERNPROXY_API_RATE_LIMIT: '100000',
   },
 })
 writeFileSync(metadata, JSON.stringify({ agentBinary, controllerPid: controller.pid }), { mode: 0o600 })
@@ -115,6 +116,7 @@ launch(binary, [], {
     POSTERNPROXY_ADMIN_PASSWORD: 'Disposable-browser-test-password',
     POSTERNPROXY_BEHIND_TLS_PROXY: 'true',
     POSTERNPROXY_LOGIN_RATE_LIMIT: '1000',
+    POSTERNPROXY_API_RATE_LIMIT: '100000',
   },
 })
 

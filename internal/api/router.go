@@ -51,6 +51,7 @@ type RouterConfig struct {
 	SecureCookies          bool                // Set Secure flag on cookies (true when behind TLS proxy)
 	SessionService         *services.SessionService
 	LoginRateLimit         int // Max POST /login attempts per minute per IP; <=0 uses the default
+	APIRateLimit           int // Max authenticated API requests per minute per IP; <=0 uses the default
 }
 
 // NewRouter wires all handlers into a chi router, applies middleware, and mounts
@@ -117,8 +118,14 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 	// apiLimiter applies to all authenticated management API routes.
 	// 120 requests/min per IP is generous for interactive use and UI polling
-	// while limiting damage from leaked tokens or runaway automation.
-	apiLimiter := security.NewRateLimiter(120, time.Minute)
+	// while limiting damage from leaked tokens or runaway automation. The e2e
+	// harness raises it via POSTERNPROXY_API_RATE_LIMIT so a fast full-suite run
+	// does not trip the limit from one source IP.
+	apiLimit := cfg.APIRateLimit
+	if apiLimit <= 0 {
+		apiLimit = 120
+	}
+	apiLimiter := security.NewRateLimiter(apiLimit, time.Minute)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Use(security.SeedCSRFCookie(cfg.SecureCookies))

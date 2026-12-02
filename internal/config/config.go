@@ -34,6 +34,7 @@ type Config struct {
 
 	// Security
 	LoginRateLimit int // Max POST /login attempts per minute per client IP (default 5)
+	APIRateLimit   int // Max authenticated management API requests per minute per client IP (default 120)
 
 	// CORS
 	AllowedOrigins []string // Origins allowed for CORS (e.g. ["http://localhost:3000"] in dev)
@@ -58,6 +59,7 @@ func Load() *Config {
 		AllowedOrigins:      parseOrigins(envOr("POSTERNPROXY_ALLOWED_ORIGINS", "")),
 		BehindTLSProxy:      envOr("POSTERNPROXY_BEHIND_TLS_PROXY", "true") != "false",
 		LoginRateLimit:      envOrInt("POSTERNPROXY_LOGIN_RATE_LIMIT", 5),
+		APIRateLimit:        envOrInt("POSTERNPROXY_API_RATE_LIMIT", 120),
 	}
 
 	// JWT secret priority: env var → persisted file → generate+persist.

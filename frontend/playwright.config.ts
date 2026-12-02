@@ -4,20 +4,19 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
-  // CI runners are resource-constrained; retry transient flakes (a slow first
-  // paint, a momentary stall) rather than failing the whole run. A test that
-  // only passes on retry is reported as flaky, not green, so real breakage still
-  // shows.
-  retries: process.env.CI ? 2 : 0,
+  // No retries: these tests share one controller database and create data with
+  // fixed names without cleanup, so a retry re-runs against the leftover rows
+  // and fails deterministically (duplicate matches). The production-build server
+  // (see e2e/start-server.mjs) removes the dev-server compile stalls that were
+  // the real flake source, so retries are both unsafe here and unnecessary.
+  retries: 0,
   // Headroom over the 30s/5s defaults for slow CI first interactions.
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:18180',
-    // Keep a trace on the retry so a persistent failure is debuggable in CI
-    // without storing network bodies on the happy path.
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'off',
   },
