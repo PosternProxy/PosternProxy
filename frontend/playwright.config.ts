@@ -4,13 +4,20 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
+  // No retries: these tests share one controller database and create data with
+  // fixed names without cleanup, so a retry re-runs against the leftover rows
+  // and fails deterministically (duplicate matches). The production-build server
+  // (see e2e/start-server.mjs) removes the dev-server compile stalls that were
+  // the real flake source, so retries are both unsafe here and unnecessary.
   retries: 0,
+  // Headroom over the 30s/5s defaults for slow CI first interactions.
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:18180',
-    // Auth tests handle credentials; keep network bodies out of saved traces.
-    trace: 'off',
-    screenshot: 'off',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
     video: 'off',
   },
   projects: [

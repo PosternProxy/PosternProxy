@@ -233,6 +233,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		SystemEnv:              cfg.NonSecretEnv(),
 		SecureCookies:          cfg.BehindTLSProxy,
 		LoginRateLimit:         cfg.LoginRateLimit,
+		APIRateLimit:           cfg.APIRateLimit,
 	})
 
 	ready = true
