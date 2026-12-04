@@ -7,6 +7,26 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The remote-server provisioning wizard no longer freezes on an early step when
+  its progress stream stalls or drops. A briefly stalled SSE subscriber is kept
+  (its skipped lines are replayed on reconnect) instead of being closed mid-run,
+  so a finished install can no longer look stuck, and the stream reports a false
+  failure no more. The wizard now reconnects automatically to the provision-log
+  endpoint after a dropped stream, shows a "reconnecting…" state, and settles on
+  the server's actual status so a stalled stream cannot present a completed or
+  failed install as perpetually in progress.
+
+- Provisioning log output is no longer littered with raw ANSI escape codes
+  (e.g. `[90m…[0m`) from the remote agent installer's colorized output; the
+  controller strips them before storing and streaming the log.
+
+- The remote connectivity preflight now reports an actionable error when the
+  agent cannot reach the controller — naming the host and port it tried and the
+  likely cause (DNS failure, connection refused, or a firewall/timeout) — and a
+  clearer message when the controller rejects the server identity or does not
+  answer the verify endpoint, instead of surfacing a raw dial error or a late
+  "waiting for applied configuration" timeout.
+
 - Fix the Servers page **Redeploy** action, which attached to the read-only
   provisioning log stream without starting a run and so did nothing. It now
   POSTs to `/api/servers/{id}/provision` to trigger a fresh run (falling back to

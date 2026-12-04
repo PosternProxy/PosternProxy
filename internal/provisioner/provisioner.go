@@ -18,6 +18,19 @@ type Result struct {
 	Log     string
 }
 
+// ansiEscape matches ANSI CSI escape sequences (e.g. the color codes zerolog's
+// console writer emits). The remote agent installer logs in that colorized
+// format; without stripping, the raw escapes show up as "[90m…[0m" litter in the
+// provisioning log view, which has no terminal to interpret them.
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+func stripANSI(s string) string {
+	if !strings.ContainsRune(s, '\x1b') {
+		return s
+	}
+	return ansiEscape.ReplaceAllString(s, "")
+}
+
 // lineWriter buffers writes and sends complete lines to ch.
 type lineWriter struct {
 	mu     sync.Mutex
@@ -89,6 +102,7 @@ type ProvisionInput struct {
 func Provision(input ProvisionInput, logCh chan<- string, resultCh chan<- Result) {
 	var fullLog strings.Builder
 	log := func(msg string) {
+		msg = stripANSI(msg)
 		if input.AgentToken != "" {
 			msg = strings.ReplaceAll(msg, input.AgentToken, "[redacted]")
 		}
