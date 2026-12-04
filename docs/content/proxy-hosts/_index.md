@@ -20,6 +20,8 @@ When you create a proxy host, PosternProxy:
 
 ## The form tabs
 
+{{< figure src="/images/screenshots/proxy-host.png" alt="Add Proxy Host form with app.example.com forwarding to 192.0.2.10 on port 8080" caption="The basic host form, filled with documentation-only example values. This route has not been saved or deployed." >}}
+
 The **Add / Edit Proxy Host** modal has the following tabs:
 
 | Tab | Purpose |

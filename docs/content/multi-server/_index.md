@@ -45,7 +45,7 @@ needed on a remote node.
    [provisioning prerequisites]({{< relref "/multi-server/provisioning" >}})
    first, including artifact architecture and advertised controller URL.
 
-<!-- TODO: Screenshot — Add Server wizard Step 1 (connection details) -->
+{{< figure src="/images/screenshots/add-server.png" alt="Add Remote Server wizard with an example name and documentation IP" caption="Unsaved SSH setup example. No credentials have been entered and provisioning has not started." >}}
 
 ## Provisioning
 
@@ -83,7 +83,7 @@ The Servers page shows all registered servers:
 | **Last seen** | Time of last heartbeat |
 | **Active routes** | Number of proxy hosts, stream hosts, etc. |
 
-<!-- TODO: Screenshot — Server list with two servers (one online, one offline) -->
+{{< figure src="/images/screenshots/servers.png" alt="Servers page showing the local controller in a disposable instance" caption="The local server in the example fixture. No remote servers or Caddy binary are installed; its Caddy version is unavailable." >}}
 
 Uptime resets when the controller or agent restarts; it is not machine or Caddy
 process uptime. The local Caddy version is unknown if its configured binary is

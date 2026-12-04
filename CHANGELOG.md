@@ -7,6 +7,24 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fix the Servers page **Redeploy** action, which attached to the read-only
+  provisioning log stream without starting a run and so did nothing. It now
+  POSTs to `/api/servers/{id}/provision` to trigger a fresh run (falling back to
+  watching an in-progress run on `409`). The **Edit** dialog now exposes the
+  hostname/IP and the password/private-key authentication toggle, and persists
+  the hostname, so every provisioning field can be changed after creation.
+
+- Refresh the Access List screenshot for match modes and feeds, and add UI
+  screenshots to the Trusted Proxies, proxy-host, parked-domain, setup and administration guides.
+
+- Document the Security → Trusted Proxies workflow, provider previews and
+  environment migration; expand Access Lists documentation for client/peer
+  matching, provider and URL feeds, manual refresh and CDN origin restrictions.
+
+- Match the documentation site to the Admin UI's slate and indigo palette,
+  use the dark logo and a dark documentation shell with top-bar search and a
+  readable article width, and add screenshots from a local example instance.
+
 - Add a per-server Trusted Proxies page under Security. Trusted-proxy ranges move
   from the `POSTERNPROXY_CADDY_TRUSTED_PROXIES` env blob (migrated once on upgrade)
   into per-server database state with a selectable client-IP header, so each

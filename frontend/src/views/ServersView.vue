@@ -175,62 +175,94 @@ function startProvisionStream(id: number) {
   streamProvisionLog(id)
 }
 
+async function authStreamHeaders(): Promise<Record<string, string>> {
+  const { useAuthStore } = await import('@/stores/auth')
+  const auth = useAuthStore()
+  return { Authorization: `Bearer ${auth.token}`, Accept: 'text/event-stream' }
+}
+
+// Attaches to an existing/stored provisioning log (GET). Used by the add flow
+// after Create kicks off a run, and as the fallback when a redeploy finds a run
+// already in progress.
 async function streamProvisionLog(id: number) {
   try {
-    const { useAuthStore } = await import('@/stores/auth')
-    const auth = useAuthStore()
     const resp = await fetch(`/api/servers/${id}/provision-log`, {
-      headers: {
-        Authorization: `Bearer ${auth.token}`,
-        Accept: 'text/event-stream',
-      },
+      headers: await authStreamHeaders(),
     })
-    if (!resp.ok || !resp.body) {
-      provisionStatus.value = 'error'
-      provisionLines.value.push(`[error] HTTP ${resp.status}`)
-      wizardStep.value = 3
+    await consumeProvisionStream(id, resp)
+  } catch (e) {
+    failProvisionStream(e)
+  }
+}
+
+// Starts a fresh provisioning run (POST) and streams it. A 409 means a run is
+// already active, so fall back to watching it via the GET log stream.
+async function reprovisionAndStream(id: number) {
+  provisionLines.value = []
+  provisionStatus.value = 'running'
+  try {
+    const resp = await fetch(`/api/servers/${id}/provision`, {
+      method: 'POST',
+      headers: await authStreamHeaders(),
+    })
+    if (resp.status === 409) {
+      await streamProvisionLog(id)
       return
     }
+    await consumeProvisionStream(id, resp)
+  } catch (e) {
+    failProvisionStream(e)
+  }
+}
 
-    const reader = resp.body.getReader()
-    const decoder = new TextDecoder()
-    let buf = ''
+function failProvisionStream(e: unknown) {
+  provisionStatus.value = 'error'
+  provisionLines.value.push(`[error] ${e}`)
+  wizardStep.value = 3
+}
 
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buf += decoder.decode(value, { stream: true })
-      const parts = buf.split('\n')
-      buf = parts.pop() ?? ''
+async function consumeProvisionStream(id: number, resp: Response) {
+  if (!resp.ok || !resp.body) {
+    provisionStatus.value = 'error'
+    provisionLines.value.push(`[error] HTTP ${resp.status}`)
+    wizardStep.value = 3
+    return
+  }
 
-      for (const part of parts) {
-        const trimmed = part.trim()
-        if (trimmed.startsWith('data:') && !['online', 'error', 'timeout'].includes(trimmed.slice(5).trim())) {
-          provisionLines.value.push(trimmed.slice(5).trim())
-          await nextTick()
-          if (provisionLogEl.value) {
-            provisionLogEl.value.scrollTop = provisionLogEl.value.scrollHeight
-          }
-        } else if (trimmed.startsWith('event: done')) {
-          // Next data line carries the status
-        } else if (trimmed.startsWith('data: online') || trimmed === 'data: online') {
-          provisionStatus.value = 'online'
-          wizardStep.value = 3
-          syncServerStatus(id)
-        } else if (trimmed.startsWith('data: error') || trimmed === 'data: error') {
-          provisionStatus.value = 'error'
-          wizardStep.value = 3
-          syncServerStatus(id)
-        } else if (trimmed.startsWith('data: timeout')) {
-          provisionStatus.value = 'timeout'
-          wizardStep.value = 3
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    const parts = buf.split('\n')
+    buf = parts.pop() ?? ''
+
+    for (const part of parts) {
+      const trimmed = part.trim()
+      if (trimmed.startsWith('data:') && !['online', 'error', 'timeout'].includes(trimmed.slice(5).trim())) {
+        provisionLines.value.push(trimmed.slice(5).trim())
+        await nextTick()
+        if (provisionLogEl.value) {
+          provisionLogEl.value.scrollTop = provisionLogEl.value.scrollHeight
         }
+      } else if (trimmed.startsWith('event: done')) {
+        // Next data line carries the status
+      } else if (trimmed.startsWith('data: online') || trimmed === 'data: online') {
+        provisionStatus.value = 'online'
+        wizardStep.value = 3
+        syncServerStatus(id)
+      } else if (trimmed.startsWith('data: error') || trimmed === 'data: error') {
+        provisionStatus.value = 'error'
+        wizardStep.value = 3
+        syncServerStatus(id)
+      } else if (trimmed.startsWith('data: timeout')) {
+        provisionStatus.value = 'timeout'
+        wizardStep.value = 3
       }
     }
-  } catch (e) {
-    provisionStatus.value = 'error'
-    provisionLines.value.push(`[error] ${e}`)
-    wizardStep.value = 3
   }
 }
 
@@ -279,7 +311,9 @@ function openRedeploy(srv: Server) {
   provisionStatus.value = 'running'
   wizardStep.value = 2
   showWizard.value = true
-  startProvisionStream(srv.id)
+  // POST to start a new provisioning run and stream it — the GET log stream
+  // never starts a run, so redeploy must trigger one explicitly.
+  reprovisionAndStream(srv.id)
 }
 
 // ── Edit modal ────────────────────────────────────────────────────────────────
@@ -303,8 +337,8 @@ function closeEdit() {
 }
 
 async function saveEdit() {
-  if (!form.name) {
-    editError.value = 'Name is required.'
+  if (!form.name || !form.hostname) {
+    editError.value = 'Name and hostname are required.'
     return
   }
   editSaving.value = true
@@ -312,6 +346,7 @@ async function saveEdit() {
   try {
     const updated = await updateServer(editingId.value!, {
       name: form.name,
+      hostname: form.hostname,
       ssh_port: form.ssh_port,
       ssh_user: form.ssh_user,
       ssh_auth_method: form.ssh_auth_method,
@@ -818,6 +853,15 @@ function formatUptime(seconds: number): string {
                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700">Hostname / IP</label>
+              <input
+                v-model="form.hostname"
+                type="text"
+                placeholder="203.0.113.10"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="mb-1 block text-sm font-medium text-slate-700">SSH User</label>
@@ -839,6 +883,28 @@ function formatUptime(seconds: number): string {
               </div>
             </div>
             <div>
+              <label class="mb-2 block text-sm font-medium text-slate-700">Authentication</label>
+              <div class="flex gap-2">
+                <button
+                  v-for="m in [
+                    { value: 'password', label: 'Password' },
+                    { value: 'key', label: 'Private Key' },
+                  ]"
+                  :key="m.value"
+                  type="button"
+                  class="rounded-lg border px-4 py-1.5 text-sm font-medium transition-colors"
+                  :class="
+                    form.ssh_auth_method === m.value
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  "
+                  @click="form.ssh_auth_method = m.value as 'password' | 'key'"
+                >
+                  {{ m.label }}
+                </button>
+              </div>
+            </div>
+            <div>
               <label class="mb-1 block text-sm font-medium text-slate-700">
                 Update Credentials
                 <span class="text-xs font-normal text-slate-400"
@@ -849,7 +915,11 @@ function formatUptime(seconds: number): string {
                 v-model="form.ssh_credentials"
                 rows="3"
                 spellcheck="false"
-                placeholder="New password or private key (optional)"
+                :placeholder="
+                  form.ssh_auth_method === 'key'
+                    ? 'New private key (PEM) — optional'
+                    : 'New password — optional'
+                "
                 class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>

@@ -19,7 +19,7 @@ Each entry shows:
 - The user who made it
 - The type of change
 
-<!-- TODO: Screenshot — Config History drawer with several entries -->
+{{< figure src="/images/screenshots/config-history.png" alt="Configuration History showing one creation and two updates" caption="History recorded by the disposable controller after changing an example host. No live route is involved." >}}
 
 ## Rolling back
 

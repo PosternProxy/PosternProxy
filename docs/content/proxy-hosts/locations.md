@@ -25,7 +25,7 @@ Click **+ Add Location** on the Locations tab. Each location has:
 | **Forward Host** | Upstream host for this path |
 | **Port** | Upstream port for this path |
 
-<!-- TODO: Screenshot — Locations tab with two locations (/api to port 4000, / to port 3000) -->
+{{< figure src="/images/screenshots/locations.png" alt="Locations tab routing /api to port 4000 and / to port 3000" caption="Unsaved example path routes using the documentation address 192.0.2.20." >}}
 
 ## Path matching
 

@@ -31,7 +31,7 @@ For HTTP/HTTPS traffic, use [Proxy Hosts]({{< relref "/proxy-hosts" >}}) instead
 
 4. Click **Create**
 
-<!-- TODO: Screenshot — Add Stream Host modal -->
+{{< figure src="/images/screenshots/traffic-forwarding.png" alt="Add Forwarding Rule form mapping TCP port 15432 to 192.0.2.30 port 5432" caption="The current Traffic Forwarding editor, with an unsaved TCP example. No listener has been opened." >}}
 
 ## Protocol selection
 

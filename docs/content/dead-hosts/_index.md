@@ -10,6 +10,8 @@ upstream. Use them for parked domains, coming-soon pages, and maintenance pages.
 
 ## Creating a dead host
 
+{{< figure src="/images/screenshots/dead-host.png" alt="Park a Domain form for retired.example.com with the 410 Gone response selected, plus certificate and access-list controls" caption="Unsaved parked-domain example in the local fixture. No route has been created or certificate requested." >}}
+
 1. Open **Parked Domains** in the sidebar and add a parked-domain entry.
 2. Enter the domain names and select the target server.
 3. Choose **200**, **404**, **410**, or **503** as the response status.

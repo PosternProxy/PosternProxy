@@ -15,6 +15,7 @@ A self-hosted reverse proxy manager built on [Caddy](https://caddyserver.com). P
 - **Dead hosts** — return 404 for parked domains
 - **SSL certificates** — automatic Let's Encrypt (HTTP-01) or upload your own PEM files
 - **Access lists** — IP allowlist/denylist per host
+- **Trusted proxies** — per-server visitor-IP trust under Security, with provider presets, dated snapshots and manual refresh
 - **Traffic forwarding** — raw TCP/UDP forwarding to any backend via Caddy Layer 4
 - **Multi-server** — manage remote servers via a lightweight agent connected over WebSocket
 - **Audit log** — recorded actions with actor and IP; host changes include safe before/after fields
@@ -242,7 +243,7 @@ All settings are environment variables. In production they live in `/etc/postern
 | `POSTERNPROXY_BEHIND_TLS_PROXY` | `true` | Secure cookies; set `false` for an HTTP-only management UI |
 | `POSTERNPROXY_ALLOWED_ORIGINS` | *(empty)* | Comma-separated allowed browser origins |
 | `POSTERNPROXY_TRUSTED_PROXIES` | *(empty)* | Trusted management forwarding-proxy CIDRs |
-| `POSTERNPROXY_CADDY_TRUSTED_PROXIES` | *(empty)* | JSON object mapping managed server IDs to explicit trusted proxy CIDRs; separate from management trust |
+| `POSTERNPROXY_CADDY_TRUSTED_PROXIES` | *(empty)* | Deprecated JSON map of server IDs to trusted proxy CIDRs, migrated once on upgrade; manage later changes in Security → Trusted Proxies |
 | `POSTERNPROXY_LOG_FORMAT` | Console | `json` for structured output; enabled in the installed service |
 | `POSTERNPROXY_ADMIN_EMAIL` | `admin@posternproxy.local` | Initial admin email (first boot only) |
 | `POSTERNPROXY_ADMIN_PASSWORD` | *(generated)* | Initial admin password (first boot only; native install prints it in the terminal) |

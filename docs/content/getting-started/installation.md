@@ -218,7 +218,7 @@ PosternProxy is configured via `/etc/posternproxy/config.env`. All variables are
 | `POSTERNPROXY_CADDY_BIN` | `/usr/bin/caddy` | Pinned Caddy artifact for SSH provisioning |
 | `POSTERNPROXY_CONTROLLER_URL` | Empty | Public base URL agents use to connect; required for remote-node provisioning. Absolute URL with a scheme and no path, query or fragment (e.g. `wss://controller-host:81`) |
 | `POSTERNPROXY_TRUSTED_PROXIES` | Empty | Comma-separated proxy CIDRs trusted to supply `X-Forwarded-For`. See [Security Hardening]({{< relref "/administration/security-hardening" >}}). |
-| `POSTERNPROXY_CADDY_TRUSTED_PROXIES` | Empty | JSON object mapping managed server IDs to Caddy trusted-proxy CIDRs. No trust is inherited between servers. See [Security Hardening]({{< relref "/administration/security-hardening" >}}). |
+| `POSTERNPROXY_CADDY_TRUSTED_PROXIES` | Empty | Deprecated JSON map of server IDs to Caddy trusted-proxy CIDRs; migrated once on upgrade and still validated at startup. Manage subsequent changes under [Security → Trusted Proxies]({{< relref "/trusted-proxies" >}}). |
 | `POSTERNPROXY_ALLOWED_ORIGINS` | Empty | Comma-separated browser origins allowed by CORS; use `http://localhost:3000` for Vite development |
 | `POSTERNPROXY_AGENT_BIN` | `/usr/local/bin/posternproxy-agent` | Agent binary for provisioning; the installer sets `/usr/local/bin/posternproxy-agent` |
 | `POSTERNPROXY_ADMIN_EMAIL` | `admin@posternproxy.local` | Initial admin email (first boot only) |
