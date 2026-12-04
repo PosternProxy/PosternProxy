@@ -48,18 +48,49 @@ With these `allow` rules, any address outside the listed ranges is denied.
 A proxy host can only be assigned one access list at a time. Access lists can be
 reused across multiple proxy hosts.
 
+## Match mode
+
+Each list matches one of two addresses:
+
+| Mode | Matches | Use it when |
+|---|---|---|
+| **Client identity** (default) | The visitor IP, after trusted proxies are applied | Rules are about who the visitor is |
+| **Connection source** | The socket peer, ignoring trusted proxies | Only a CDN or WAF edge may connect to the origin |
+
+Connection source is the origin-lockdown mode. A client-identity allow list of
+CDN ranges matches nobody once that CDN is a trusted proxy, because the visitor
+IP is the end user, not the edge. A connection-source allow list of those same
+ranges admits the edge and denies a direct connection from anywhere else.
+Trusted proxies still recover the real client IP for logging and rate limits.
+
+An allow rule in connection-source mode denies every other connection. A wrong
+list can take the host offline. The editor warns before saving one.
+
+## Feeds
+
+Rules can also come from a built-in CDN preset (Cloudflare, AWS CloudFront,
+Google Cloud, Fastly) or an `https` URL that publishes one CIDR per line.
+Presets that ship an offline snapshot can be applied without a fetch; **Refresh**
+downloads the current list and shows a preview. Nothing is stored until you
+save. Refresh replaces only that feed's ranges and leaves manual rules alone.
+The as-of date is the date of the snapshot or the refresh. A feed larger than
+10,000 ranges is refused. Custom URLs must be `https` and must not resolve to a
+private or internal address.
+
 ## How it works in Caddy
 
-Access list IP rules translate to Caddy `client_ip` matchers. Denied requests
-receive a `403 Forbidden` response before reaching the upstream.
+Client identity uses Caddy `client_ip` matchers. Connection source uses
+`remote_ip` matchers. Denied requests receive a `403 Forbidden` response before
+reaching the upstream. Deny rules run first. Any allow rule turns the list into
+an allowlist that denies everyone else. Feed ranges use the feed's own allow or
+deny directive.
 
 ## Notes
 
-- IP matching uses the verified visitor address. With no proxy trust policy,
-  this is the immediate connection peer. Behind a proxy, configure the explicit
-  per-server `POSTERNPROXY_CADDY_TRUSTED_PROXIES` policy described in
-  [Security Hardening]({{< relref "/administration/security-hardening" >}}).
-  Management `POSTERNPROXY_TRUSTED_PROXIES` remains separate.
+- Client identity uses the verified visitor address. With no trusted proxy, that
+  is the immediate connection peer. Behind a proxy, set the per-server ranges on
+  the Trusted Proxies page under Security. Management
+  `POSTERNPROXY_TRUSTED_PROXIES` remains separate.
 - Deleting an access list assigned to one or more proxy hosts will succeed — the
   database clears the host association (`ON DELETE SET NULL`) and reconciliation
   removes the restriction. Review affected hosts before deleting a list.

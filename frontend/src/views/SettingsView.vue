@@ -27,6 +27,7 @@ const labels: Record<string, string> = {
   POSTERNPROXY_CADDY_TRUSTED_PROXIES: 'Trusted proxies (per server)',
   POSTERNPROXY_ALLOWED_ORIGINS: 'Allowed CORS origins',
   POSTERNPROXY_LOGIN_RATE_LIMIT: 'Login rate limit (per minute)',
+  POSTERNPROXY_API_RATE_LIMIT: 'API rate limit (per minute)',
 }
 
 function labelFor(name: string): string {

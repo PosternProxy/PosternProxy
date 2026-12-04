@@ -26,6 +26,7 @@ var backupVersion = "1.0"
 var tableOrder = []string{
 	"certificates",
 	"access_lists",
+	"access_list_feeds",
 	"access_list_clients",
 	"proxy_hosts",
 	"redirection_hosts",
@@ -46,10 +47,13 @@ var tableColumns = map[string]map[string]bool{
 		"expires_at", "status", "error_message", "created_at", "updated_at",
 	),
 	"access_lists": strset(
-		"id", "name", "created_at", "updated_at",
+		"id", "name", "match_mode", "created_at", "updated_at",
+	),
+	"access_list_feeds": strset(
+		"id", "access_list_id", "kind", "ref", "directive", "as_of", "created_at", "updated_at",
 	),
 	"access_list_clients": strset(
-		"id", "access_list_id", "address", "directive", "sort_order",
+		"id", "access_list_id", "address", "directive", "sort_order", "feed_id",
 	),
 	"proxy_hosts": strset(
 		"id", "server_id", "domain_names", "forward_scheme", "forward_host", "forward_port",
@@ -293,6 +297,7 @@ func replaceBackupTables(ctx context.Context, tx *sql.Tx, payload *BackupPayload
 		"redirection_hosts",
 		"proxy_hosts",
 		"access_list_clients",
+		"access_list_feeds",
 		"access_lists",
 		"certificates",
 	}

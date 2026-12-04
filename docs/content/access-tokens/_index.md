@@ -119,4 +119,4 @@ specification; see `internal/models/` and handlers for currently accepted fields
 
 - Tokens can have an expiration date. You can revoke a token before it expires.
 - Audited operations made with an API token are attributed to its creator in the [Audit Log]({{< relref "/audit-log" >}}).
-- There is no rate limit per token beyond the management API rate limit (120 req/min per IP).
+- There is no rate limit per token beyond the management API rate limit (120 req/min per IP by default).
