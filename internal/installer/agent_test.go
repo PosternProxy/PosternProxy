@@ -2,10 +2,13 @@ package installer
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
@@ -47,5 +50,71 @@ func TestAgentControllerPreflightRejectsRedirectWithoutLeakingToken(t *testing.T
 	err := verifyControllerIdentity(context.Background(), agentconfig.Config{ControllerURL: origin.URL, Token: "disposable", ServerID: 2})
 	if err == nil || received || strings.Contains(err.Error(), "disposable") {
 		t.Fatal("unsafe controller preflight", err)
+	}
+}
+
+func TestControllerPreflightStatusMessagesAreActionable(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		ok     bool
+		want   string
+	}{
+		{"accepted", http.StatusNoContent, true, ""},
+		{"rejected identity", http.StatusUnauthorized, false, "server ID (2)"},
+		{"incompatible controller", http.StatusNotFound, false, "verify endpoint"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }))
+			defer srv.Close()
+			err := verifyControllerIdentity(context.Background(), agentconfig.Config{ControllerURL: srv.URL, Token: "disposable", ServerID: 2})
+			if tc.ok {
+				if err != nil {
+					t.Fatalf("expected success, got %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if strings.Contains(err.Error(), "disposable") {
+				t.Fatal("preflight error leaked the token")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("message %q missing actionable detail %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestControllerPreflightUnreachableNamesHostPortAndCause(t *testing.T) {
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}
+	cases := []struct {
+		name   string
+		rawURL string
+		cause  error
+		want   []string
+	}{
+		{"dns failure", "https://controller.invalid:81", &net.DNSError{Name: "controller.invalid", IsNotFound: true}, []string{"controller.invalid:81", "resolve"}},
+		{"connection refused", "wss://10.120.0.3:81", refused, []string{"10.120.0.3:81", "refused"}},
+		{"timeout", "https://controller.example", context.DeadlineExceeded, []string{"controller.example:443", "timing out"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u, perr := url.Parse(tc.rawURL)
+			if perr != nil {
+				t.Fatal(perr)
+			}
+			if u.Scheme == "wss" {
+				u.Scheme = "https"
+			}
+			err := controllerReachabilityError(u, tc.cause)
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("message %q missing %q", err.Error(), want)
+				}
+			}
+		})
 	}
 }

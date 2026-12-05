@@ -150,27 +150,32 @@ func (h *ServerHandler) ProvisionLog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	run := h.svc.GetProvisionRun(id)
-	if run == nil || run.Done() {
-		// No live run — replay the stored log and emit a done event so the
-		// frontend stops spinning.
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Connection", "keep-alive")
-		for _, line := range splitLines(srv.ProvisionLog) {
-			fmt.Fprintf(w, "data: %s\n\n", line)
-		}
-		status := srv.Status
-		if status == "provisioning" {
-			// Stale "provisioning" status with no in-memory run means the
-			// controller restarted mid-run. Surface as error so the user can
-			// manually reprovision instead of waiting forever.
-			status = "error"
-		}
-		fmt.Fprintf(w, "event: done\ndata: %s\n\n", status) // #nosec G705 -- SSE text/event-stream, not HTML; status is a server-generated value
+	if run != nil && !run.Done() {
+		streamRun(w, r, run)
 		return
 	}
 
-	streamRun(w, r, run)
+	// No live run — replay the stored log and emit a terminal done event so a
+	// reconnecting client reconstructs full state and the wizard stops waiting.
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	for _, line := range splitLines(srv.ProvisionLog) {
+		fmt.Fprintf(w, "data: %s\n\n", line)
+	}
+	status := srv.Status
+	switch {
+	case run != nil:
+		// A finished run is still cached: its Result is authoritative over a DB
+		// row that a late status heartbeat may already have moved to offline.
+		status = provisionFinalStatus(run)
+	case status == "provisioning":
+		// Stale "provisioning" status with no in-memory run means the
+		// controller restarted mid-run. Surface as error so the user can
+		// manually reprovision instead of waiting forever.
+		status = "error"
+	}
+	fmt.Fprintf(w, "event: done\ndata: %s\n\n", status) // #nosec G705 -- SSE text/event-stream, not HTML; status is a server-generated value
 }
 
 // Reprovision triggers a fresh provisioning run for an existing server and
@@ -217,6 +222,10 @@ func streamRun(w http.ResponseWriter, r *http.Request, run *services.ProvisionRu
 	flusher, canFlush := w.(http.Flusher)
 
 	history, live := run.Subscribe()
+	// The live channel is closed only when the run finishes; a stalled client no
+	// longer causes a mid-run close. Unsubscribe on exit so a client that
+	// disconnects (and reconnects) does not leave a dead channel behind.
+	defer run.Unsubscribe(live)
 	for _, line := range history {
 		fmt.Fprintf(w, "data: %s\n\n", line) // #nosec G705 -- SSE text/event-stream, not HTML; line is a server-generated log line
 	}
@@ -229,12 +238,7 @@ func streamRun(w http.ResponseWriter, r *http.Request, run *services.ProvisionRu
 		select {
 		case line, ok := <-live:
 			if !ok {
-				// Run finished — derive a status from its Result.
-				status := "error"
-				if res, done := run.Result(); done && res.Success {
-					status = "online"
-				}
-				fmt.Fprintf(w, "event: done\ndata: %s\n\n", status)
+				fmt.Fprintf(w, "event: done\ndata: %s\n\n", provisionFinalStatus(run))
 				if canFlush {
 					flusher.Flush()
 				}
@@ -251,6 +255,16 @@ func streamRun(w http.ResponseWriter, r *http.Request, run *services.ProvisionRu
 			return
 		}
 	}
+}
+
+// provisionFinalStatus maps a finished run's Result to the SSE terminal status
+// token the wizard expects. A run that is not yet done, or finished without a
+// successful result, reports "error".
+func provisionFinalStatus(run *services.ProvisionRun) string {
+	if res, done := run.Result(); done && res.Success {
+		return "online"
+	}
+	return "error"
 }
 
 // Resync pushes the current Caddy config to a remote agent over its live WebSocket.

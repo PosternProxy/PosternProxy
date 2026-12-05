@@ -31,8 +31,13 @@ type ProvisionRun struct {
 }
 
 // appendLine adds a line to the run's stored log and fans it out to active
-// subscribers. Subscribers that are not draining their channel are dropped to
-// prevent a slow client from blocking the producer.
+// subscribers. A subscriber whose buffer is momentarily full (a briefly stalled
+// client) has this line skipped rather than being closed: closing mid-run is
+// indistinguishable from the run finishing and would strand the wizard on its
+// last line. The full log is retained up to maxRunLogLines and replayed
+// verbatim when the client reconnects to provision-log, so a transient stall
+// only costs that one subscriber a few intermediate live lines, never the
+// stream or its terminal status.
 func (r *ProvisionRun) appendLine(line string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -41,18 +46,12 @@ func (r *ProvisionRun) appendLine(line string) {
 		r.log = append(r.log, line)
 	}
 
-	alive := r.subs[:0]
 	for _, sub := range r.subs {
 		select {
 		case sub <- line:
-			alive = append(alive, sub)
 		default:
-			// Slow consumer — drop it from the broadcast list and close so
-			// the client's SSE loop exits cleanly.
-			close(sub)
 		}
 	}
-	r.subs = alive
 }
 
 // finish marks the run complete, stores the result, and closes all subscriber
@@ -83,9 +82,25 @@ func (r *ProvisionRun) Subscribe() (history []string, live <-chan string) {
 		close(ch)
 		return history, ch
 	}
-	ch := make(chan string, 64)
+	ch := make(chan string, 256)
 	r.subs = append(r.subs, ch)
 	return history, ch
+}
+
+// Unsubscribe removes a live subscriber, typically when its SSE handler exits
+// because the client disconnected. Without this, a client that repeatedly
+// reconnects during a live run would leave dead channels in the broadcast list
+// for the remainder of the run. It never closes the channel — finish owns
+// closing — so it is safe to call even if the run finishes concurrently.
+func (r *ProvisionRun) Unsubscribe(ch <-chan string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, sub := range r.subs {
+		if (<-chan string)(sub) == ch {
+			r.subs = append(r.subs[:i], r.subs[i+1:]...)
+			return
+		}
+	}
 }
 
 // Done returns true if the run has finished.

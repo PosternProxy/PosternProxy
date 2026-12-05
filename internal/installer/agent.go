@@ -2,13 +2,16 @@ package installer
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
@@ -64,6 +67,11 @@ func InstallAgent(ctx context.Context, opts Options, config agentconfig.Config, 
 	return nil
 }
 
+// verifyControllerIdentity runs on the remote host before any packages are
+// installed. It confirms the agent can actually reach the controller and that
+// the controller accepts this server's identity, turning what would otherwise be
+// a late, cryptic "waiting for applied configuration" timeout into an immediate,
+// actionable message for the deployer.
 func verifyControllerIdentity(ctx context.Context, config agentconfig.Config) error {
 	u, err := url.Parse(config.ControllerURL)
 	if err != nil {
@@ -74,23 +82,64 @@ func verifyControllerIdentity(ctx context.Context, config agentconfig.Config) er
 	} else if u.Scheme == "ws" {
 		u.Scheme = "http"
 	}
-	u.Path = "/agent/verify"
+	endpoint := *u
+	endpoint.Path = "/agent/verify"
 	q := url.Values{}
 	q.Set("server_id", strconv.FormatInt(config.ServerID, 10))
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	endpoint.RawQuery = q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return fmt.Errorf("create controller identity check: %w", err)
+		return fmt.Errorf("create controller connectivity check: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+config.Token)
 	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("controller identity check failed: %w", err)
+		return controllerReachabilityError(u, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("controller did not accept this server identity (HTTP %d); upgrade the controller first and check the URL, server ID and agent token", resp.StatusCode)
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return nil
+	case http.StatusUnauthorized:
+		return fmt.Errorf("the controller at %s rejected this server's identity: confirm the server ID (%d) and that the agent token matches a current, un-rotated enrollment", controllerTarget(u), config.ServerID)
+	case http.StatusNotFound, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return fmt.Errorf("reached %s but it did not answer the agent verify endpoint (HTTP %d): confirm the controller is running on a compatible version and that the URL points at the controller itself, not a proxy in front of a different service", controllerTarget(u), resp.StatusCode)
+	default:
+		return fmt.Errorf("the controller at %s did not accept this server's identity (HTTP %d); check the controller URL, server ID and agent token", controllerTarget(u), resp.StatusCode)
 	}
-	return nil
+}
+
+// controllerReachabilityError turns a transport-level failure from the
+// connectivity check into a message a deployer can act on, naming the host and
+// port the agent tried to reach and the most likely cause.
+func controllerReachabilityError(u *url.URL, cause error) error {
+	target := controllerTarget(u)
+	var dnsErr *net.DNSError
+	var netErr net.Error
+	switch {
+	case errors.As(cause, &dnsErr):
+		return fmt.Errorf("the agent on this host could not resolve the controller address %s: check the controller URL's hostname and this server's DNS", target)
+	case errors.Is(cause, syscall.ECONNREFUSED):
+		return fmt.Errorf("the agent on this host reached %s but the connection was refused: confirm the controller is running and listening on that port", target)
+	case errors.Is(cause, context.DeadlineExceeded) || (errors.As(cause, &netErr) && netErr.Timeout()):
+		return fmt.Errorf("the agent on this host could not reach the controller at %s before timing out: a firewall or security group is most likely blocking outbound access to that host and port", target)
+	default:
+		return fmt.Errorf("the agent on this host could not reach the controller at %s: %v", target, cause)
+	}
+}
+
+// controllerTarget is the host:port the agent connects to, with the scheme's
+// default port filled in so the message always names a concrete port to check.
+func controllerTarget(u *url.URL) string {
+	host := u.Hostname()
+	port := u.Port()
+	if port == "" {
+		if u.Scheme == "http" {
+			port = "80"
+		} else {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(host, port)
 }

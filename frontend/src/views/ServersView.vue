@@ -43,10 +43,14 @@ const showWizard = ref(false)
 const wizardStep = ref<1 | 2 | 3>(1) // 1=credentials, 2=provisioning, 3=done
 const wizardSaving = ref(false)
 const wizardError = ref('')
-const provisionStatus = ref<'running' | 'online' | 'error' | 'timeout'>('running')
+const provisionStatus = ref<'running' | 'reconnecting' | 'online' | 'error' | 'timeout'>('running')
 const provisionLines = ref<string[]>([])
 const provisionLogEl = ref<HTMLElement | null>(null)
-let eventSource: EventSource | null = null
+// Aborts the in-flight provision-log fetch when the wizard is closed or the
+// component unmounts. streamToken invalidates any still-running reconnect loop
+// so a stale stream can never resurrect a closed wizard.
+let provisionAbort: AbortController | null = null
+let streamToken = 0
 
 // Remote-provisioning readiness: whether this controller has a valid
 // POSTERNPROXY_CONTROLLER_URL. When it doesn't, both automatic and manual adds
@@ -102,7 +106,10 @@ const form = reactive(defaultForm())
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 onMounted(fetchServers)
-onUnmounted(() => eventSource?.close())
+onUnmounted(() => {
+  streamToken++
+  provisionAbort?.abort()
+})
 
 // ── Add wizard ────────────────────────────────────────────────────────────────
 
@@ -130,8 +137,9 @@ async function checkRemoteReady() {
 }
 
 function closeWizard() {
-  eventSource?.close()
-  eventSource = null
+  streamToken++
+  provisionAbort?.abort()
+  provisionAbort = null
   showWizard.value = false
   if (wizardStep.value === 3 && provisionStatus.value === 'online') {
     fetchServers()
@@ -172,7 +180,8 @@ async function submitCredentials() {
 function startProvisionStream(id: number) {
   provisionLines.value = []
   provisionStatus.value = 'running'
-  streamProvisionLog(id)
+  streamToken++
+  runProvisionStream(id, streamToken)
 }
 
 async function authStreamHeaders(): Promise<Record<string, string>> {
@@ -181,89 +190,167 @@ async function authStreamHeaders(): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${auth.token}`, Accept: 'text/event-stream' }
 }
 
-// Attaches to an existing/stored provisioning log (GET). Used by the add flow
-// after Create kicks off a run, and as the fallback when a redeploy finds a run
-// already in progress.
-async function streamProvisionLog(id: number) {
-  try {
-    const resp = await fetch(`/api/servers/${id}/provision-log`, {
-      headers: await authStreamHeaders(),
-    })
-    await consumeProvisionStream(id, resp)
-  } catch (e) {
-    failProvisionStream(e)
-  }
-}
-
-// Starts a fresh provisioning run (POST) and streams it. A 409 means a run is
-// already active, so fall back to watching it via the GET log stream.
+// Starts a fresh provisioning run (POST) for an existing server, then watches
+// it with the resilient reconnecting stream. A 409 means a run is already
+// active; either way the run is now in progress, so it is watched via the GET
+// log stream, which replays history and reconnects on a dropped stream. The
+// POST only kicks off the background run — the controller keeps running it even
+// if this request's body is never read.
 async function reprovisionAndStream(id: number) {
   provisionLines.value = []
   provisionStatus.value = 'running'
+  streamToken++
+  const token = streamToken
   try {
     const resp = await fetch(`/api/servers/${id}/provision`, {
       method: 'POST',
       headers: await authStreamHeaders(),
     })
-    if (resp.status === 409) {
-      await streamProvisionLog(id)
+    if (!resp.ok && resp.status !== 409) {
+      provisionLines.value.push(`[error] HTTP ${resp.status}`)
+      finishProvision('error', id, token)
       return
     }
-    await consumeProvisionStream(id, resp)
   } catch (e) {
-    failProvisionStream(e)
-  }
-}
-
-function failProvisionStream(e: unknown) {
-  provisionStatus.value = 'error'
-  provisionLines.value.push(`[error] ${e}`)
-  wizardStep.value = 3
-}
-
-async function consumeProvisionStream(id: number, resp: Response) {
-  if (!resp.ok || !resp.body) {
-    provisionStatus.value = 'error'
-    provisionLines.value.push(`[error] HTTP ${resp.status}`)
-    wizardStep.value = 3
+    provisionLines.value.push(`[error] ${e}`)
+    finishProvision('error', id, token)
     return
   }
+  if (token !== streamToken) return
+  runProvisionStream(id, token)
+}
 
-  const reader = resp.body.getReader()
-  const decoder = new TextDecoder()
-  let buf = ''
+const MAX_RECONNECTS = 6
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buf += decoder.decode(value, { stream: true })
-    const parts = buf.split('\n')
-    buf = parts.pop() ?? ''
+// runProvisionStream watches the provisioning log, reconnecting if the SSE
+// stream closes without a terminal event. The provision-log endpoint replays
+// the full history and emits a done event on reconnect, so a dropped or stalled
+// stream can no longer leave the wizard frozen on its last line. A completion
+// check keyed on the server's actual status settles the wizard even if the
+// stream never cleanly terminates.
+async function runProvisionStream(id: number, token: number) {
+  for (let attempt = 0; attempt <= MAX_RECONNECTS; attempt++) {
+    if (token !== streamToken) return
+    if (attempt > 0) {
+      // A fresh install may genuinely still be running; only reconnect while the
+      // server reports it is not yet settled.
+      if (await settleFromServerStatus(id, token)) return
+      provisionStatus.value = 'reconnecting'
+      await delay(Math.min(1000 * attempt, 4000))
+      if (token !== streamToken) return
+    }
+    const outcome = await openProvisionStream(id, token)
+    if (outcome === 'terminal' || token !== streamToken) return
+    // outcome === 'dropped': the stream ended without a done event → reconnect.
+  }
+  // Reconnect budget exhausted — fall back to the server's status, then give up.
+  if (token !== streamToken) return
+  if (!(await settleFromServerStatus(id, token))) finishProvision('timeout', id, token)
+}
 
-    for (const part of parts) {
-      const trimmed = part.trim()
-      if (trimmed.startsWith('data:') && !['online', 'error', 'timeout'].includes(trimmed.slice(5).trim())) {
-        provisionLines.value.push(trimmed.slice(5).trim())
+type StreamOutcome = 'terminal' | 'dropped'
+
+// openProvisionStream attaches to the GET provision-log SSE stream and parses it
+// as proper event/data records. It returns 'terminal' once a done event (or an
+// authoritative HTTP error) settles the wizard, or 'dropped' when the stream
+// ends or fails without a terminal event so the caller can reconnect.
+async function openProvisionStream(id: number, token: number): Promise<StreamOutcome> {
+  provisionAbort?.abort()
+  const abort = new AbortController()
+  provisionAbort = abort
+  try {
+    const resp = await fetch(`/api/servers/${id}/provision-log`, {
+      headers: await authStreamHeaders(),
+      signal: abort.signal,
+    })
+    if (token !== streamToken) return 'terminal'
+    if (!resp.ok || !resp.body) {
+      // A 4xx/5xx is authoritative, not a transient drop — don't retry it.
+      provisionLines.value.push(`[error] HTTP ${resp.status}`)
+      finishProvision('error', id, token)
+      return 'terminal'
+    }
+    if (provisionStatus.value === 'reconnecting') provisionStatus.value = 'running'
+
+    const reader = resp.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    let evName = ''
+    let evData: string[] = []
+    let terminal = false
+
+    const dispatch = async () => {
+      const data = evData.join('\n')
+      const name = evName
+      evName = ''
+      evData = []
+      if (name === 'done') {
+        finishProvision(data, id, token)
+        terminal = true
+      } else if (data) {
+        provisionLines.value.push(data)
         await nextTick()
-        if (provisionLogEl.value) {
-          provisionLogEl.value.scrollTop = provisionLogEl.value.scrollHeight
-        }
-      } else if (trimmed.startsWith('event: done')) {
-        // Next data line carries the status
-      } else if (trimmed.startsWith('data: online') || trimmed === 'data: online') {
-        provisionStatus.value = 'online'
-        wizardStep.value = 3
-        syncServerStatus(id)
-      } else if (trimmed.startsWith('data: error') || trimmed === 'data: error') {
-        provisionStatus.value = 'error'
-        wizardStep.value = 3
-        syncServerStatus(id)
-      } else if (trimmed.startsWith('data: timeout')) {
-        provisionStatus.value = 'timeout'
-        wizardStep.value = 3
+        if (provisionLogEl.value) provisionLogEl.value.scrollTop = provisionLogEl.value.scrollHeight
       }
     }
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (token !== streamToken) return 'terminal'
+      buf += decoder.decode(value, { stream: true })
+      const parts = buf.split('\n')
+      buf = parts.pop() ?? ''
+      for (const part of parts) {
+        if (part === '' || part === '\r') {
+          await dispatch()
+        } else if (part.startsWith('event:')) {
+          evName = part.slice(6).trim()
+        } else if (part.startsWith('data:')) {
+          evData.push(part.slice(5).replace(/^ /, '').replace(/\r$/, ''))
+        }
+      }
+    }
+    return terminal ? 'terminal' : 'dropped'
+  } catch {
+    if (token !== streamToken || abort.signal.aborted) return 'terminal'
+    // Network-level failure — treat as a recoverable drop so the caller retries.
+    return 'dropped'
   }
+}
+
+function finishProvision(status: string, id: number, token: number) {
+  if (token !== streamToken) return
+  provisionStatus.value = status === 'online' ? 'online' : status === 'timeout' ? 'timeout' : 'error'
+  wizardStep.value = 3
+  syncServerStatus(id)
+}
+
+// settleFromServerStatus resolves the wizard from the server's persisted status
+// when the stream can't be relied on. Returns true once a terminal state is
+// reached; false means provisioning is genuinely still in progress.
+async function settleFromServerStatus(id: number, token: number): Promise<boolean> {
+  try {
+    const srv = await import('@/api/servers').then((m) => m.getServer(id))
+    if (token !== streamToken) return true
+    const idx = servers.value.findIndex((s) => s.id === id)
+    if (idx >= 0) servers.value[idx] = srv
+    if (srv.status === 'online') {
+      finishProvision('online', id, token)
+      return true
+    }
+    if (srv.status === 'error') {
+      finishProvision('error', id, token)
+      return true
+    }
+  } catch {
+    /* non-fatal: fall through and let the stream retry */
+  }
+  return false
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 async function syncServerStatus(id: number) {
@@ -714,7 +801,14 @@ function formatUptime(seconds: number): string {
 
           <!-- Step 2: Provisioning log stream -->
           <div v-else-if="wizardStep === 2" class="px-6 py-5">
-            <p class="mb-3 text-sm text-slate-600">
+            <p
+              v-if="provisionStatus === 'reconnecting'"
+              class="mb-3 flex items-center gap-2 text-sm text-amber-700"
+            >
+              <span class="h-2 w-2 animate-pulse rounded-full bg-amber-500"></span>
+              Reconnecting to the provisioning stream… installation is still running.
+            </p>
+            <p v-else class="mb-3 text-sm text-slate-600">
               Provisioning in progress — do not close this window.
             </p>
             <div
