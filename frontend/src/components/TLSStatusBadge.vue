@@ -12,18 +12,23 @@ const props = defineProps<{
 const label = computed(() => {
   if (!props.enabled) return 'Disabled'
   if (!props.https) return 'HTTP only'
-  if (props.serverId !== 1) return 'Check TLS on node'
   if (props.loadError) return 'TLS check unavailable'
   if (!props.status) return 'Waiting for TLS check'
-  return props.status.status === 'valid'
-    ? 'TLS ready'
-    : props.status.status === 'pending'
-      ? 'Certificate mismatch'
-      : 'TLS unavailable'
+  switch (props.status.status) {
+    case 'valid':
+      return 'TLS ready'
+    case 'pending':
+      return 'Certificate mismatch'
+    case 'unknown':
+      return 'TLS status unknown'
+    default:
+      return 'TLS unavailable'
+  }
 })
 const color = computed(() => {
   if (!props.enabled || !props.https) return 'bg-slate-100 text-slate-600'
-  if (props.serverId !== 1 || !props.status || props.loadError) return 'bg-amber-100 text-amber-800'
+  if (props.loadError || !props.status || props.status.status === 'unknown')
+    return 'bg-amber-100 text-amber-800'
   return props.status.status === 'valid'
     ? 'bg-emerald-100 text-emerald-700'
     : 'bg-red-100 text-red-700'
@@ -41,34 +46,28 @@ const color = computed(() => {
       <p v-if="!enabled">This host is disabled.</p>
       <p v-else-if="!https">This host serves HTTP without requesting a certificate.</p>
       <template v-else>
-        <p v-if="serverId !== 1">
-          Live certificate checks are available for the local server. Inspect Caddy on this host's
-          assigned node.
+        <p v-if="loadError">{{ loadError }}</p>
+        <p v-else-if="!status">
+          Checks run every minute. A queued or rejected configuration may not be serving yet.
         </p>
         <template v-else>
-          <p v-if="loadError">{{ loadError }}</p>
-          <p v-else-if="!status">
-            Checks run every minute. A queued or rejected configuration may not be serving yet.
-          </p>
-          <template v-else>
-            <p v-if="status.detail">{{ status.detail }}</p>
-            <p>Last checked: {{ new Date(status.checked_at).toLocaleString() }}</p>
-            <ul class="space-y-1">
-              <li v-for="domain in status.domains" :key="domain.domain">
-                <strong>{{ domain.domain }}</strong
-                >: {{ domain.status }}
-                <span v-if="domain.detail"> — {{ domain.detail }}</span>
-                <span v-if="domain.expires_at">
-                  (expires {{ new Date(domain.expires_at).toLocaleDateString() }})</span
-                >
-              </li>
-            </ul>
-          </template>
-          <p>
-            These checks confirm certificate names and dates, without validating the trust chain.
-            They do not report Let's Encrypt order state.
-          </p>
+          <p v-if="status.detail">{{ status.detail }}</p>
+          <p>Last checked: {{ new Date(status.checked_at).toLocaleString() }}</p>
+          <ul class="space-y-1">
+            <li v-for="domain in status.domains" :key="domain.domain">
+              <strong>{{ domain.domain }}</strong
+              >: {{ domain.status }}
+              <span v-if="domain.detail"> — {{ domain.detail }}</span>
+              <span v-if="domain.expires_at">
+                (expires {{ new Date(domain.expires_at).toLocaleDateString() }})</span
+              >
+            </li>
+          </ul>
         </template>
+        <p>
+          These checks confirm certificate names and dates, without validating the trust chain. They
+          do not report Let's Encrypt order state.
+        </p>
         <p>
           For exact Let's Encrypt issuance or renewal errors, check Caddy on the assigned server:
         </p>

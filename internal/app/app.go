@@ -26,6 +26,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/config"
 	"github.com/posternproxy/posternproxy/internal/database"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/probe"
 	"github.com/posternproxy/posternproxy/internal/security"
 	"github.com/posternproxy/posternproxy/internal/services"
 	"github.com/posternproxy/posternproxy/internal/ui"
@@ -137,6 +138,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 			}
 		},
 	)
+
+	// Remote agents report the same TLS and upstream checks the controller runs
+	// locally; merge them under the authenticated server id the hub supplies.
+	hub.SetTLSReportHandler(func(serverID int64, statuses []probe.TLSStatus) {
+		tlsProbeSvc.Report(serverID, statuses)
+	})
+	hub.SetUpstreamReportHandler(func(serverID int64, upstreams []probe.UpstreamHealth) {
+		healthSvc.Report(serverID, upstreams)
+	})
 
 	caddySyncSvc = services.NewCaddySyncService(db, caddyClient, hub, cfg.Version)
 	caddySyncSvc.ConfigureCertificates(certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey}, cfg.CertRuntimeDir)

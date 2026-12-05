@@ -130,7 +130,7 @@ export interface ImportSummary {
   errors: string[]
 }
 
-export type TLSProbeState = 'valid' | 'pending' | 'failed'
+export type TLSProbeState = 'valid' | 'pending' | 'failed' | 'unknown'
 
 export interface TLSProbeStatus {
   resource_type: string
@@ -147,6 +147,7 @@ export interface TLSProbeStatus {
 export type UpstreamStatus = 'healthy' | 'unhealthy' | 'unknown'
 
 export interface UpstreamHealth {
+  server_id: number
   address: string
   status: UpstreamStatus
   num_requests: number

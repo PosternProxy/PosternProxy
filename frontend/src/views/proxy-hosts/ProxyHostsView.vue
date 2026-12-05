@@ -74,7 +74,7 @@ let healthTimer: ReturnType<typeof setInterval> | null = null
 const healthMap = computed(() => {
   const m = new Map<string, UpstreamHealth>()
   for (const u of upstreamHealth.value) {
-    m.set(u.address, u)
+    m.set(`${u.server_id}:${u.address}`, u)
   }
   return m
 })
@@ -90,9 +90,11 @@ async function fetchHealth() {
 }
 
 function upstreamFor(host: ProxyHost): UpstreamHealth {
+  const address = `${host.forward_host}:${host.forward_port}`
   return (
-    healthMap.value.get(`${host.forward_host}:${host.forward_port}`) ?? {
-      address: `${host.forward_host}:${host.forward_port}`,
+    healthMap.value.get(`${host.server_id}:${address}`) ?? {
+      server_id: host.server_id,
+      address,
       status: 'unknown',
       num_requests: 0,
       fails: 0,

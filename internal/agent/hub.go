@@ -8,6 +8,8 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
+
+	"github.com/posternproxy/posternproxy/internal/probe"
 )
 
 const (
@@ -42,14 +44,28 @@ type Hub struct {
 	onStatus func(serverID int64, payload StatusPayload)
 
 	// Every authenticated connection reconciles against durable desired state.
-	onConnect       func(serverID int64)
-	onCommandResult func(serverID int64, result CommandResultPayload)
+	onConnect        func(serverID int64)
+	onCommandResult  func(serverID int64, result CommandResultPayload)
+	onTLSReport      func(serverID int64, statuses []probe.TLSStatus)
+	onUpstreamReport func(serverID int64, upstreams []probe.UpstreamHealth)
 }
 
 func (h *Hub) SetCommandResultHandler(handler func(int64, CommandResultPayload)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.onCommandResult = handler
+}
+
+func (h *Hub) SetTLSReportHandler(handler func(int64, []probe.TLSStatus)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onTLSReport = handler
+}
+
+func (h *Hub) SetUpstreamReportHandler(handler func(int64, []probe.UpstreamHealth)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onUpstreamReport = handler
 }
 
 // NewHub creates an empty Hub.
@@ -240,6 +256,26 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 	case KindHealthReport:
 		// Could persist metrics; for now just log.
 		log.Debug().Int64("server_id", ac.serverID).Msg("health report received")
+	case KindTLSReport:
+		var p TLSReportPayload
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			h.mu.RLock()
+			handler := h.onTLSReport
+			h.mu.RUnlock()
+			if handler != nil {
+				handler(ac.serverID, p.Statuses)
+			}
+		}
+	case KindUpstreamReport:
+		var p UpstreamReportPayload
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			h.mu.RLock()
+			handler := h.onUpstreamReport
+			h.mu.RUnlock()
+			if handler != nil {
+				handler(ac.serverID, p.Upstreams)
+			}
+		}
 	}
 }
 

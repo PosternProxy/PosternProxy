@@ -6,6 +6,7 @@ package probe
 import (
 	"crypto/tls"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -61,4 +62,30 @@ func TLS(addr, serverName string, timeout time.Duration) TLSResult {
 		res.Status = TLSValid
 	}
 	return res
+}
+
+// HostTLS probes every domain of a host against addr and reduces the per-domain
+// results to one host-level status: failed outranks pending outranks valid, and
+// the earliest expiry across domains is reported. A wildcard domain is probed
+// via a synthetic label under its base so SNI selects the wildcard certificate.
+// Both the controller and the agent call this so a host is judged identically
+// wherever it is served.
+func HostTLS(addr string, domains []string, timeout time.Duration) (status, detail string, perDomain []TLSDomain, expiresAt *time.Time) {
+	status = TLSValid
+	for _, domain := range domains {
+		name := domain
+		if strings.HasPrefix(name, "*.") {
+			name = "tls-check." + strings.TrimPrefix(name, "*.")
+		}
+		r := TLS(addr, name, timeout)
+		perDomain = append(perDomain, TLSDomain{Domain: domain, Status: r.Status, Detail: r.Detail, ExpiresAt: r.ExpiresAt})
+		if r.ExpiresAt != nil && (expiresAt == nil || r.ExpiresAt.Before(*expiresAt)) {
+			expiresAt = r.ExpiresAt
+		}
+		if r.Status == TLSFailed || (r.Status == TLSPending && status == TLSValid) {
+			status = r.Status
+			detail = domain + ": " + r.Detail
+		}
+	}
+	return status, detail, perDomain, expiresAt
 }

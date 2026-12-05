@@ -2,7 +2,9 @@
 
 - **Size:** Medium. Agent protocol addition plus controller merge and shared
   probe extraction. Touches a high-security path (the agent wire protocol).
-- **Status:** Proposed — design only, not yet agreed for implementation.
+- **Status:** Built and verified locally; not deployed.
+- **Agreed by:** Michael: "Yes, proceed" — approving the recommended defaults for
+  the three design decisions below.
 - **Goal (operator-facing):** Every status check the controller runs against its
   own hosts also runs against hosts on remote agents, and the admin sees the same
   status in each page whether a host is on the local server or a remote agent.
@@ -182,9 +184,32 @@ This modifies the agent wire protocol — a high-security path per AGENTS.md.
    server-keyed merge, payload attribution (ignoring payload server id), and the
    staleness transition.
 
-## Open questions for the owner
+## Decisions (agreed)
 
-1. Report cadence: piggyback on the existing heartbeat, or a separate slower TLS
-   cadence (certs change rarely; upstream health changes often)?
-2. One combined `KindObservedStatus` message or the two separate messages above?
-3. Staleness threshold and whether it is configurable per deployment.
+1. **Cadence:** reports piggyback on the existing 30s agent heartbeat (and the
+   on-demand health check), not a separate TLS cadence.
+2. **Message shape:** two separate messages, `KindTLSReport` and
+   `KindUpstreamReport`, so the two caches update independently.
+3. **Staleness:** a remote server whose last report is older than 90s has its
+   hosts reported as "unknown". Fixed for now, not a per-deployment setting.
+
+## Implementation notes
+
+- Shared check logic lives in the new leaf package `internal/probe`
+  (`TLS`/`HostTLS` and `Upstream`); the controller services and the agent both
+  import it, and `internal/architecture/boundaries_test.go` confirms no ADR 0014
+  edge is crossed.
+- The controller includes the TLS-probe target manifest (`resource_type`,
+  `host_id`, `domains`) in the full-sync payload. The manifest refreshes on every
+  full sync and on reconnect; a live config *patch* does not yet refresh it, so a
+  host added or changed by an incremental patch is picked up at the next full
+  sync/reconnect. Making patches refresh the manifest is a follow-up.
+- Upstream reports need no manifest — the agent classifies whatever its local
+  Caddy `/reverse_proxy/upstreams` returns.
+
+## Verification
+
+`go run ./scripts/check` passed (Go and frontend halves). New tests cover the
+shared probe/classifier, the per-server merge, report attribution to the
+authenticated connection (ignoring any server id in the payload), and the
+staleness transition to "unknown". Deployment is outside this change.
