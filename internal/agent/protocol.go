@@ -3,7 +3,11 @@
 // so the message types are always in sync.
 package agent
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/posternproxy/posternproxy/internal/probe"
+)
 
 // ── Message types ─────────────────────────────────────────────────────────────
 
@@ -34,11 +38,22 @@ type CertFile struct {
 	KeyPEM  []byte `json:"key_pem"`
 }
 
-// ConfigFullSyncPayload carries a complete Caddy JSON config and any custom
-// certificate files needed by that config.
+// ProbeTarget tells the agent which host to run TLS checks for and under which
+// identifiers to report the result. It carries identifiers and domains only —
+// never certificate or key material.
+type ProbeTarget struct {
+	ResourceType string   `json:"resource_type"`
+	HostID       int64    `json:"host_id"`
+	Domains      []string `json:"domains"`
+}
+
+// ConfigFullSyncPayload carries a complete Caddy JSON config, any custom
+// certificate files needed by that config, and the manifest of hosts the agent
+// should run TLS checks for and report back.
 type ConfigFullSyncPayload struct {
-	Config json.RawMessage `json:"config"`
-	Certs  []CertFile      `json:"certs,omitempty"`
+	Config  json.RawMessage `json:"config"`
+	Certs   []CertFile      `json:"certs,omitempty"`
+	Targets []ProbeTarget   `json:"targets,omitempty"`
 }
 
 // ConfigPatchPayload carries a Caddy admin API path and replacement value.
@@ -55,10 +70,26 @@ type ConfigDeletePayload struct {
 // ── Agent → Controller responses ──────────────────────────────────────────────
 
 const (
-	KindStatus        = "status"
-	KindCommandResult = "command_result"
-	KindHealthReport  = "health_report"
+	KindStatus         = "status"
+	KindCommandResult  = "command_result"
+	KindHealthReport   = "health_report"
+	KindTLSReport      = "tls_report"
+	KindUpstreamReport = "upstream_report"
 )
+
+// TLSReportPayload carries the agent's TLS-readiness results for its own hosts,
+// in the same per-host shape the controller produces for local hosts.
+type TLSReportPayload struct {
+	ServerID int64             `json:"server_id"`
+	Statuses []probe.TLSStatus `json:"statuses"`
+}
+
+// UpstreamReportPayload carries the upstream health the agent observed from its
+// own local Caddy.
+type UpstreamReportPayload struct {
+	ServerID  int64                  `json:"server_id"`
+	Upstreams []probe.UpstreamHealth `json:"upstreams"`
+}
 
 // StatusPayload is the periodic heartbeat from the agent.
 type StatusPayload struct {

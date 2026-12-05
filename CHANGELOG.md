@@ -7,6 +7,17 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Remote servers now report TLS and upstream status back to the controller, so
+  the certificate badge and upstream-health indicator on the Proxy, Redirection
+  and Parked (404) host pages show the same status whether a host runs on the
+  local server or a remote agent. Each agent runs the same checks the controller
+  runs locally and reports them on its heartbeat; a server whose agent has not
+  reported recently shows an "unknown" status rather than a stale healthy one.
+  The old "Check TLS on node — inspect Caddy on this host's assigned node"
+  fallback is gone. (Status reports carry only status, expiry and counters — no
+  certificate or key material — and are attributed to the reporting agent's
+  authenticated server.)
+
 - The remote-server provisioning wizard no longer freezes on an early step when
   its progress stream stalls or drops. A briefly stalled SSE subscriber is kept
   (its skipped lines are replayed on reconnect) instead of being closed mid-run,

@@ -25,6 +25,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/buildinfo"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/platformservice"
+	"github.com/posternproxy/posternproxy/internal/probe"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -65,6 +66,7 @@ func runAgent(ctx context.Context) error {
 	token := os.Getenv("POSTERNPROXY_AGENT_TOKEN")
 	serverIDStr := os.Getenv("POSTERNPROXY_SERVER_ID")
 	caddyAPI := envOr("POSTERNPROXY_CADDY_API", "http://localhost:2019")
+	caddyHTTPSAddr := envOr("POSTERNPROXY_CADDY_HTTPS_ADDR", "127.0.0.1:443")
 
 	serverID, err := strconv.ParseInt(serverIDStr, 10, 64)
 	if err != nil {
@@ -77,12 +79,13 @@ func runAgent(ctx context.Context) error {
 	log.Info().Str("version", Version).Int64("server_id", serverID).Msg("starting posternproxy-agent")
 
 	a := &agentClient{
-		ctx:           ctx,
-		controllerURL: controllerURL,
-		token:         token,
-		serverID:      serverID,
-		caddyAPI:      caddyAPI,
-		startedAt:     time.Now(),
+		ctx:            ctx,
+		controllerURL:  controllerURL,
+		token:          token,
+		serverID:       serverID,
+		caddyAPI:       caddyAPI,
+		caddyHTTPSAddr: caddyHTTPSAddr,
+		startedAt:      time.Now(),
 	}
 	a.run(ctx)
 	return nil
@@ -93,12 +96,18 @@ func runAgent(ctx context.Context) error {
 var caddyHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 type agentClient struct {
-	ctx           context.Context
-	controllerURL string
-	token         string
-	serverID      int64
-	caddyAPI      string
-	startedAt     time.Time
+	ctx            context.Context
+	controllerURL  string
+	token          string
+	serverID       int64
+	caddyAPI       string
+	caddyHTTPSAddr string // local Caddy HTTPS listener probed for TLS status
+	startedAt      time.Time
+
+	// targets is the latest TLS-probe manifest from the controller. It is read
+	// and written only on the single connection goroutine (handleMessage and the
+	// heartbeat tick run in the same select loop), so it needs no lock.
+	targets []agent.ProbeTarget
 }
 
 // run connects with exponential back-off and loops forever.
@@ -162,7 +171,7 @@ func (a *agentClient) connect(ctx context.Context) error {
 	log.Info().Msg("connected")
 
 	// Send initial status report.
-	a.sendStatus(conn)
+	a.sendAll(conn)
 
 	// Heartbeat ticker.
 	ticker := time.NewTicker(30 * time.Second)
@@ -192,7 +201,7 @@ func (a *agentClient) connect(ctx context.Context) error {
 		case msg := <-readCh:
 			a.handleMessage(conn, msg)
 		case <-ticker.C:
-			a.sendStatus(conn)
+			a.sendAll(conn)
 		case err := <-errCh:
 			return err
 		}
@@ -221,6 +230,9 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 			if err := a.caddyLoad(config); err != nil {
 				errMsg = err.Error()
 			} else {
+				// The config is live; probe the hosts it serves. Keep the manifest
+				// even if a later prune step fails — the certificates are serving.
+				a.targets = p.Targets
 				if err := certstore.PruneRuntime(root, keep); err != nil {
 					errMsg = "Certificate retirement failed"
 					log.Error().Err(err).Msg("retire inactive certificates")
@@ -254,7 +266,7 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 		}
 
 	case agent.KindHealthCheck:
-		a.sendStatus(conn)
+		a.sendAll(conn)
 		return
 
 	default:
@@ -277,6 +289,15 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	}
 }
 
+// sendAll reports the agent's heartbeat and the TLS and upstream status the
+// controller checks locally, so a remote server's hosts appear in the UI with
+// the same status as local ones.
+func (a *agentClient) sendAll(conn *websocket.Conn) {
+	a.sendStatus(conn)
+	a.sendUpstreamReport(conn)
+	a.sendTLSReport(conn)
+}
+
 func (a *agentClient) sendStatus(conn *websocket.Conn) {
 	version := a.queryCaddyVersion()
 	routes := a.queryCaddyRouteCount()
@@ -286,11 +307,79 @@ func (a *agentClient) sendStatus(conn *websocket.Conn) {
 		CaddyVersion: version,
 		ActiveRoutes: routes,
 	})
+	a.writeMessage(conn, msg)
+}
+
+// sendTLSReport probes each host in the latest manifest against the local Caddy
+// HTTPS listener and reports the result, running the same check the controller
+// runs for its own hosts.
+func (a *agentClient) sendTLSReport(conn *websocket.Conn) {
+	if len(a.targets) == 0 {
+		return
+	}
+	statuses := make([]probe.TLSStatus, 0, len(a.targets))
+	for _, t := range a.targets {
+		if len(t.Domains) == 0 {
+			continue
+		}
+		status, detail, domains, expires := probe.HostTLS(a.caddyHTTPSAddr, t.Domains, 5*time.Second)
+		statuses = append(statuses, probe.TLSStatus{
+			ResourceType: t.ResourceType,
+			HostID:       t.HostID,
+			ServerID:     a.serverID,
+			Domain:       t.Domains[0],
+			Domains:      domains,
+			Status:       status,
+			Detail:       detail,
+			ExpiresAt:    expires,
+			CheckedAt:    time.Now(),
+		})
+	}
+	msg, _ := agent.NewMessage(agent.KindTLSReport, agent.TLSReportPayload{ServerID: a.serverID, Statuses: statuses})
+	a.writeMessage(conn, msg)
+}
+
+// sendUpstreamReport classifies the local Caddy upstreams and reports them,
+// using the same healthy/unhealthy/unknown rule the controller applies.
+func (a *agentClient) sendUpstreamReport(conn *websocket.Conn) {
+	resp, err := a.caddyGet("/reverse_proxy/upstreams")
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return
+	}
+	var raw []struct {
+		Address     string `json:"address"`
+		NumRequests int    `json:"num_requests"`
+		Fails       int    `json:"fails"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return
+	}
+	now := time.Now()
+	upstreams := make([]probe.UpstreamHealth, 0, len(raw))
+	for _, u := range raw {
+		upstreams = append(upstreams, probe.UpstreamHealth{
+			ServerID:    a.serverID,
+			Address:     u.Address,
+			Status:      probe.Upstream(u.NumRequests, u.Fails),
+			NumRequests: u.NumRequests,
+			Fails:       u.Fails,
+			CheckedAt:   now,
+		})
+	}
+	msg, _ := agent.NewMessage(agent.KindUpstreamReport, agent.UpstreamReportPayload{ServerID: a.serverID, Upstreams: upstreams})
+	a.writeMessage(conn, msg)
+}
+
+func (a *agentClient) writeMessage(conn *websocket.Conn, msg agent.Message) {
 	if err := conn.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return
 	}
 	if err := conn.WriteJSON(msg); err != nil {
-		log.Warn().Err(err).Msg("write status")
+		log.Warn().Err(err).Str("kind", msg.Kind).Msg("write message")
 	}
 }
 

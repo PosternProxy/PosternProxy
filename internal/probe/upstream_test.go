@@ -1,8 +1,8 @@
-package services
+package probe
 
 import "testing"
 
-func TestUpstreamStatus(t *testing.T) {
+func TestUpstream(t *testing.T) {
 	tests := []struct {
 		name        string
 		numRequests int
@@ -16,8 +16,8 @@ func TestUpstreamStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := upstreamStatus(tt.numRequests, tt.fails); got != tt.want {
-				t.Errorf("upstreamStatus(%d, %d) = %q, want %q", tt.numRequests, tt.fails, got, tt.want)
+			if got := Upstream(tt.numRequests, tt.fails); got != tt.want {
+				t.Errorf("Upstream(%d, %d) = %q, want %q", tt.numRequests, tt.fails, got, tt.want)
 			}
 		})
 	}
