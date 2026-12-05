@@ -1,57 +1,65 @@
 package services
 
 import (
-	"crypto/tls"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/posternproxy/posternproxy/internal/probe"
 )
 
 // Probe states describe observed TLS readiness. A mismatch uses "pending" for
 // API compatibility; it does not establish that an ACME order is in progress.
+// "unknown" marks a remote host whose agent has not reported recently.
 const (
-	TLSProbeValid   = "valid"
-	TLSProbePending = "pending"
-	TLSProbeFailed  = "failed"
+	TLSProbeValid   = probe.TLSValid
+	TLSProbePending = probe.TLSPending
+	TLSProbeFailed  = probe.TLSFailed
+	TLSProbeUnknown = probe.TLSUnknown
 )
 
-// TLSProbeStatus summarizes the local Caddy TLS checks for one managed host.
-type TLSProbeStatus struct {
-	ResourceType string           `json:"resource_type"`
-	ServerID     int64            `json:"server_id"`
-	Domains      []TLSProbeDomain `json:"domains"`
-	HostID       int64            `json:"host_id"`
-	Domain       string           `json:"domain"`
-	Status       string           `json:"status"`
-	Detail       string           `json:"detail,omitempty"`
-	ExpiresAt    *time.Time       `json:"expires_at,omitempty"`
-	CheckedAt    time.Time        `json:"checked_at"`
-}
+// TLSProbeStatus and TLSProbeDomain are the API response shapes, shared with the
+// agent wire protocol so a remote host reports in exactly the form the UI reads.
+type TLSProbeStatus = probe.TLSStatus
+type TLSProbeDomain = probe.TLSDomain
 
-// TLSProbeService checks serving certificates for local proxy, redirect and
-// parked hosts. Its results describe TLS readiness, not ACME order state.
+// defaultStaleAfter is how long a remote server's last report stays trusted.
+// Past it the server's hosts report "unknown" rather than a stale healthy state.
+const defaultStaleAfter = 90 * time.Second
+
+// TLSProbeService checks serving certificates for proxy, redirect and parked
+// hosts. The controller probes its own hosts locally; remote agents report their
+// hosts via the hub. Results describe TLS readiness, not ACME order state.
 type TLSProbeService struct {
-	db   *sql.DB
-	addr string // local Caddy HTTPS listener, e.g. "127.0.0.1:443"
+	db            *sql.DB
+	addr          string // local Caddy HTTPS listener, e.g. "127.0.0.1:443"
+	localServerID int64
+	staleAfter    time.Duration
 
 	mu       sync.RWMutex
-	statuses map[string]TLSProbeStatus
+	byServer map[int64]map[string]TLSProbeStatus // serverID → "type:id" → status
 }
 
 func NewTLSProbeService(db *sql.DB, addr string) *TLSProbeService {
 	if addr == "" {
 		addr = "127.0.0.1:443"
 	}
-	return &TLSProbeService{db: db, addr: addr, statuses: make(map[string]TLSProbeStatus)}
+	return &TLSProbeService{
+		db:            db,
+		addr:          addr,
+		localServerID: 1,
+		staleAfter:    defaultStaleAfter,
+		byServer:      make(map[int64]map[string]TLSProbeStatus),
+	}
 }
 
-// Start launches the background polling loop: probe immediately, then every interval.
+// Start launches the background polling loop for local hosts: probe immediately,
+// then every interval. Remote hosts arrive via Report, not this loop.
 func (s *TLSProbeService) Start(interval time.Duration) {
 	go func() {
 		s.poll()
@@ -63,22 +71,47 @@ func (s *TLSProbeService) Start(interval time.Duration) {
 	}()
 }
 
-// Statuses returns the latest cached probe results.
+// Report records the TLS statuses an agent observed for its own server. The
+// caller passes the authenticated server id; any id carried in the payload is
+// ignored so one agent cannot report for another server.
+func (s *TLSProbeService) Report(serverID int64, statuses []TLSProbeStatus) {
+	now := time.Now()
+	next := make(map[string]TLSProbeStatus, len(statuses))
+	for _, st := range statuses {
+		st.ServerID = serverID
+		if st.CheckedAt.IsZero() {
+			st.CheckedAt = now
+		}
+		next[fmt.Sprintf("%s:%d", st.ResourceType, st.HostID)] = st
+	}
+	s.replaceServer(serverID, next)
+}
+
+// Statuses returns the latest cached probe results across all servers. A remote
+// server whose last report is older than the staleness window has its hosts
+// reported as "unknown" so a disconnected agent never shows a stale healthy state.
 func (s *TLSProbeService) Statuses() []TLSProbeStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make([]TLSProbeStatus, 0, len(s.statuses))
-	for _, st := range s.statuses {
-		out = append(out, st)
+	now := time.Now()
+	var out []TLSProbeStatus
+	for serverID, hosts := range s.byServer {
+		stale := serverID != s.localServerID && s.staleAfter > 0
+		for _, st := range hosts {
+			if stale && now.Sub(st.CheckedAt) > s.staleAfter {
+				st.Status = TLSProbeUnknown
+				st.Detail = "No recent report from this server's agent."
+			}
+			out = append(out, st)
+		}
 	}
 	return out
 }
 
-type TLSProbeDomain struct {
-	Domain    string     `json:"domain"`
-	Status    string     `json:"status"`
-	Detail    string     `json:"detail,omitempty"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+func (s *TLSProbeService) replaceServer(serverID int64, next map[string]TLSProbeStatus) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.byServer[serverID] = next
 }
 
 type tlsTarget struct {
@@ -88,7 +121,7 @@ type tlsTarget struct {
 }
 
 func (s *TLSProbeService) poll() {
-	hosts, err := s.httpsTargets()
+	hosts, err := tlsTargetsForServer(context.Background(), s.db, s.localServerID)
 	if err != nil {
 		log.Warn().Err(err).Msg("tls probe: failed to load hosts")
 		return
@@ -103,43 +136,40 @@ func (s *TLSProbeService) poll() {
 		go func(host tlsTarget) {
 			defer workers.Done()
 			defer func() { <-slots }()
-			status := TLSProbeStatus{HostID: host.ID, ResourceType: host.ResourceType, ServerID: 1, Domain: host.Domains[0], Status: TLSProbeValid, CheckedAt: time.Now()}
-			for _, domain := range host.Domains {
-				name := domain
-				if strings.HasPrefix(name, "*.") {
-					name = "tls-check." + strings.TrimPrefix(name, "*.")
-				}
-				result := s.probe(name)
-				status.Domains = append(status.Domains, TLSProbeDomain{Domain: domain, Status: result.Status, Detail: result.Detail, ExpiresAt: result.ExpiresAt})
-				if result.ExpiresAt != nil && (status.ExpiresAt == nil || result.ExpiresAt.Before(*status.ExpiresAt)) {
-					status.ExpiresAt = result.ExpiresAt
-				}
-				if result.Status == TLSProbeFailed || (result.Status == TLSProbePending && status.Status == TLSProbeValid) {
-					status.Status = result.Status
-					status.Detail = domain + ": " + result.Detail
-				}
+			status, detail, domains, expires := probe.HostTLS(s.addr, host.Domains, 5*time.Second)
+			st := TLSProbeStatus{
+				HostID:       host.ID,
+				ResourceType: host.ResourceType,
+				ServerID:     s.localServerID,
+				Domain:       host.Domains[0],
+				Domains:      domains,
+				Status:       status,
+				Detail:       detail,
+				ExpiresAt:    expires,
+				CheckedAt:    time.Now(),
 			}
 			mu.Lock()
-			next[fmt.Sprintf("%s:%d", host.ResourceType, host.ID)] = status
+			next[fmt.Sprintf("%s:%d", host.ResourceType, host.ID)] = st
 			mu.Unlock()
 		}(host)
 	}
 	workers.Wait()
-	s.mu.Lock()
-	s.statuses = next
-	s.mu.Unlock()
+	s.replaceServer(s.localServerID, next)
 }
 
-func (s *TLSProbeService) httpsTargets() ([]tlsTarget, error) {
-	rows, err := s.db.Query(`
+// tlsTargetsForServer lists the HTTPS-serving hosts for one server. It is the
+// single definition of which hosts are TLS-checked, used both by the local probe
+// loop and by the sync service when it tells an agent what to report.
+func tlsTargetsForServer(ctx context.Context, db *sql.DB, serverID int64) ([]tlsTarget, error) {
+	rows, err := db.QueryContext(ctx, `
  SELECT 'proxy_host',id,domain_names FROM proxy_hosts
- WHERE enabled=1 AND server_id=1 AND tls_passthrough=0 AND http_only=0 AND (ssl_forced=1 OR certificate_id IS NOT NULL)
+ WHERE enabled=1 AND server_id=? AND tls_passthrough=0 AND http_only=0 AND (ssl_forced=1 OR certificate_id IS NOT NULL)
  UNION ALL
  SELECT 'redirection_host',id,domain_names FROM redirection_hosts
- WHERE enabled=1 AND server_id=1 AND (ssl_forced=1 OR certificate_id IS NOT NULL)
+ WHERE enabled=1 AND server_id=? AND (ssl_forced=1 OR certificate_id IS NOT NULL)
  UNION ALL
  SELECT 'dead_host',id,domain_names FROM dead_hosts
- WHERE enabled=1 AND server_id=1 AND http_only=0`)
+ WHERE enabled=1 AND server_id=? AND http_only=0`, serverID, serverID, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -157,43 +187,4 @@ func (s *TLSProbeService) httpsTargets() ([]tlsTarget, error) {
 		targets = append(targets, target)
 	}
 	return targets, rows.Err()
-}
-
-// probe completes a TLS handshake against the local Caddy listener with the given
-// SNI and evaluates the presented leaf certificate. The chain is intentionally not
-// verified (InsecureSkipVerify) so internal/self-signed certs the operator chose
-// are still reported as serving; we check expiry and hostname match ourselves.
-func (s *TLSProbeService) probe(domain string) TLSProbeStatus {
-	conn, err := tls.DialWithDialer(
-		&net.Dialer{Timeout: 5 * time.Second},
-		"tcp", s.addr,
-		&tls.Config{ServerName: domain, InsecureSkipVerify: true}, // #nosec G402 -- probe-only TLS to the local Caddy listener; reads the served cert, sends no data; expiry and hostname are checked explicitly
-	)
-	if err != nil {
-		return TLSProbeStatus{Status: TLSProbeFailed, Detail: "TLS handshake unavailable; certificate issuance may still be pending. Check Caddy logs for the exact issuer error."}
-	}
-	defer conn.Close()
-
-	certs := conn.ConnectionState().PeerCertificates
-	if len(certs) == 0 {
-		return TLSProbeStatus{Status: TLSProbeFailed, Detail: "no certificate presented"}
-	}
-
-	leaf := certs[0]
-	exp := leaf.NotAfter
-	st := TLSProbeStatus{ExpiresAt: &exp}
-	switch {
-	case time.Now().Before(leaf.NotBefore):
-		st.Status = TLSProbeFailed
-		st.Detail = "certificate is not valid yet"
-	case time.Now().After(leaf.NotAfter):
-		st.Status = TLSProbeFailed
-		st.Detail = "certificate expired"
-	case leaf.VerifyHostname(domain) != nil:
-		st.Status = TLSProbePending
-		st.Detail = "presented certificate does not match this domain"
-	default:
-		st.Status = TLSProbeValid
-	}
-	return st
 }

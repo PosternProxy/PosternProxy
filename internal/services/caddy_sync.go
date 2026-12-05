@@ -145,9 +145,19 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 		return fmt.Errorf("marshal caddy config: %w", err)
 	}
 
+	targets, err := tlsTargetsForServer(ctx, s.db, serverID)
+	if err != nil {
+		return fmt.Errorf("load tls probe targets for server %d: %w", serverID, err)
+	}
+	probeTargets := make([]agent.ProbeTarget, 0, len(targets))
+	for _, t := range targets {
+		probeTargets = append(probeTargets, agent.ProbeTarget{ResourceType: t.ResourceType, HostID: t.ID, Domains: t.Domains})
+	}
+
 	syncPayload := agent.ConfigFullSyncPayload{
-		Config: json.RawMessage(configJSON),
-		Certs:  certFiles,
+		Config:  json.RawMessage(configJSON),
+		Certs:   certFiles,
+		Targets: probeTargets,
 	}
 	msg, err := agent.NewMessage(agent.KindConfigFullSync, syncPayload)
 	if err != nil {
