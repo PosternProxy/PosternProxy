@@ -54,6 +54,34 @@ const { form } = useProxyHostForm()
       </label>
     </div>
 
+    <div class="rounded-lg border border-slate-200 p-4">
+      <label class="flex cursor-pointer items-start gap-3">
+        <input
+          v-model="form.waf_enabled"
+          type="checkbox"
+          class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+        />
+        <div>
+          <p class="text-sm font-semibold text-slate-800">Enable WAF</p>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Inspect requests with the OWASP Core Rule Set. Detection logs matched rule IDs in the
+            Caddy log and does not block. Blocking denies requests the ruleset marks.
+          </p>
+        </div>
+      </label>
+      <div v-if="form.waf_enabled" class="mt-4">
+        <label class="mb-1 block text-xs font-medium text-slate-600" for="waf-mode">WAF mode</label>
+        <select
+          id="waf-mode"
+          v-model="form.waf_mode"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+        >
+          <option value="detection">Detection — log only</option>
+          <option value="blocking">Blocking</option>
+        </select>
+      </div>
+    </div>
+
     <!-- Rate Limiting -->
     <div class="rounded-lg border border-slate-200 p-4">
       <label class="mb-3 flex cursor-pointer items-start gap-3">

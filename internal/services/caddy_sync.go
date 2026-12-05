@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -13,10 +14,11 @@ import (
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/waf"
 )
 
 // agentCertDir is the directory where the agent stores custom certificate files.
-const agentCertDir = "/run/posternproxy-agent-certs"
+const agentCertDir = waf.RemoteRuntimeRoot
 
 // CaddySyncService rebuilds and pushes the full Caddy configuration from the DB.
 // It is called once on startup and can be triggered manually after bulk changes.
@@ -101,6 +103,9 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 	if err != nil {
 		return err
 	}
+	if err := s.stageRuleset(serverID, input); err != nil {
+		return err
+	}
 
 	if serverID == 1 {
 		cfg, err := caddy.BuildFullConfig(input)
@@ -134,17 +139,18 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 		}
 		return s.applied(ctx, serverID, revision)
 	}
+	return s.pushRemote(ctx, serverID, revision, input, certFiles)
+}
 
+func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision int64, input *caddy.BuildInput, certFiles []agent.CertFile) error {
 	cfg, err := caddy.BuildFullConfig(input)
 	if err != nil {
 		return fmt.Errorf("build caddy config: %w", err)
 	}
-
 	configJSON, err := json.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("marshal caddy config: %w", err)
 	}
-
 	targets, err := tlsTargetsForServer(ctx, s.db, serverID)
 	if err != nil {
 		return fmt.Errorf("load tls probe targets for server %d: %w", serverID, err)
@@ -153,13 +159,16 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 	for _, t := range targets {
 		probeTargets = append(probeTargets, agent.ProbeTarget{ResourceType: t.ResourceType, HostID: t.ID, Domains: t.Domains})
 	}
-
-	syncPayload := agent.ConfigFullSyncPayload{
+	ruleset, err := rulesetPayload()
+	if err != nil {
+		return err
+	}
+	msg, err := agent.NewMessage(agent.KindConfigFullSync, agent.ConfigFullSyncPayload{
 		Config:  json.RawMessage(configJSON),
 		Certs:   certFiles,
+		Ruleset: ruleset,
 		Targets: probeTargets,
-	}
-	msg, err := agent.NewMessage(agent.KindConfigFullSync, syncPayload)
+	})
 	if err != nil {
 		return fmt.Errorf("build agent message: %w", err)
 	}
@@ -176,6 +185,44 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 		return s.mark(ctx, serverID, revision, "queued", "")
 	}
 	return nil
+}
+
+func (s *CaddySyncService) stageRuleset(serverID int64, input *caddy.BuildInput) error {
+	input.CorazaDir = s.rulesetDir(serverID)
+	if serverID != 1 || input.CorazaDir == "" {
+		return nil
+	}
+	if err := waf.Write(input.CorazaDir); err != nil {
+		return fmt.Errorf("write waf ruleset: %w", err)
+	}
+	return nil
+}
+
+func (s *CaddySyncService) rulesetDir(serverID int64) string {
+	if serverID != 1 {
+		return waf.Dir(agentCertDir)
+	}
+	if s.certRuntimeDir == "" {
+		return ""
+	}
+	return waf.Dir(s.certRuntimeDir)
+}
+
+func rulesetPayload() ([]agent.RulesetFile, error) {
+	files, err := waf.Files()
+	if err != nil {
+		return nil, fmt.Errorf("load waf ruleset: %w", err)
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]agent.RulesetFile, 0, len(names))
+	for _, name := range names {
+		out = append(out, agent.RulesetFile{Name: name, Data: files[name]})
+	}
+	return out, nil
 }
 
 func (s *CaddySyncService) prepareCertificates(input *caddy.BuildInput, runtimeDir string, local bool) ([]agent.CertFile, map[string]bool, error) {

@@ -139,6 +139,10 @@ type Handler struct {
 	// rate_limit (github.com/mholt/caddy-ratelimit)
 	RateLimits map[string]*RateLimitZone `json:"rate_limits,omitempty"`
 
+	// waf (github.com/corazawaf/coraza-caddy/v2, http.handlers.waf).
+	// directives is SecLang. The module's include field is deprecated.
+	Directives string `json:"directives,omitempty"`
+
 	// static_response
 	// Caddy's static_response module names this field "headers" (an http.Header).
 	// That JSON key is already taken by reverse_proxy's Headers (*HeaderOps)

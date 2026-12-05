@@ -274,14 +274,14 @@ func buildNormalProxyRoutes(normalHosts []models.ProxyHost, in *BuildInput) ([]*
 		}
 		serveHTTPS := h.SSLForced || h.CertificateID != nil
 		if serveHTTPS {
-			route, err := BuildProxyHostRoute(h, al)
+			route, err := BuildProxyHostRoute(h, al, in.CorazaDir)
 			if err != nil {
 				return nil, nil, fmt.Errorf("proxy host %d: %w", h.ID, err)
 			}
 			https = append(https, route)
 		}
 		if !h.SSLForced {
-			route, err := BuildProxyHostRoute(h, al)
+			route, err := BuildProxyHostRoute(h, al, in.CorazaDir)
 			if err != nil {
 				return nil, nil, fmt.Errorf("proxy host %d (http): %w", h.ID, err)
 			}
@@ -302,7 +302,7 @@ func buildHTTPOnlyRoutes(httpOnlyHosts []models.ProxyHost, in *BuildInput) ([]*R
 		if h.AccessListID != nil {
 			al = in.accessListByID(*h.AccessListID)
 		}
-		route, err := BuildProxyHostRoute(h, al)
+		route, err := BuildProxyHostRoute(h, al, in.CorazaDir)
 		if err != nil {
 			return nil, fmt.Errorf("http-only proxy host %d: %w", h.ID, err)
 		}
@@ -383,6 +383,9 @@ type BuildInput struct {
 	// AgentCertDir is set for remote servers. When non-empty, BuildTLSApp uses
 	// predictable agent-side paths instead of the controller's local file paths.
 	AgentCertDir string
+	// CorazaDir is the ruleset directory on the server that will load this
+	// config. Empty is valid when no host enables the WAF.
+	CorazaDir string
 	// HTTP2Disabled, when true, restricts the HTTPS server to HTTP/1.1. Inverted
 	// (zero value = enabled) so callers that don't set it keep the Caddy default.
 	HTTP2Disabled bool

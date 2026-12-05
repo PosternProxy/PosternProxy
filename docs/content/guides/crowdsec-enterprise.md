@@ -12,8 +12,8 @@ it. This guide covers a multi-server, production-oriented setup.
 
 ## Where CrowdSec fits
 
-PosternProxy delegates traffic to Caddy and ships no WAF. CrowdSec runs alongside
-it in two parts:
+PosternProxy can enable an optional per-host Coraza WAF for HTTP request
+inspection. CrowdSec stays an external layer and runs alongside it in two parts:
 
 - A **detection engine** (the CrowdSec agent + Local API, "LAPI") parses logs and
   produces time-bounded **decisions** (bans).

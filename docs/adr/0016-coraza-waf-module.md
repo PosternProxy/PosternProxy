@@ -1,6 +1,6 @@
 # 0016. Coraza is a pinned in-process WAF module with its CRS ruleset distributed as versioned config
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
 - **Deciders:** Michael (owner)
 - **Topics:** build, supply-chain, data-plane, security

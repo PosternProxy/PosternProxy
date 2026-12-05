@@ -300,6 +300,7 @@ func registerRollbackHandlers(historySvc *services.ConfigHistoryService, proxyHo
 			RateLimitEnabled:          h.RateLimitEnabled, RateLimitRequests: h.RateLimitRequests,
 			RateLimitWindow: h.RateLimitWindow, TLSPassthrough: h.TLSPassthrough,
 			HTTPOnly: h.HTTPOnly, NTLMEnabled: h.NTLMEnabled,
+			WAFEnabled: h.WAFEnabled, WAFMode: h.WAFMode,
 			ErrorPages: h.ErrorPages, CustomHeaders: h.CustomHeaders,
 			ExtraUpstreams: h.ExtraUpstreams, LBPolicy: h.LBPolicy,
 		}

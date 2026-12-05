@@ -210,8 +210,12 @@ enable a log source for it. Keep an allowlist for your admin and Tailscale range
 
 For a multi-server or production deployment, see
 [CrowdSec remediation (enterprise)]({{< relref "/guides/crowdsec-enterprise" >}}).
-A native, in-process request WAF (Coraza / OWASP CRS) is planned; this guide will
-be updated when it lands.
+A native request WAF is available on each proxy host. Open the host, choose
+**Security**, and enable WAF. Detection logs matched rule IDs in the Caddy
+journal and does not block. Blocking denies requests the OWASP Core Rule Set
+marks. The ruleset is the one shipped with this PosternProxy version. See
+[Web Application Firewall]({{< relref "/proxy-hosts/waf" >}}). CrowdSec remains
+the choice for IP reputation; it does not inspect request bodies.
 
 ## 4. Verify
 

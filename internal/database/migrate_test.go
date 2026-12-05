@@ -68,6 +68,11 @@ func TestBaselineUpgradePreservesData(t *testing.T) {
 	if err := db.QueryRow(`SELECT ntlm_enabled FROM proxy_hosts WHERE domain_names = '["baseline.test"]'`).Scan(&ntlm); err != nil || ntlm != 0 {
 		t.Fatalf("existing host NTLM default: %d %v", ntlm, err)
 	}
+	var wafEnabled int
+	var wafMode string
+	if err := db.QueryRow(`SELECT waf_enabled, waf_mode FROM proxy_hosts WHERE domain_names = '["baseline.test"]'`).Scan(&wafEnabled, &wafMode); err != nil || wafEnabled != 0 || wafMode != "detection" {
+		t.Fatalf("existing host WAF default: enabled=%d mode=%q err=%v", wafEnabled, wafMode, err)
+	}
 	rows, err := db.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		t.Fatal(err)

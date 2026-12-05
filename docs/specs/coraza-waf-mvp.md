@@ -1,8 +1,10 @@
 # Coraza WAF MVP — executable recipe
 
-- **Status:** Ready to implement. Decision recorded in
-  [../adr/0016-coraza-waf-module.md](../adr/0016-coraza-waf-module.md); context and
-  the full option analysis in [third-party-waf.md](third-party-waf.md).
+- **Status:** Implemented. Decision recorded in
+  [../adr/0016-coraza-waf-module.md](../adr/0016-coraza-waf-module.md) (Accepted by
+  the owner on 2026-12-05); context and the full option analysis in
+  [third-party-waf.md](third-party-waf.md). The two confirm-first unknowns are
+  closed in the next section.
 - **Size/zone:** medium-to-large, security- and supply-chain-sensitive. Extends the
   pinned Caddy build (ADR 0006) and adds generated Caddy config reconciled across
   servers (ADR 0008). Requires human review; a human opens the PR.
@@ -29,6 +31,28 @@ each phase, `go run ./scripts/check` must pass; the browser suite
    emitted in Phase 4 must match the pinned module, not this recipe's guess.
 
 Pin both in the build contract and a fixture before writing generation code.
+
+## Pinned during implementation
+
+Confirmed from coraza-caddy v2.6.2 source, not from the guesses above:
+
+- Module path `github.com/corazawaf/coraza-caddy/v2` at `v2.6.2`. Caddy module ID
+  `http.handlers.waf`. The handler JSON field is `directives`. The module's
+  `include` field is deprecated. `load_owasp_crs` is not used: it would load the
+  module's own embedded CRS and skip the ruleset this recipe distributes.
+- Companion pins, required by that module and checked by the artifact verifier:
+  `github.com/corazawaf/coraza/v3` `v3.8.1` and
+  `github.com/corazawaf/coraza-coreruleset/v4` `v4.25.0`. The recommended base
+  config from coraza v3.8.1 is vendored as `coraza.conf`.
+- The engine file is Included last. `detection.conf` sets `SecAuditEngine Off`
+  and `SecRuleEngine DetectionOnly`. `blocking.conf` sets `SecAuditEngine Off`
+  and `SecRuleEngine On`. Audit logging stays off so the recommended audit log
+  is not opened; matched rule IDs still reach Caddy's logger through the
+  module's error callback (`journalctl -u caddy`).
+- The ruleset is written to `{certificate runtime}/coraza`. Remote config bakes
+  `/run/posternproxy-agent-certs/coraza`; the agent rewrites that prefix when
+  its runtime directory differs. WAF plus TLS passthrough is rejected. A
+  disabled host adds no handler.
 
 ## Phase 1 — add Coraza to the pinned build (ADR 0006)
 

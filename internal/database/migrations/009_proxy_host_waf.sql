@@ -1,0 +1,2 @@
+ALTER TABLE proxy_hosts ADD COLUMN waf_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE proxy_hosts ADD COLUMN waf_mode TEXT NOT NULL DEFAULT 'detection';

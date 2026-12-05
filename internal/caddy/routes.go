@@ -10,7 +10,8 @@ import (
 )
 
 // BuildProxyHostRoute generates a Caddy HTTP route for a proxy host.
-func BuildProxyHostRoute(h *models.ProxyHost, al *models.AccessList) (*Route, error) {
+// rulesetDir is ignored when the host's WAF is off.
+func BuildProxyHostRoute(h *models.ProxyHost, al *models.AccessList, rulesetDir string) (*Route, error) {
 	if err := validateHostNTLM(h); err != nil {
 		return nil, err
 	}
@@ -56,6 +57,10 @@ func BuildProxyHostRoute(h *models.ProxyHost, al *models.AccessList) (*Route, er
 	// 3. Custom request/response header injection
 	if hdrHandler := buildCustomHeadersHandler(h); hdrHandler != nil {
 		handlers = append(handlers, *hdrHandler)
+	}
+	handlers, err := appendCoraza(handlers, h, rulesetDir)
+	if err != nil {
+		return nil, err
 	}
 	// 4. Subroute (IP restriction + locations + reverse_proxy)
 	handlers = append(handlers, subroute)

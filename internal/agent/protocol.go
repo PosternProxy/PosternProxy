@@ -47,12 +47,20 @@ type ProbeTarget struct {
 	Domains      []string `json:"domains"`
 }
 
+// RulesetFile is one controller-owned WAF ruleset file. Name is a relative
+// slash path inside the agent's ruleset directory.
+type RulesetFile struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
 // ConfigFullSyncPayload carries a complete Caddy JSON config, any custom
-// certificate files needed by that config, and the manifest of hosts the agent
-// should run TLS checks for and report back.
+// certificate files needed by that config, the WAF ruleset, and the manifest
+// of hosts the agent should run TLS checks for and report back.
 type ConfigFullSyncPayload struct {
 	Config  json.RawMessage `json:"config"`
 	Certs   []CertFile      `json:"certs,omitempty"`
+	Ruleset []RulesetFile   `json:"ruleset,omitempty"`
 	Targets []ProbeTarget   `json:"targets,omitempty"`
 }
 

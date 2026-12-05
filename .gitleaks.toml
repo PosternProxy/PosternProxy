@@ -11,3 +11,9 @@ description = "Disposable self-signed cert/key used only by the e2e test suite"
 paths = [
   '''frontend/e2e/testdata/.*''',
 ]
+
+[[allowlists]]
+description = "Vendored OWASP CRS signatures. Attack patterns are rules, not credentials."
+paths = [
+  '''internal/waf/ruleset/.*''',
+]

@@ -7,6 +7,14 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Proxy hosts can enable an optional Coraza WAF on the Security tab. It is off
+  by default. Detection logs matched OWASP CRS rule IDs in the Caddy log and
+  does not block; blocking denies requests the pinned ruleset marks. The
+  ruleset ships with the controller and is written on each server when
+  configuration is applied. TLS passthrough cannot be combined with the WAF.
+  There is no in-product ruleset update, paranoia control, or per-host
+  exclusion list. See the proxy-host WAF page.
+
 - Remote servers now report TLS and upstream status back to the controller, so
   the certificate badge and upstream-health indicator on the Proxy, Redirection
   and Parked (404) host pages show the same status whether a host runs on the

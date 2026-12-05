@@ -1,7 +1,8 @@
 # Third-party WAF: build Coraza, document Cloudflare and CrowdSec
 
-- **Status:** Accepted direction (scoping). No code yet. The owner has decided the
-  split below: **build Coraza** as a native, embedded feature, and **document
+- **Status:** Accepted direction. The Coraza MVP is implemented in
+  [coraza-waf-mvp.md](coraza-waf-mvp.md) (ADR 0016). This note stays the option
+  analysis: **build Coraza** as a native, embedded feature, and **document
   Cloudflare and CrowdSec** as external layers rather than integrating them into
   the controller. Native CrowdSec integration is deferred (see the lead decision).
 - **Size/zone:** large, security-sensitive. The Coraza build touches the pinned

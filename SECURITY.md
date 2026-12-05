@@ -43,8 +43,10 @@ the control for each attack surface. In summary:
   up; changing it prevents existing encrypted credentials from being read.
 - PosternProxy delegates proxying and TLS termination to Caddy. Protect the
   Caddy admin API from network access and bind it to a trusted local interface.
-- PosternProxy does not include a WAF. Internet-facing deployments should use a
-  suitable upstream WAF or filtering layer when their threat model requires it.
+- An optional per-host Coraza WAF (OWASP CRS) is off until an administrator
+  enables it. It inspects HTTP requests and does not absorb volumetric attacks.
+  Internet-facing deployments should still use an edge filtering layer when
+  their threat model requires it.
 - `posternproxy install` configures systemd sandboxing, fail2ban, and unattended
   security updates. Firewall setup is opt-in and preserves existing UFW rules;
   SSH configuration is unchanged. Downloaded runtime assets are checked against
