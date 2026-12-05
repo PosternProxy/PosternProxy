@@ -136,14 +136,18 @@ reused across multiple proxy hosts.
 
 ## How it works in Caddy
 
-Client-identity rules use Caddy `client_ip` matchers; connection-source rules use
-`remote_ip` matchers. Denied requests
-receive a `403 Forbidden` response before reaching the upstream.
+Client identity uses Caddy `client_ip` matchers. Connection source uses
+`remote_ip` matchers. Denied requests receive a `403 Forbidden` response before
+reaching the upstream. Deny rules run first. Any allow rule turns the list into
+an allowlist that denies everyone else. Feed ranges use the feed's own allow or
+deny directive.
 
 ## Notes
 
-- With no proxy trust policy, client identity is the immediate connection peer.
-  Management `POSTERNPROXY_TRUSTED_PROXIES` remains separate from website trust.
+- Client identity uses the verified visitor address. With no trusted proxy, that
+  is the immediate connection peer. Behind a proxy, set the per-server ranges on
+  the Trusted Proxies page under Security. Management
+  `POSTERNPROXY_TRUSTED_PROXIES` remains separate.
 - Deleting an access list assigned to one or more proxy hosts will succeed — the
   database clears the host association (`ON DELETE SET NULL`) and reconciliation
   removes the restriction. Review affected hosts before deleting a list.

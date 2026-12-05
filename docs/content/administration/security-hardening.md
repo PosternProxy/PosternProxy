@@ -22,7 +22,7 @@ documents the defaults and verification commands.
 
 ### API security
 
-- **Rate limiting:** 120 requests/min per IP on authenticated management API routes; 5 login attempts/min per IP; 30 agent WebSocket connection attempts/min per IP
+- **Rate limiting:** 120 requests/min per IP on authenticated management API routes by default (`POSTERNPROXY_API_RATE_LIMIT`); 5 login attempts/min per IP (`POSTERNPROXY_LOGIN_RATE_LIMIT`); 30 agent WebSocket connection attempts/min per IP
 - **CSRF protection:** Double-submit cookie/header checks on management mutations,
   including API-token requests; the authentication routes have separate handling
 - **Secure headers on all responses:**

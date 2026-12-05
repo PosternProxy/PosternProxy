@@ -458,7 +458,7 @@ func (s *CaddySyncService) loadCertificates(ctx context.Context) ([]*models.Cert
 }
 
 func (s *CaddySyncService) loadAccessLists(ctx context.Context) ([]models.AccessList, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, created_at, updated_at FROM access_lists`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, match_mode, created_at, updated_at FROM access_lists`)
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +467,7 @@ func (s *CaddySyncService) loadAccessLists(ctx context.Context) ([]models.Access
 	var lists []models.AccessList
 	for rows.Next() {
 		var al models.AccessList
-		if err := rows.Scan(&al.ID, &al.Name, &al.CreatedAt, &al.UpdatedAt); err != nil {
+		if err := rows.Scan(&al.ID, &al.Name, &al.MatchMode, &al.CreatedAt, &al.UpdatedAt); err != nil {
 			return nil, err
 		}
 		lists = append(lists, al)

@@ -25,6 +25,18 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   use the dark logo and a dark documentation shell with top-bar search and a
   readable article width, and add screenshots from a local example instance.
 
+- Authenticated management API routes stay limited to 120 requests per minute
+  per IP by default. `POSTERNPROXY_API_RATE_LIMIT` overrides that limit. The
+  browser suite raises it so a full run is not cut off mid-scenario.
+
+- Access lists can match the connection peer (`remote_ip`) instead of the
+  trusted visitor IP, so an origin can allow only a CDN or WAF edge and deny
+  direct connections. Lists can also take rules from a built-in provider preset
+  or an admin-supplied https URL: refresh previews the ranges and an as-of date
+  and writes them only when saved, replacing that feed alone. Oversized feeds
+  and non-public URLs are refused. Existing lists stay on client identity, so
+  their generated config is unchanged.
+
 - Add a per-server Trusted Proxies page under Security. Trusted-proxy ranges move
   from the `POSTERNPROXY_CADDY_TRUSTED_PROXIES` env blob (migrated once on upgrade)
   into per-server database state with a selectable client-IP header, so each

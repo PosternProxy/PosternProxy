@@ -1,4 +1,4 @@
-package trustedproxy
+package iplist
 
 import (
 	"bufio"

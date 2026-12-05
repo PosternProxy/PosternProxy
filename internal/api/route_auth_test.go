@@ -65,11 +65,17 @@ func authRegistry() []routeAuth {
 		{"DELETE", "/api/users/{id}", "/api/users/1", classAdmin},
 		{"PUT", "/api/users/{id}/password", "/api/users/1/password", classAdmin},
 
+		{"GET", "/api/access-lists/providers", "/api/access-lists/providers", classAuthenticated},
+		{"POST", "/api/access-lists/feed-preview", "/api/access-lists/feed-preview", classAdmin},
 		{"GET", "/api/access-lists/", "/api/access-lists/", classAuthenticated},
 		{"GET", "/api/access-lists/{id}", "/api/access-lists/1", classAuthenticated},
 		{"POST", "/api/access-lists/", "/api/access-lists/", classAdmin},
 		{"PUT", "/api/access-lists/{id}", "/api/access-lists/1", classAdmin},
 		{"DELETE", "/api/access-lists/{id}", "/api/access-lists/1", classAdmin},
+		{"POST", "/api/access-lists/{id}/feeds", "/api/access-lists/1/feeds", classAdmin},
+		{"POST", "/api/access-lists/{id}/feeds/{feedID}/refresh", "/api/access-lists/1/feeds/1/refresh", classAdmin},
+		{"PUT", "/api/access-lists/{id}/feeds/{feedID}", "/api/access-lists/1/feeds/1", classAdmin},
+		{"DELETE", "/api/access-lists/{id}/feeds/{feedID}", "/api/access-lists/1/feeds/1", classAdmin},
 
 		{"GET", "/api/certificates/", "/api/certificates/", classAuthenticated},
 		{"GET", "/api/certificates/{id}", "/api/certificates/1", classAuthenticated},

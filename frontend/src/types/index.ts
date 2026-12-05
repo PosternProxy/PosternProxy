@@ -219,10 +219,14 @@ export interface Certificate {
   updated_at: string
 }
 
+export type AccessMatchMode = 'client' | 'peer'
+
 export interface AccessList {
   id: number
   name: string
+  match_mode: AccessMatchMode
   clients: AccessListClient[]
+  feeds: AccessListFeed[]
   created_at: string
   updated_at: string
 }
@@ -233,6 +237,16 @@ export interface AccessListClient {
   address: string
   directive: 'allow' | 'deny'
   sort_order: number
+}
+
+export interface AccessListFeed {
+  id: number
+  access_list_id: number
+  kind: 'provider' | 'url'
+  ref: string
+  directive: 'allow' | 'deny'
+  as_of: string
+  range_count: number
 }
 
 export interface AuditLogEntry {

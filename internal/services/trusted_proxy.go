@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/posternproxy/posternproxy/internal/caddy"
+	"github.com/posternproxy/posternproxy/internal/iplist"
 	"github.com/posternproxy/posternproxy/internal/models"
-	"github.com/posternproxy/posternproxy/internal/trustedproxy"
 )
 
 // ErrUnknownTrustedProxySource is returned when an update or refresh names a
@@ -78,13 +78,13 @@ func (s *ServerService) SetTrustedProxies(ctx context.Context, callerID *int64, 
 	switch source {
 	case "custom":
 	case "custom-url":
-		u, err := trustedproxy.ValidateCustomURL(upd.SourceURL)
+		u, err := iplist.ValidateCustomURL(upd.SourceURL)
 		if err != nil {
 			return err
 		}
 		sourceURL = u.String()
 	default:
-		if _, ok := trustedproxy.Lookup(source); !ok {
+		if _, ok := iplist.Lookup(source); !ok {
 			return ErrUnknownTrustedProxySource
 		}
 	}
@@ -115,7 +115,7 @@ func (s *ServerService) SetTrustedProxies(ctx context.Context, callerID *int64, 
 
 // TrustedProxyProviders returns the built-in preset sources for the Security UI.
 func (s *ServerService) TrustedProxyProviders() []models.TrustedProxyProvider {
-	providers := trustedproxy.Providers()
+	providers := iplist.Providers()
 	out := make([]models.TrustedProxyProvider, 0, len(providers))
 	for _, p := range providers {
 		ranges := p.Snapshot
@@ -137,11 +137,11 @@ func (s *ServerService) TrustedProxyProviders() []models.TrustedProxyProvider {
 // authoritative source, validates the ranges, and returns them as a preview for
 // the admin to review. It persists nothing.
 func (s *ServerService) RefreshTrustedProxyProvider(ctx context.Context, providerID string) (*models.TrustedProxyPreview, error) {
-	provider, ok := trustedproxy.Lookup(providerID)
+	provider, ok := iplist.Lookup(providerID)
 	if !ok {
 		return nil, ErrUnknownTrustedProxySource
 	}
-	client := &http.Client{Timeout: time.Duration(trustedproxy.FetchTimeoutSeconds()) * time.Second}
+	client := &http.Client{Timeout: time.Duration(iplist.FetchTimeoutSeconds()) * time.Second}
 	raw, err := provider.Fetch(ctx, client)
 	if err != nil {
 		return nil, err
@@ -161,7 +161,7 @@ func (s *ServerService) RefreshTrustedProxyProvider(ctx context.Context, provide
 // controls, validates the ranges, and returns them as a preview. It persists
 // nothing.
 func (s *ServerService) RefreshTrustedProxyCustomURL(ctx context.Context, rawURL string) (*models.TrustedProxyPreview, error) {
-	raw, err := trustedproxy.FetchCustom(ctx, rawURL)
+	raw, err := iplist.FetchCustom(ctx, rawURL)
 	if err != nil {
 		return nil, err
 	}

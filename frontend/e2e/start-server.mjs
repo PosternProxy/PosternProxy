@@ -90,8 +90,8 @@ const controller = launch(binary, [], {
     POSTERNPROXY_ADMIN_PASSWORD: 'Disposable-browser-test-password',
     POSTERNPROXY_BEHIND_TLS_PROXY: 'false',
     POSTERNPROXY_TRUSTED_PROXIES: '127.0.0.1/32,::1/128',
-    // The suite logs in per test; relax the per-IP login throttle (default 5/min)
-    // so sequential scenarios are not rate-limited. Production keeps the default.
+    // The suite logs in per test and polls the API; relax the per-IP throttles
+    // so sequential scenarios are not rate-limited. Production keeps the defaults.
     POSTERNPROXY_LOGIN_RATE_LIMIT: '1000',
     POSTERNPROXY_API_RATE_LIMIT: '100000',
   },

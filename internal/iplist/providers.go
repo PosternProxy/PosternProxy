@@ -1,8 +1,9 @@
-// Package trustedproxy holds the built-in provider registry for trusted-proxy
-// presets: each front's authoritative IP-list URL, a parser for its format, the
-// client-IP header it delivers the real client IP in, and an optional shipped
-// snapshot so a preset works offline before a refresh.
-package trustedproxy
+// Package iplist is the shared provider registry and SSRF-guarded list fetch
+// used by trusted proxies and access-list feeds. Each provider has an
+// authoritative IP-list URL, a parser for its format, the client-IP header it
+// delivers the real client IP in, and an optional shipped snapshot so a preset
+// works offline before a refresh.
+package iplist
 
 import (
 	"context"
