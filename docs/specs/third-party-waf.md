@@ -210,6 +210,27 @@ separate install, and the firewall-bouncer documentation covers the need at no
 code cost. Revisit only if per-host, in-Caddy remediation is demanded. Owning the
 CrowdSec detection daemon itself stays permanently out of scope.
 
+### Optional — CrowdSec in the hardened installer
+
+An opt-in installer flag can make the firewall-bouncer path turnkey without any
+controller integration, since it is installer/OS-level and never touches the Caddy
+config plane, reconciliation, or the agent — consistent with keeping CrowdSec
+external. Scope it like the existing opt-in `--configure-firewall`:
+
+- **Does:** install the CrowdSec engine + firewall bouncer and register the
+  bouncer; accept flags/env to point the bouncer at an external/central LAPI (the
+  enterprise case) instead of standing up a local engine. Off by default.
+- **Leaves to the operator:** hub enrollment, scenario/collection selection, and
+  central-LAPI topology — opinionated and deployment-specific.
+- **Must document:** fail2ban coexistence (the installer already configures a
+  fail2ban jail — one owner per signal) and the CDN caveat (do not firewall-ban
+  when behind a CDN; it would ban the edge, not the attacker).
+- **Cost:** the installer takes on CrowdSec package/repo version drift as a support
+  surface, so keep the flag minimal and off by default.
+
+This is a small, self-contained code addition, independent of the Coraza build;
+it can land with, before, or after the documentation.
+
 ## Scope and boundary
 
 **Build:** Coraza as a pinned in-process Caddy module, with a per-host
@@ -219,6 +240,10 @@ distribution that feeds it.
 **Document (no code):** Cloudflare as the public-edge WAF with origin lockdown,
 and CrowdSec as an externally-installed layer (firewall bouncer), both in the
 home-lab guide.
+
+**Optional (small code):** an opt-in installer flag that installs the CrowdSec
+firewall bouncer — OS-level, not controller integration. See the installer
+subsection above.
 
 Out of scope: native CrowdSec controller integration (deferred); volumetric DoS
 absorption and origin IP hiding (architectural non-goals — on-host layers cannot
