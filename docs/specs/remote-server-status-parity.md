@@ -200,10 +200,15 @@ This modifies the agent wire protocol — a high-security path per AGENTS.md.
   import it, and `internal/architecture/boundaries_test.go` confirms no ADR 0014
   edge is crossed.
 - The controller includes the TLS-probe target manifest (`resource_type`,
-  `host_id`, `domains`) in the full-sync payload. The manifest refreshes on every
-  full sync and on reconnect; a live config *patch* does not yet refresh it, so a
-  host added or changed by an incremental patch is picked up at the next full
-  sync/reconnect. Making patches refresh the manifest is a follow-up.
+  `host_id`, `domains`) in the full-sync payload. Every config change to a remote
+  server is delivered as a full sync — host create/update/delete and reconnect
+  all route through `syncServers` → `CaddySyncService.SyncServer` →
+  `applyServer`, whose only message to an agent is `KindConfigFullSync`. The
+  `KindConfigPatch`/`KindConfigDelete` messages are defined and handled by the
+  agent but are never sent to a remote agent by the controller. So the manifest
+  is rebuilt and resent on every remote change; it cannot go stale under the
+  current delivery model. If a controller-side patch path for remote servers is
+  ever added, it must also refresh the manifest (or the agent must re-request it).
 - Upstream reports need no manifest — the agent classifies whatever its local
   Caddy `/reverse_proxy/upstreams` returns.
 
