@@ -33,7 +33,7 @@ Go to **Users** in the sidebar (admin only).
 
 3. Click **Create**
 
-<!-- TODO: Screenshot — Add User modal -->
+{{< figure src="/images/screenshots/user.png" alt="Add User form for operator@example.com with the Viewer role" caption="Unsaved example viewer account. No password has been entered and no account created." >}}
 
 ### Editing a user
 

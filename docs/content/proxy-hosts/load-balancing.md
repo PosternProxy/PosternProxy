@@ -19,7 +19,7 @@ There is no enforced limit on the number of backends.
 allows only the primary upstream. Extra backends are rejected, and there is no
 NTLM load balancing or failover. Turn the control off before adding backends.
 
-<!-- TODO: Screenshot — Upstreams tab with three backends and lb-policy radio cards -->
+{{< figure src="/images/screenshots/load-balancing.png" alt="Upstreams tab with three documentation backends and Random load balancing" caption="Unsaved example pool with a primary backend and two additional backends." >}}
 
 ## Load balancing policies
 

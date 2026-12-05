@@ -13,6 +13,15 @@ include the controller, agent, custom Caddy and checksums.
 Start with [Installation]({{< relref "/getting-started/installation" >}}) and review
 [Beta limitations]({{< relref "/administration/beta-limitations" >}}) before deployment.
 
+## Inside the Admin UI
+
+{{< figure src="images/screenshots/dashboard.png" alt="PosternProxy dashboard with route counts, resource cards and upstream health" caption="The dashboard in a local example instance with an example host and access list. No live traffic is connected." >}}
+
+Configure routes in [Proxy hosts]({{< relref "/proxy-hosts" >}}) and restrict
+access with [Access lists]({{< relref "/access-lists" >}}).
+For sites behind a proxy or CDN, configure each server's
+[Trusted proxies]({{< relref "/trusted-proxies" >}}) to recover visitor IPs.
+
 ## Why PosternProxy?
 
 | Capability | Current scope |
@@ -32,22 +41,17 @@ Start with [Installation]({{< relref "/getting-started/installation" >}}) and re
 
 ## Quick navigation
 
-{{< columns >}}
-**Getting started**
-- [Installation]({{< relref "/getting-started/installation" >}})
-- [Quick start]({{< relref "/getting-started/quick-start" >}})
-
-<--->
-
-**Core features**
-- [Proxy hosts]({{< relref "/proxy-hosts" >}})
-- [Certificates]({{< relref "/certificates" >}})
-- [Access lists]({{< relref "/access-lists" >}})
-
-<--->
-
-**Advanced**
-- [Load balancing]({{< relref "/proxy-hosts/load-balancing" >}})
-- [Multi-server]({{< relref "/multi-server" >}})
-- [API tokens]({{< relref "/access-tokens" >}})
-{{< /columns >}}
+{{% columns %}}
+- **Getting started**
+  - [Installation]({{< relref "/getting-started/installation" >}})
+  - [Quick start]({{< relref "/getting-started/quick-start" >}})
+- **Core features**
+  - [Proxy hosts]({{< relref "/proxy-hosts" >}})
+  - [Certificates]({{< relref "/certificates" >}})
+  - [Access lists]({{< relref "/access-lists" >}})
+- [Trusted proxies]({{< relref "/trusted-proxies" >}})
+- **Advanced**
+  - [Load balancing]({{< relref "/proxy-hosts/load-balancing" >}})
+  - [Multi-server]({{< relref "/multi-server" >}})
+  - [API tokens]({{< relref "/access-tokens" >}})
+{{% /columns %}}

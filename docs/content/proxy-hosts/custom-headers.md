@@ -23,7 +23,7 @@ Click **+ Add Rule** to insert a new row. Rows with an empty Name are ignored on
 Use valid HTTP header names and values. Invalid operations can be rejected when
 Caddy applies the generated configuration.
 
-<!-- TODO: Screenshot — Headers tab with three rules (Set X-Real-IP on request, Set X-Frame-Options on response, Delete Server on response) -->
+{{< figure src="/images/screenshots/custom-headers.png" alt="Headers tab setting X-Frame-Options to DENY and deleting the Server response header" caption="Unsaved example response-header rules added through the built-in presets." >}}
 
 ## Operations
 

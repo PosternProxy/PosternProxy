@@ -1,0 +1,8 @@
+<header class="docs-topbar" aria-label="Documentation">
+  <a class="docs-wordmark" href="{{ relURL "" }}">
+    <img src="{{ .Site.Params.BookLogo | relURL }}" alt="" width="48" height="48" />
+    <span>PosternProxy</span>
+  </a>
+  {{ partial "docs/topbar-search" . }}
+  <a class="docs-topbar-link" href="{{ ref . "/getting-started/quick-start" }}">Quick start →</a>
+</header>

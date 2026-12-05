@@ -64,6 +64,10 @@ managed by the installer. The installed service definitions are encrypted with
 machine-scoped Windows DPAPI and restricted NTFS ACLs. Tokens never appear in
 the service command line. Do not hand-edit encrypted `.dat` files.
 
+`POSTERNPROXY_CADDY_TRUSTED_PROXIES` is deprecated and migrated once on upgrade.
+Manage website trust under
+[Security → Trusted Proxies]({{< relref "/trusted-proxies" >}}) after migration.
+
 ## Remote agent
 
 Create a manual server enrollment in the controller. Save its JSON as a protected

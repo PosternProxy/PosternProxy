@@ -10,12 +10,12 @@ Access tokens let you authenticate to the PosternProxy REST API without using yo
 ## Creating a token
 
 1. Click **Access Tokens** in the sidebar
-2. Click **+ Create Token**
+2. Click **New Token**
 3. Enter a **Name** to identify the token (e.g. `ci-deploy`, `monitoring`)
-4. Choose the scopes and expiration, then click **Create**
+4. Choose the scopes and expiration, then click **Create Token**
 5. **Copy the token immediately**. It is displayed only once.
 
-<!-- TODO: Screenshot — Create Token dialog with the token value shown -->
+{{< figure src="/images/screenshots/access-token.png" alt="New Access Token form with read permission and a 30-day expiration" caption="Example token setup. No token has been created or displayed." >}}
 
 ## Using a token
 

@@ -20,6 +20,12 @@ the environment alone does not move stored material. See
 [Installation]({{< relref "/getting-started/installation" >}}#environment-variables)
 for the full reference and how and where to set each variable.
 
+Website proxy trust is managed separately under
+[Security → Trusted Proxies]({{< relref "/trusted-proxies" >}}). The deprecated
+`POSTERNPROXY_CADDY_TRUSTED_PROXIES` environment value is migrated once on upgrade;
+its value in Settings does not represent subsequent edits to saved server policies.
+Management trust still uses `POSTERNPROXY_TRUSTED_PROXIES`.
+
 The **Controller URL** (`POSTERNPROXY_CONTROLLER_URL`) is the base URL remote
 agents connect back to. It is required before adding any remote server — the Add
 Server wizard reports when it is missing and blocks submission — and must be an

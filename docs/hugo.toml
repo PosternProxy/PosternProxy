@@ -8,8 +8,8 @@ title = "PosternProxy Documentation"
 
 [params]
   BookSection = "*"
-  BookTheme = "dark"
-  BookLogo = "images/logo.png"
+  BookTheme = "admin"
+  BookLogo = "images/logo_dark.png"
   BookToC = true
   BookSearch = true
   BookCollapseSection = true

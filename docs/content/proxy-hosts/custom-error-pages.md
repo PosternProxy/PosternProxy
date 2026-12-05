@@ -28,7 +28,7 @@ is open. Styles and both logo variants are embedded in the response; no JavaScri
 or connection to the controller is required. Custom HTML controls its own branding
 and theme behavior.
 
-<!-- TODO: Screenshot — Errors tab with a 502 page containing HTML -->
+{{< figure src="/images/screenshots/custom-error-pages.png" alt="Errors tab with a custom 502 HTML document" caption="Unsaved example error page; the 503 field still shows placeholder text." >}}
 
 ## Example 502 page
 

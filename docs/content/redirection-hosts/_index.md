@@ -28,7 +28,7 @@ Redirection hosts issue HTTP redirects from one domain (or path) to another. The
 
 4. Click **Create**
 
-<!-- TODO: Screenshot — Add Redirection Host modal -->
+{{< figure src="/images/screenshots/redirection-host.png" alt="Add Redirect Rule form sending old.example.com to www.example.com" caption="Unsaved example redirect with documentation-only domains." >}}
 
 ## Status codes
 

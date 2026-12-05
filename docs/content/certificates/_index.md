@@ -36,6 +36,8 @@ Upload your own certificate and private key when you have:
 - A wildcard certificate obtained outside of PosternProxy
 - Short-lived certificates managed by your own tooling
 
+{{< figure src="/images/screenshots/certificate-upload.png" alt="Upload Certificate form for app.example.com with no certificate or key selected" caption="Unsaved upload example. No certificate or private key has been selected or uploaded." >}}
+
 ### Adding a custom certificate
 
 1. Go to **Custom Certs → Upload Certificate**

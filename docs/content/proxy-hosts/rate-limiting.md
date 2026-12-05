@@ -24,12 +24,12 @@ Enable the **Rate Limit** toggle on the Security tab, then set:
 
 The rate limit is keyed by the verified visitor IP. With no proxy trust policy,
 this is the immediate connection peer. For proxy/CDN traffic, configure the
-explicit per-server `POSTERNPROXY_CADDY_TRUSTED_PROXIES` policy in
-[Security Hardening]({{< relref "/administration/security-hardening" >}}).
+per-server policy under
+[Security → Trusted Proxies]({{< relref "/trusted-proxies" >}}).
 Shared NAT addresses still share a bucket. Management
 `POSTERNPROXY_TRUSTED_PROXIES` remains separate.
 
-<!-- TODO: Screenshot — Security tab with rate limit enabled (100 req / 1m) -->
+{{< figure src="/images/screenshots/rate-limiting.png" alt="Security tab with a rate limit of 100 requests per one-minute window" caption="Unsaved example rate limit; no traffic policy has been applied." >}}
 
 ## Example
 

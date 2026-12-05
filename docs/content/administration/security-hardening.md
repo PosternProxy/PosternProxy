@@ -55,34 +55,32 @@ and logs. With the setting empty, the controller uses the direct peer address.
 
 ### Visitor identity for proxied websites
 
-Management proxy trust does not configure Caddy's public listeners. In the
-controller's `/etc/posternproxy/config.env`, configure a separate JSON policy
-keyed by the managed **server ID**. For example, with a proxy at `192.0.2.10`
-in front of local server 1 and a proxy at `2001:db8::10` in front of server 4:
-
-```ini
-POSTERNPROXY_CADDY_TRUSTED_PROXIES={"1":["192.0.2.10/32"],"4":["2001:db8::10/128"]}
-```
-
-These documentation addresses must be replaced with your actual proxy addresses.
-Restart the controller after editing. It applies the selected policy locally or
-pushes it over the existing outbound agent connection. Omitted server IDs trust
-no proxies. Neither private networks nor other servers inherit trust. Invalid
-CIDRs, duplicate IDs and all-address `/0` ranges reject startup.
+Management proxy trust does not configure Caddy's public listeners. Configure
+each server under **Security → Trusted Proxies**, using manual CIDRs, a provider
+preset or a custom HTTPS list URL. Review loaded ranges and the client-IP header
+before saving, then confirm configuration application. Empty ranges trust no
+proxies; neither private networks nor other servers inherit trust. Invalid CIDRs
+and all-address `/0` ranges are rejected. See the
+[Trusted Proxies guide]({{< relref "/trusted-proxies" >}}) for the full workflow
+and the one-time migration from `POSTERNPROXY_CADDY_TRUSTED_PROXIES`.
 
 Each trusted proxy must append the verified immediate peer to
 `X-Forwarded-For`, or replace incoming values with its authenticated client
-address. Caddy walks the chain from right to left, skipping trusted hops and
+address. When using a provider-specific header such as `CF-Connecting-IP`, the
+proxy must overwrite it with the verified visitor address. Caddy reads the
+configured header and walks the chain from right to left, skipping trusted hops and
 invalid tokens, and uses the first valid untrusted address. Untrusted socket
-peers cannot supply visitor identity. Host IP rules and rate limits use that
-identity; upstream `X-Real-IP` and `X-Forwarded-For` are replaced with the single
+peers cannot supply visitor identity. Client-identity access lists and rate
+limits use that identity; connection-source lists instead match the immediate
+socket peer. Upstream `X-Real-IP` and `X-Forwarded-For` are replaced with the single
 verified address, including location routes. Caddy access logging, when enabled
 by an operator, retains separate `remote_ip` and `client_ip` fields. The beta
 does not expose an access-log viewer or enable per-host access logs by default.
 
-Ranges are static and never fetched automatically. Review proxy-provider range
-changes before updating the policy and any origin firewall. A failed download
-must leave the last reviewed list in place; never fall back to trusting everyone.
+Ranges are never refreshed automatically. **Apply snapshot** and **Refresh from
+source** fill the editor for review; only **Save** changes the policy. Review
+proxy-provider range changes before updating the policy and any origin firewall.
+A failed refresh leaves the saved policy in place.
 Use the [Caddy trust model](https://caddyserver.com/docs/caddyfile/options#trusted_proxies)
 when configuring intermediate proxies. This controls identity, not origin access.
 
@@ -122,6 +120,12 @@ or customer-specific authenticated-origin credentials. A Cloudflare network IP
 allowlist alone does not identify your account. Follow
 [Cloudflare's origin guidance](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/)
 and validate direct-origin rejection before relying on the deployment.
+
+On builds with access-list feeds, a **Connection source** allowlist populated
+from the CDN preset can restrict a managed HTTP host to CDN socket peers. See
+[Access Lists]({{< relref "/access-lists" >}}#example-restrict-an-origin-to-cloudflare).
+Keep trusted-proxy configuration separate so visitor identity still works.
+This host-level rule does not restrict other listeners or management access.
 
 ## OS-level hardening
 

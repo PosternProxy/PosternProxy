@@ -20,7 +20,7 @@ Active checks probe each upstream on a schedule by sending an HTTP request and e
 
 Enable active checks with the **Enable health checks** toggle on the Health tab.
 
-<!-- TODO: Screenshot — Health tab with active check settings -->
+{{< figure src="/images/screenshots/health-checks.png" alt="Health tab with active health checks enabled for the /health path" caption="Unsaved health-check example. The fixture does not send health probes to these documentation addresses." >}}
 
 ## Passive health checks
 

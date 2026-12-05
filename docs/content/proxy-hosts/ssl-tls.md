@@ -46,7 +46,7 @@ custom certificate instead.
 
 If you have your own certificate (e.g. a wildcard or internal CA certificate), upload it first on the [Certificates]({{< relref "/certificates" >}}) page, then select it from the **SSL Certificate** dropdown on the SSL tab.
 
-<!-- TODO: Screenshot — SSL tab with a custom certificate selected -->
+{{< figure src="/images/screenshots/ssl-tls.png" alt="SSL tab with Auto HTTPS selected and access-list and HSTS controls" caption="Unsaved SSL configuration. No certificate has been requested." >}}
 
 ## HTTP redirects
 

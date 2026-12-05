@@ -11,7 +11,7 @@ This guide walks you through the most common first-day tasks after installation.
 
 Open `http://<server-ip>:81` in your browser.
 
-<!-- TODO: Screenshot — login page -->
+{{< figure src="/images/screenshots/login.png" alt="PosternProxy sign-in page with empty credentials" caption="Sign in with the credentials from your installation; these fields are empty." >}}
 
 For a native installation, use the initial administrator login printed by
 `posternproxy install` after startup succeeds. The installer does not put that
@@ -46,7 +46,7 @@ Proxy hosts route incoming domain traffic to upstream services.
    - Turn **Force HTTPS** on to have Caddy obtain a Let's Encrypt certificate automatically (needs public DNS + port 80), or assign an uploaded certificate.
 5. Click **Create**
 
-<!-- TODO: Screenshot — Add Proxy Host modal, Details tab filled in -->
+{{< figure src="/images/screenshots/proxy-host.png" alt="Add Proxy Host form for app.example.com and 192.0.2.10 port 8080" caption="Unsaved proxy-host example using documentation-reserved values." >}}
 
 After saving, check the configuration notice for **Applied** status, then verify
 traffic. A saved host can remain queued for an offline agent or fail to apply.
@@ -75,11 +75,11 @@ See [Certificates]({{< relref "/certificates" >}}) for full details.
 
 To protect a proxy host with IP allowlisting:
 
-1. Go to **Access Lists → Add Access List**
+1. Go to **Security → Access Lists → Add Access List**
 2. Add client IP rules (CIDR ranges) with `allow` / `deny` directives
 3. Edit your proxy host and select the access list. The dropdown is on the basic host form and on the **SSL** tab.
 
-<!-- TODO: Screenshot — Access List form with client IP rules -->
+{{< figure src="/images/screenshots/access-list.png" alt="Access List editor with Client identity matching and a manual allow rule" caption="A saved example list in the current editor. Replace the documentation range with your client network." >}}
 
 ## 6. Enable the API for automation
 

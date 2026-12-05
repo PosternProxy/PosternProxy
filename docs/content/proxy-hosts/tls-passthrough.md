@@ -26,7 +26,7 @@ On the **Details** tab, toggle **TLS Passthrough** on. When enabled:
 - Traffic is forwarded as raw TCP bytes — no HTTP inspection, headers, or access lists
 - The upstream port must accept TLS connections
 
-<!-- TODO: Screenshot — Details tab with TLS Passthrough toggle enabled -->
+{{< figure src="/images/screenshots/tls-passthrough.png" alt="Security tab with TLS Passthrough enabled and its warning visible" caption="Unsaved passthrough example. TLS termination remains the upstream application’s responsibility." >}}
 
 ## Limitations
 
