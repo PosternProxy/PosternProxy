@@ -21,5 +21,6 @@ Status lifecycle: Proposed → Validated / Accepted / Rejected / Superseded by N
 | [0013](0013-ntlm-passthrough.md) | NTLM passthrough via a project-maintained fork of `http_ntlm` | Accepted |
 | [0014](0014-enforced-import-boundaries.md) | Package import boundaries enforced by an architecture test | Accepted |
 | [0015](0015-access-list-peer-match.md) | Access lists may match the connection peer for origin lockdown | Proposed |
+| [0016](0016-coraza-waf-module.md) | Coraza as a pinned in-process WAF module, CRS ruleset distributed as versioned config | Proposed |
 
 All records were accepted by the owner on 2026-11-27 (GR-7: only a person accepts an ADR). Each links an append-only evidence record under `../evidence/`; the shipped code and tagged releases are the initial evidence.
