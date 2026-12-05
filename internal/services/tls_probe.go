@@ -1,24 +1,24 @@
 package services
 
 import (
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/posternproxy/posternproxy/internal/probe"
 )
 
 // Probe states describe observed TLS readiness. A mismatch uses "pending" for
 // API compatibility; it does not establish that an ACME order is in progress.
 const (
-	TLSProbeValid   = "valid"
-	TLSProbePending = "pending"
-	TLSProbeFailed  = "failed"
+	TLSProbeValid   = probe.TLSValid
+	TLSProbePending = probe.TLSPending
+	TLSProbeFailed  = probe.TLSFailed
 )
 
 // TLSProbeStatus summarizes the local Caddy TLS checks for one managed host.
@@ -159,41 +159,10 @@ func (s *TLSProbeService) httpsTargets() ([]tlsTarget, error) {
 	return targets, rows.Err()
 }
 
-// probe completes a TLS handshake against the local Caddy listener with the given
-// SNI and evaluates the presented leaf certificate. The chain is intentionally not
-// verified (InsecureSkipVerify) so internal/self-signed certs the operator chose
-// are still reported as serving; we check expiry and hostname match ourselves.
+// probe checks the serving certificate for one SNI against the local Caddy
+// listener. The shared probe.TLS helper runs the identical handshake and
+// evaluation the agent uses for remote hosts.
 func (s *TLSProbeService) probe(domain string) TLSProbeStatus {
-	conn, err := tls.DialWithDialer(
-		&net.Dialer{Timeout: 5 * time.Second},
-		"tcp", s.addr,
-		&tls.Config{ServerName: domain, InsecureSkipVerify: true}, // #nosec G402 -- probe-only TLS to the local Caddy listener; reads the served cert, sends no data; expiry and hostname are checked explicitly
-	)
-	if err != nil {
-		return TLSProbeStatus{Status: TLSProbeFailed, Detail: "TLS handshake unavailable; certificate issuance may still be pending. Check Caddy logs for the exact issuer error."}
-	}
-	defer conn.Close()
-
-	certs := conn.ConnectionState().PeerCertificates
-	if len(certs) == 0 {
-		return TLSProbeStatus{Status: TLSProbeFailed, Detail: "no certificate presented"}
-	}
-
-	leaf := certs[0]
-	exp := leaf.NotAfter
-	st := TLSProbeStatus{ExpiresAt: &exp}
-	switch {
-	case time.Now().Before(leaf.NotBefore):
-		st.Status = TLSProbeFailed
-		st.Detail = "certificate is not valid yet"
-	case time.Now().After(leaf.NotAfter):
-		st.Status = TLSProbeFailed
-		st.Detail = "certificate expired"
-	case leaf.VerifyHostname(domain) != nil:
-		st.Status = TLSProbePending
-		st.Detail = "presented certificate does not match this domain"
-	default:
-		st.Status = TLSProbeValid
-	}
-	return st
+	res := probe.TLS(s.addr, domain, 5*time.Second)
+	return TLSProbeStatus{Status: res.Status, Detail: res.Detail, ExpiresAt: res.ExpiresAt}
 }
