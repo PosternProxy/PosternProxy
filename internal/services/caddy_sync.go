@@ -164,9 +164,15 @@ func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision in
 	for _, t := range targets {
 		probeTargets = append(probeTargets, agent.ProbeTarget{ResourceType: t.ResourceType, HostID: t.ID, Domains: t.Domains})
 	}
-	ruleset, err := rulesetPayload()
-	if err != nil {
-		return err
+	// Only ship the ruleset when a host on this server enables the WAF. Sending
+	// it unconditionally made every agent create the ruleset directory under the
+	// certificate runtime root even with no WAF in use, which fails where that
+	// privileged path is not provisioned.
+	var ruleset []agent.RulesetFile
+	if inputUsesWAF(input) {
+		if ruleset, err = rulesetPayload(); err != nil {
+			return err
+		}
 	}
 	msg, err := agent.NewMessage(agent.KindConfigFullSync, agent.ConfigFullSyncPayload{
 		Config:  json.RawMessage(configJSON),
@@ -195,13 +201,27 @@ func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision in
 func (s *CaddySyncService) stageRuleset(serverID int64, input *caddy.BuildInput) error {
 	input.CorazaDir = s.rulesetDir(serverID)
 	input.WAFLogPath = s.wafLogPath(serverID)
-	if serverID != 1 || input.CorazaDir == "" {
+	// Lay the local ruleset down only when a host actually enables the WAF, so a
+	// server with no WAF in use never creates the directory or writes the rules.
+	if serverID != 1 || input.CorazaDir == "" || !inputUsesWAF(input) {
 		return nil
 	}
 	if err := waf.Write(input.CorazaDir); err != nil {
 		return fmt.Errorf("write waf ruleset: %w", err)
 	}
 	return nil
+}
+
+// inputUsesWAF reports whether any proxy host in the build enables the WAF.
+// The ruleset is distributed and staged only then; the generated config
+// references the ruleset and log paths only for those hosts.
+func inputUsesWAF(input *caddy.BuildInput) bool {
+	for i := range input.ProxyHosts {
+		if input.ProxyHosts[i].WAFEnabled {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *CaddySyncService) wafLogPath(serverID int64) string {
