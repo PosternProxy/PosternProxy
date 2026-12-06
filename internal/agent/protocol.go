@@ -117,10 +117,14 @@ type WAFReportPayload struct {
 	Events []WAFEventReport `json:"events"`
 }
 
-// StatusPayload is the periodic heartbeat from the agent.
+// StatusPayload is the periodic heartbeat from the agent. AgentVersion is the
+// agent's own build version; it is omitempty so a heartbeat from an older agent
+// that predates the field decodes cleanly (the controller then keeps the last
+// known value or leaves it blank).
 type StatusPayload struct {
 	ServerID     int64  `json:"server_id"`
 	CaddyVersion string `json:"caddy_version"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	Uptime       int64  `json:"uptime_seconds"`
 	ActiveRoutes int    `json:"active_routes"`
 }

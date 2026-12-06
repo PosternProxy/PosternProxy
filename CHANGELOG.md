@@ -7,6 +7,15 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The Servers dashboard now shows each server's agent version and, for the local
+  controller row, the controller version, alongside the Caddy version. Remote
+  agents report their own build version on the heartbeat, and the remote Caddy
+  version — previously always blank because it relied on an admin-API response
+  header Caddy does not set — is now read from the installed Caddy binary via a
+  path the systemd installer records. Docker deployments, which have no local
+  binary path, show a blank Caddy version rather than a wrong one. Existing
+  remote servers pick up both once their agent is reinstalled.
+
 - Security includes a WAF Matches page for administrators. It lists recent
   Coraza rule matches from the local server and from remote agents, with
   filters for server and proxy host. Each row shows the time, server, proxy

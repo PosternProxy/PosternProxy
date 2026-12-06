@@ -522,6 +522,7 @@ function formatUptime(seconds: number): string {
             <th class="px-4 py-3 font-medium text-slate-600">Name</th>
             <th class="px-4 py-3 font-medium text-slate-600">Status</th>
             <th class="px-4 py-3 font-medium text-slate-600">Caddy</th>
+            <th class="px-4 py-3 font-medium text-slate-600">Agent</th>
             <th class="px-4 py-3 font-medium text-slate-600">Uptime</th>
             <th class="px-4 py-3 font-medium text-slate-600">Routes</th>
             <th class="px-4 py-3 font-medium text-slate-600">Last Seen</th>
@@ -551,6 +552,13 @@ function formatUptime(seconds: number): string {
             </td>
             <td class="px-4 py-3 font-mono text-xs text-slate-500">
               {{ srv.caddy_version || '—' }}
+            </td>
+            <td class="px-4 py-3 font-mono text-xs text-slate-500">
+              <template v-if="srv.is_local">
+                {{ srv.controller_version || '—' }}
+                <span class="text-slate-400">(controller)</span>
+              </template>
+              <template v-else>{{ srv.agent_version || '—' }}</template>
             </td>
             <td class="px-4 py-3 text-xs text-slate-500">
               <span :title="srv.is_local ? 'Controller uptime' : 'Agent uptime'">

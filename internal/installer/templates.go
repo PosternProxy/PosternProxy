@@ -127,6 +127,7 @@ Type=simple
 User=posternproxy-agent
 Group=posternproxy-certs
 EnvironmentFile=/etc/posternproxy-agent/config.env
+Environment=POSTERNPROXY_CADDY_BIN=/usr/bin/caddy
 RuntimeDirectory=posternproxy-agent-certs
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=restart
