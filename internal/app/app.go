@@ -147,9 +147,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	hub.SetUpstreamReportHandler(func(serverID int64, upstreams []probe.UpstreamHealth) {
 		healthSvc.Report(serverID, upstreams)
 	})
+	wafEvents := services.NewWAFEventService(db, cfg.DataDir)
+	hub.SetWAFReportHandler(func(serverID int64, events []agent.WAFEventReport) {
+		// Background work — the agent connection is not an HTTP request.
+		if err := wafEvents.RecordReports(context.Background(), serverID, events); err != nil {
+			log.Warn().Err(err).Int64("server_id", serverID).Msg("store remote waf matches")
+		}
+	})
 
 	caddySyncSvc = services.NewCaddySyncService(db, caddyClient, hub, cfg.Version)
 	caddySyncSvc.ConfigureCertificates(certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey}, cfg.CertRuntimeDir)
+	caddySyncSvc.ConfigureDataDir(cfg.DataDir)
 	accessListSvc = services.NewAccessListService(db, auditSvc, caddySyncSvc)
 
 	// Host services route remote-server mutations through the hub via
@@ -197,6 +205,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// ── Background TLS certificate probing ────────────────────────────────
 	tlsProbeSvc.Start(60 * time.Second)
 
+	// ── Background local WAF log tail ─────────────────────────────────────
+	go wafEvents.Run(ctx) // #nosec G118 -- intentional background task; a request-scoped context would cancel log collection
+
 	// ── Background purge of expired join tokens ───────────────────────────
 	go func() { // #nosec G118 -- intentional background task; a request-scoped context would cancel the hourly purge
 		t := time.NewTicker(1 * time.Hour)
@@ -233,6 +244,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		JoinTokenService:       joinTokenSvc,
 		HealthService:          healthSvc,
 		TLSProbeService:        tlsProbeSvc,
+		WAFEventService:        wafEvents,
 		BackupService:          backupSvc,
 		ConfigHistoryService:   historySvc,
 		NginxImportService:     nginxImportSvc,

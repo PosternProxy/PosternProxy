@@ -38,15 +38,22 @@ configuration.
 
 ## Reading matched rule IDs
 
-Rule IDs are logged by Caddy, not stored in the PosternProxy audit log. On a
-systemd install:
+Matches are listed under **Security → WAF Matches**. The page includes the
+local server and remote agents. Filter by server, then by proxy host. A row
+shows when it happened, which server and proxy host it belongs to, the rule
+ID, whether the engine logged or denied the request, and the request host and
+path.
 
-```bash
-journalctl -u caddy -f
-```
+The list keeps a short recent window. A server that has not reported has no
+rows. Query strings, headers, and the matched text stay on the server that
+handled the request. These events are not written to the admin audit log.
 
-A match is a line from the `http.handlers.waf` logger. The message includes the
-rule ID, for example `942100`. The controller does not show a WAF event list.
+The same events are written to a log file on the server that handled the
+request. On a systemd install that file is
+`/var/log/posternproxy-waf/matches.log`. The controller reads the local file,
+and each remote agent reports new lines. An install created before this page
+needs that directory, owned by the Caddy user and readable by the certificate
+group, before matches are collected.
 
 ## What this does not do
 

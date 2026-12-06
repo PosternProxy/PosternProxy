@@ -153,7 +153,7 @@ Detection mode is useless with nowhere to read hits, and the beta has no
 access-log/event viewer. For the MVP, at minimum ensure matched rule IDs are
 logged by Caddy where an operator can retrieve them, and document how. A controller
 "recent WAF events" view is a fast-follow, not MVP code, but the logging path must
-exist.
+exist. That view is specified in [waf-security-log.md](waf-security-log.md).
 
 ## Phase 8 — tests
 

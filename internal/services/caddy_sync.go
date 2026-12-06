@@ -34,11 +34,16 @@ type CaddySyncService struct {
 	version        string
 	certStore      *certstore.Store
 	certRuntimeDir string
+	dataDir        string
 }
 
 func (s *CaddySyncService) ConfigureCertificates(store certstore.Store, runtimeDir string) {
 	s.certStore = &store
 	s.certRuntimeDir = runtimeDir
+}
+
+func (s *CaddySyncService) ConfigureDataDir(dataDir string) {
+	s.dataDir = dataDir
 }
 
 func NewCaddySyncService(db *sql.DB, caddyClient *caddy.Client, hub *agent.Hub, version string) *CaddySyncService {
@@ -189,6 +194,7 @@ func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision in
 
 func (s *CaddySyncService) stageRuleset(serverID int64, input *caddy.BuildInput) error {
 	input.CorazaDir = s.rulesetDir(serverID)
+	input.WAFLogPath = s.wafLogPath(serverID)
 	if serverID != 1 || input.CorazaDir == "" {
 		return nil
 	}
@@ -196,6 +202,13 @@ func (s *CaddySyncService) stageRuleset(serverID int64, input *caddy.BuildInput)
 		return fmt.Errorf("write waf ruleset: %w", err)
 	}
 	return nil
+}
+
+func (s *CaddySyncService) wafLogPath(serverID int64) string {
+	if serverID != 1 {
+		return waf.RemoteLogPath
+	}
+	return waf.ControllerLogPath(s.dataDir)
 }
 
 func (s *CaddySyncService) rulesetDir(serverID int64) string {

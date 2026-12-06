@@ -40,6 +40,7 @@ type RouterConfig struct {
 	JoinTokenService       *services.JoinTokenService
 	HealthService          *services.HealthService
 	TLSProbeService        *services.TLSProbeService
+	WAFEventService        *services.WAFEventService
 	BackupService          *services.BackupService
 	ConfigHistoryService   *services.ConfigHistoryService
 	NginxImportService     *services.NginxImportService
@@ -93,6 +94,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	accessListHandler := handlers.NewAccessListHandler(cfg.AccessListService)
 	certHandler := handlers.NewCertificateHandler(cfg.CertificateService)
 	auditHandler := handlers.NewAuditLogHandler(cfg.AuditService)
+	wafEventHandler := handlers.NewWAFEventHandler(cfg.WAFEventService)
 	dashboardHandler := handlers.NewDashboardHandler(cfg.DB)
 	serverHandler := handlers.NewServerHandler(cfg.ServerService, cfg.Hub, cfg.CaddySyncService)
 	settingsHandler := handlers.NewSettingsHandler(cfg.SettingsService)
@@ -226,6 +228,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			})
 
 			r.With(auth.RequireAdmin).Get("/audit-log", auditHandler.List)
+			r.With(auth.RequireAdmin).Get("/waf-events", wafEventHandler.List)
 			r.Get("/configuration", func(w http.ResponseWriter, r *http.Request) {
 				if cfg.CaddySyncService == nil {
 					handlers.RespondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "configuration service unavailable"})

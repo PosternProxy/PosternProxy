@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/posternproxy/posternproxy/internal/waf"
 )
 
 func TestDisabledWAFLeavesRouteUnchanged(t *testing.T) {
@@ -44,25 +46,31 @@ func TestEnabledWAFPrecedesSubroute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(route.Handle) != 3 {
+	if len(route.Handle) != 5 {
 		t.Fatalf("handlers = %#v", route.Handle)
 	}
-	if route.Handle[0].Handler != "rate_limit" || route.Handle[1].Handler != "waf" || route.Handle[2].Handler != "subroute" {
-		t.Fatalf("handler order = %s, %s, %s", route.Handle[0].Handler, route.Handle[1].Handler, route.Handle[2].Handler)
+	if route.Handle[0].Handler != "rate_limit" || route.Handle[1].Handler != "headers" || route.Handle[2].Handler != "waf" || route.Handle[3].Handler != "headers" || route.Handle[4].Handler != "subroute" {
+		t.Fatalf("handler order = %#v", route.Handle)
 	}
-	if !strings.Contains(route.Handle[1].Directives, "/run/posternproxy-certs/coraza/blocking.conf") {
-		t.Fatalf("directives = %s", route.Handle[1].Directives)
+	if route.Handle[2].TxIDReqHeader != waf.HostHeader || route.Handle[1].Request == nil || route.Handle[1].Request.Set[waf.HostHeader][0] != waf.HostPlaceholder {
+		t.Fatalf("host header was not copied into the transaction id: %#v", route.Handle)
 	}
-	if strings.Contains(route.Handle[1].Directives, "detection.conf") {
-		t.Fatalf("blocking host included detection.conf: %s", route.Handle[1].Directives)
+	if len(route.Handle[3].Request.Delete) != 1 || route.Handle[3].Request.Delete[0] != waf.HostHeader {
+		t.Fatalf("host header is not removed before the origin: %#v", route.Handle[3])
+	}
+	if !strings.Contains(route.Handle[2].Directives, "/run/posternproxy-certs/coraza/blocking.conf") {
+		t.Fatalf("directives = %s", route.Handle[2].Directives)
+	}
+	if strings.Contains(route.Handle[2].Directives, "detection.conf") {
+		t.Fatalf("blocking host included detection.conf: %s", route.Handle[2].Directives)
 	}
 	host.WAFMode = "detection"
 	detected, err := BuildProxyHostRoute(&host, nil, "/run/posternproxy-certs/coraza")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(detected.Handle[1].Directives, "detection.conf") {
-		t.Fatalf("detection directives = %s", detected.Handle[1].Directives)
+	if !strings.Contains(detected.Handle[2].Directives, "detection.conf") {
+		t.Fatalf("detection directives = %s", detected.Handle[2].Directives)
 	}
 	if _, err := BuildProxyHostRoute(&host, nil, ""); err == nil {
 		t.Fatal("enabled WAF without a ruleset directory was accepted")

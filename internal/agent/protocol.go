@@ -5,6 +5,7 @@ package agent
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/posternproxy/posternproxy/internal/probe"
 )
@@ -83,6 +84,7 @@ const (
 	KindHealthReport   = "health_report"
 	KindTLSReport      = "tls_report"
 	KindUpstreamReport = "upstream_report"
+	KindWAFReport      = "waf_report"
 )
 
 // TLSReportPayload carries the agent's TLS-readiness results for its own hosts,
@@ -97,6 +99,22 @@ type TLSReportPayload struct {
 type UpstreamReportPayload struct {
 	ServerID  int64                  `json:"server_id"`
 	Upstreams []probe.UpstreamHealth `json:"upstreams"`
+}
+
+// WAFEventReport is one rule match. It carries no query string, header,
+// client address, or matched snippet. The hub attributes it to the
+// authenticated connection rather than a server id in the payload.
+type WAFEventReport struct {
+	ObservedAt time.Time `json:"observed_at"`
+	Domain     string    `json:"domain"`
+	Path       string    `json:"path"`
+	RuleID     string    `json:"rule_id"`
+	Action     string    `json:"action"`
+}
+
+// WAFReportPayload is a batch of rule matches from one agent.
+type WAFReportPayload struct {
+	Events []WAFEventReport `json:"events"`
 }
 
 // StatusPayload is the periodic heartbeat from the agent.

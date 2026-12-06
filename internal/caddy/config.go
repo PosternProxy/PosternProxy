@@ -194,9 +194,14 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		apps["layer4"] = l4Raw
 	}
 
+	logging, err := wafLogging(in)
+	if err != nil {
+		return nil, err
+	}
 	return &Config{
-		Admin: &AdminConfig{Listen: "127.0.0.1:2019"},
-		Apps:  apps,
+		Admin:   &AdminConfig{Listen: "127.0.0.1:2019"},
+		Logging: logging,
+		Apps:    apps,
 	}, nil
 }
 
@@ -386,6 +391,9 @@ type BuildInput struct {
 	// CorazaDir is the ruleset directory on the server that will load this
 	// config. Empty is valid when no host enables the WAF.
 	CorazaDir string
+	// WAFLogPath is the file that receives http.handlers.waf when a host
+	// enables the WAF. Empty leaves logging unchanged.
+	WAFLogPath string
 	// HTTP2Disabled, when true, restricts the HTTPS server to HTTP/1.1. Inverted
 	// (zero value = enabled) so callers that don't set it keep the Caddy default.
 	HTTP2Disabled bool

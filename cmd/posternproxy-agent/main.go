@@ -173,10 +173,13 @@ func (a *agentClient) connect(ctx context.Context) error {
 
 	// Send initial status report.
 	a.sendAll(conn)
+	a.sendWAFReport(conn)
 
 	// Heartbeat ticker.
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
+	wafTicker := time.NewTicker(2 * time.Second)
+	defer wafTicker.Stop()
 
 	readCh := make(chan agent.Message, 16)
 	errCh := make(chan error, 1)
@@ -203,6 +206,8 @@ func (a *agentClient) connect(ctx context.Context) error {
 			a.handleMessage(conn, msg)
 		case <-ticker.C:
 			a.sendAll(conn)
+		case <-wafTicker.C:
+			a.sendWAFReport(conn)
 		case err := <-errCh:
 			return err
 		}
@@ -289,6 +294,7 @@ func (a *agentClient) applyFullSync(payload json.RawMessage) (bool, string) {
 		}
 		config = waf.AlignConfig(config, dir)
 	}
+	config = waf.AlignLogPath(config, waf.AgentLogPath())
 	if err := a.caddyLoad(config); err != nil {
 		return false, err.Error()
 	}
@@ -402,13 +408,15 @@ func (a *agentClient) sendUpstreamReport(conn *websocket.Conn) {
 	a.writeMessage(conn, msg)
 }
 
-func (a *agentClient) writeMessage(conn *websocket.Conn, msg agent.Message) {
+func (a *agentClient) writeMessage(conn *websocket.Conn, msg agent.Message) bool {
 	if err := conn.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		return
+		return false
 	}
 	if err := conn.WriteJSON(msg); err != nil {
 		log.Warn().Err(err).Str("kind", msg.Kind).Msg("write message")
+		return false
 	}
+	return true
 }
 
 // queryCaddyVersion reads the Server response header from the Caddy admin API.

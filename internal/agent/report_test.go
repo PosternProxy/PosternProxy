@@ -58,6 +58,20 @@ func TestReportsAreAttributedToTheConnectionNotThePayload(t *testing.T) {
 	if gotUpstream != 7 {
 		t.Errorf("upstream report attributed to %d, want the connection's server 7", gotUpstream)
 	}
+
+	var gotWAF int64
+	var gotRule string
+	hub.SetWAFReportHandler(func(serverID int64, events []WAFEventReport) {
+		gotWAF = serverID
+		if len(events) == 1 {
+			gotRule = events[0].RuleID
+		}
+	})
+	wafMsg, _ := NewMessage(KindWAFReport, WAFReportPayload{Events: []WAFEventReport{{RuleID: "942100", Path: "/search", Action: "logged"}}})
+	hub.handleAgentMessage(ac, wafMsg)
+	if gotWAF != 7 || gotRule != "942100" {
+		t.Errorf("WAF report attributed to %d rule %q, want server 7 rule 942100", gotWAF, gotRule)
+	}
 }
 
 func decodePayload(m Message, v any) error {

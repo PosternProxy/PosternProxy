@@ -7,6 +7,15 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Security includes a WAF Matches page for administrators. It lists recent
+  Coraza rule matches from the local server and from remote agents, with
+  filters for server and proxy host. Each row shows the time, server, proxy
+  host, rule ID, whether the request was logged or denied, and the request
+  host and path. Query strings, headers, and matched snippets stay on the
+  server that handled the request. The page is empty for a server that has
+  not reported. The audit log is unchanged, and the WAF remains off until an
+  administrator enables it on a host.
+
 - Proxy hosts can enable an optional Coraza WAF on the Security tab. It is off
   by default. Detection logs matched OWASP CRS rule IDs in the Caddy log and
   does not block; blocking denies requests the pinned ruleset marks. The

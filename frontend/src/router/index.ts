@@ -59,6 +59,12 @@ const router = createRouter({
           component: () => import('@/views/TrustedProxiesView.vue'),
           meta: { adminOnly: true },
         },
+        {
+          path: 'waf-log',
+          name: 'waf-log',
+          component: () => import('@/views/WAFLogView.vue'),
+          meta: { adminOnly: true },
+        },
         { path: 'port-forwards', redirect: { name: 'traffic-forwarding' } },
         {
           path: 'servers',
