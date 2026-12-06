@@ -47,6 +47,7 @@ Each snapshot captures the full proxy host record, including:
 - Health check settings
 - TLS passthrough flag
 - NTLM authentication passthrough flag
+- WAF enable flag and mode (`detection` or `blocking`)
 - Custom error pages
 - Custom headers
 - Custom locations
@@ -59,6 +60,10 @@ those back turns passthrough off. A snapshot that enables it together with a
 rejected combination is refused. The current host and its desired revision stay
 as they were. See
 [NTLM authentication passthrough]({{< relref "/proxy-hosts" >}}#ntlm-authentication-passthrough).
+
+Snapshots saved before the WAF columns existed omit them. Rolling one of those
+back leaves the WAF off. A snapshot that enables the WAF together with TLS
+passthrough is refused.
 
 ## Retention
 

@@ -7,8 +7,9 @@ import (
 
 // Config is the top-level Caddy JSON config structure.
 type Config struct {
-	Admin *AdminConfig               `json:"admin,omitempty"`
-	Apps  map[string]json.RawMessage `json:"apps,omitempty"`
+	Admin   *AdminConfig               `json:"admin,omitempty"`
+	Logging *Logging                   `json:"logging,omitempty"`
+	Apps    map[string]json.RawMessage `json:"apps,omitempty"`
 }
 
 type AdminConfig struct {
@@ -138,6 +139,13 @@ type Handler struct {
 
 	// rate_limit (github.com/mholt/caddy-ratelimit)
 	RateLimits map[string]*RateLimitZone `json:"rate_limits,omitempty"`
+
+	// waf (github.com/corazawaf/coraza-caddy/v2, http.handlers.waf).
+	// directives is SecLang. The module's include field is deprecated.
+	Directives string `json:"directives,omitempty"`
+	// TxIDReqHeader names a request header whose value becomes the Coraza
+	// transaction id when it passes the module's id check.
+	TxIDReqHeader string `json:"tx_id_req_header,omitempty"`
 
 	// static_response
 	// Caddy's static_response module names this field "headers" (an http.Header).

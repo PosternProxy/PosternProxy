@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -13,10 +14,11 @@ import (
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/waf"
 )
 
 // agentCertDir is the directory where the agent stores custom certificate files.
-const agentCertDir = "/run/posternproxy-agent-certs"
+const agentCertDir = waf.RemoteRuntimeRoot
 
 // CaddySyncService rebuilds and pushes the full Caddy configuration from the DB.
 // It is called once on startup and can be triggered manually after bulk changes.
@@ -32,11 +34,16 @@ type CaddySyncService struct {
 	version        string
 	certStore      *certstore.Store
 	certRuntimeDir string
+	dataDir        string
 }
 
 func (s *CaddySyncService) ConfigureCertificates(store certstore.Store, runtimeDir string) {
 	s.certStore = &store
 	s.certRuntimeDir = runtimeDir
+}
+
+func (s *CaddySyncService) ConfigureDataDir(dataDir string) {
+	s.dataDir = dataDir
 }
 
 func NewCaddySyncService(db *sql.DB, caddyClient *caddy.Client, hub *agent.Hub, version string) *CaddySyncService {
@@ -101,6 +108,9 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 	if err != nil {
 		return err
 	}
+	if err := s.stageRuleset(serverID, input); err != nil {
+		return err
+	}
 
 	if serverID == 1 {
 		cfg, err := caddy.BuildFullConfig(input)
@@ -134,17 +144,18 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 		}
 		return s.applied(ctx, serverID, revision)
 	}
+	return s.pushRemote(ctx, serverID, revision, input, certFiles)
+}
 
+func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision int64, input *caddy.BuildInput, certFiles []agent.CertFile) error {
 	cfg, err := caddy.BuildFullConfig(input)
 	if err != nil {
 		return fmt.Errorf("build caddy config: %w", err)
 	}
-
 	configJSON, err := json.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("marshal caddy config: %w", err)
 	}
-
 	targets, err := tlsTargetsForServer(ctx, s.db, serverID)
 	if err != nil {
 		return fmt.Errorf("load tls probe targets for server %d: %w", serverID, err)
@@ -153,13 +164,22 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 	for _, t := range targets {
 		probeTargets = append(probeTargets, agent.ProbeTarget{ResourceType: t.ResourceType, HostID: t.ID, Domains: t.Domains})
 	}
-
-	syncPayload := agent.ConfigFullSyncPayload{
+	// Only ship the ruleset when a host on this server enables the WAF. Sending
+	// it unconditionally made every agent create the ruleset directory under the
+	// certificate runtime root even with no WAF in use, which fails where that
+	// privileged path is not provisioned.
+	var ruleset []agent.RulesetFile
+	if inputUsesWAF(input) {
+		if ruleset, err = rulesetPayload(); err != nil {
+			return err
+		}
+	}
+	msg, err := agent.NewMessage(agent.KindConfigFullSync, agent.ConfigFullSyncPayload{
 		Config:  json.RawMessage(configJSON),
 		Certs:   certFiles,
+		Ruleset: ruleset,
 		Targets: probeTargets,
-	}
-	msg, err := agent.NewMessage(agent.KindConfigFullSync, syncPayload)
+	})
 	if err != nil {
 		return fmt.Errorf("build agent message: %w", err)
 	}
@@ -176,6 +196,66 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 		return s.mark(ctx, serverID, revision, "queued", "")
 	}
 	return nil
+}
+
+func (s *CaddySyncService) stageRuleset(serverID int64, input *caddy.BuildInput) error {
+	input.CorazaDir = s.rulesetDir(serverID)
+	input.WAFLogPath = s.wafLogPath(serverID)
+	// Lay the local ruleset down only when a host actually enables the WAF, so a
+	// server with no WAF in use never creates the directory or writes the rules.
+	if serverID != 1 || input.CorazaDir == "" || !inputUsesWAF(input) {
+		return nil
+	}
+	if err := waf.Write(input.CorazaDir); err != nil {
+		return fmt.Errorf("write waf ruleset: %w", err)
+	}
+	return nil
+}
+
+// inputUsesWAF reports whether any proxy host in the build enables the WAF.
+// The ruleset is distributed and staged only then; the generated config
+// references the ruleset and log paths only for those hosts.
+func inputUsesWAF(input *caddy.BuildInput) bool {
+	for i := range input.ProxyHosts {
+		if input.ProxyHosts[i].WAFEnabled {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *CaddySyncService) wafLogPath(serverID int64) string {
+	if serverID != 1 {
+		return waf.RemoteLogPath
+	}
+	return waf.ControllerLogPath(s.dataDir)
+}
+
+func (s *CaddySyncService) rulesetDir(serverID int64) string {
+	if serverID != 1 {
+		return waf.Dir(agentCertDir)
+	}
+	if s.certRuntimeDir == "" {
+		return ""
+	}
+	return waf.Dir(s.certRuntimeDir)
+}
+
+func rulesetPayload() ([]agent.RulesetFile, error) {
+	files, err := waf.Files()
+	if err != nil {
+		return nil, fmt.Errorf("load waf ruleset: %w", err)
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]agent.RulesetFile, 0, len(names))
+	for _, name := range names {
+		out = append(out, agent.RulesetFile{Name: name, Data: files[name]})
+	}
+	return out, nil
 }
 
 func (s *CaddySyncService) prepareCertificates(input *caddy.BuildInput, runtimeDir string, local bool) ([]agent.CertFile, map[string]bool, error) {

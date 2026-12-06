@@ -18,7 +18,7 @@ func TestNTLMRouteSelectsTransportAndKeepsOtherPolicy(t *testing.T) {
 	host.HCActivePath = "/health"
 	list := &models.AccessList{Clients: []models.AccessListClient{{Address: "192.0.2.0/24", Directive: "deny"}}}
 
-	route, err := BuildProxyHostRoute(&host, list)
+	route, err := BuildProxyHostRoute(&host, list, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestNTLMRouteSelectsTransportAndKeepsOtherPolicy(t *testing.T) {
 
 func TestDisabledNTLMRouteStaysHTTP(t *testing.T) {
 	host := testProxyHost("plain.example")
-	route, err := BuildProxyHostRoute(&host, nil)
+	route, err := BuildProxyHostRoute(&host, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestNTLMLocationsFailBeforeARouteIsEmitted(t *testing.T) {
 	host := testProxyHost("locations.example")
 	host.NTLMEnabled = true
 	host.Locations = json.RawMessage(`[{"path":"/secret"}]`)
-	route, err := BuildProxyHostRoute(&host, nil)
+	route, err := BuildProxyHostRoute(&host, nil, "")
 	if route != nil || err == nil || err.Error() != models.NTLMErrLocations {
 		t.Fatalf("route=%v err=%v", route, err)
 	}

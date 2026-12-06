@@ -28,6 +28,8 @@ export type ProxyHostForm = CreateProxyHostInput & {
   tls_passthrough: boolean
   http_only: boolean
   ntlm_enabled: boolean
+  waf_enabled: boolean
+  waf_mode: 'detection' | 'blocking'
   error_pages: Record<string, string>
   custom_headers: CustomHeaderRule[]
   extra_upstreams: ExtraUpstream[]
@@ -128,6 +130,8 @@ function defaultForm(): ProxyHostForm {
     tls_passthrough: false,
     http_only: false,
     ntlm_enabled: false,
+    waf_enabled: false,
+    waf_mode: 'detection',
     error_pages: { '502': '', '503': '' },
     custom_headers: [],
     extra_upstreams: [],
@@ -263,6 +267,8 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
         tls_passthrough: host.tls_passthrough ?? false,
         http_only: host.http_only ?? false,
         ntlm_enabled: host.ntlm_enabled ?? false,
+        waf_enabled: host.waf_enabled ?? false,
+        waf_mode: host.waf_mode === 'blocking' ? 'blocking' : 'detection',
         error_pages: {
           '502': host.error_pages?.['502'] ?? '',
           '503': host.error_pages?.['503'] ?? '',
@@ -279,6 +285,7 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
         host.rate_limit_enabled === true ||
         host.tls_passthrough === true ||
         host.ntlm_enabled === true ||
+        host.waf_enabled === true ||
         Object.values(host.error_pages ?? {}).some((v) => v !== '') ||
         (host.custom_headers?.length ?? 0) > 0 ||
         (host.advanced_config ?? '').trim() !== ''
@@ -297,7 +304,7 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
       activeTab.value = 'details'
       throw new Error('validation')
     }
-    const conflict = ntlmConflict(form)
+    const conflict = ntlmConflict(form) ?? wafConflict(form)
     if (conflict) {
       saveError.value = conflict.message
       activeTab.value = conflict.tab
@@ -334,6 +341,8 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
         tls_passthrough: form.tls_passthrough,
         http_only: form.http_only,
         ntlm_enabled: form.ntlm_enabled,
+        waf_enabled: form.waf_enabled,
+        waf_mode: form.waf_mode,
         error_pages: Object.fromEntries(
           Object.entries(form.error_pages).filter(([, v]) => v.trim() !== '')
         ),
@@ -384,6 +393,13 @@ const ntlmMessages = {
   advanced: 'NTLM passthrough cannot be combined with advanced route JSON',
   headers: 'NTLM passthrough cannot change the Authorization or WWW-Authenticate headers',
   errorPage: 'NTLM passthrough cannot use a custom 401 error page',
+}
+
+function wafConflict(form: ProxyHostForm): { message: string; tab: TabId } | null {
+  if (form.waf_enabled && form.tls_passthrough) {
+    return { message: 'WAF cannot inspect TLS passthrough traffic', tab: 'security' }
+  }
+  return null
 }
 
 function ntlmConflict(form: ProxyHostForm): { message: string; tab: TabId } | null {

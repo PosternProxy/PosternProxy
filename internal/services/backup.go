@@ -68,7 +68,7 @@ var tableColumns = map[string]map[string]bool{
 		"rate_limit_enabled", "rate_limit_requests", "rate_limit_window",
 		// misc feature columns
 		"tls_passthrough", "error_pages", "custom_headers",
-		"extra_upstreams", "lb_policy", "http_only", "ntlm_enabled",
+		"extra_upstreams", "lb_policy", "http_only", "ntlm_enabled", "waf_enabled", "waf_mode",
 		"created_at", "updated_at",
 	),
 	"redirection_hosts": strset(
@@ -325,6 +325,9 @@ func replaceBackupTables(ctx context.Context, tx *sql.Tx, payload *BackupPayload
 }
 
 func prepareBackupProxyHostRow(row map[string]any) error {
+	if err := prepareBackupWAF(row); err != nil {
+		return err
+	}
 	_, present := row["ntlm_enabled"]
 	enabled, err := decodeBackupZeroOne(row["ntlm_enabled"], present)
 	if err != nil {
@@ -370,6 +373,38 @@ func prepareBackupProxyHostRow(row map[string]any) error {
 		CustomHeaders:  headers,
 		ErrorPages:     pages,
 	})
+}
+
+func prepareBackupWAF(row map[string]any) error {
+	_, enabledPresent := row["waf_enabled"]
+	enabled, err := decodeBackupZeroOne(row["waf_enabled"], enabledPresent)
+	if err != nil {
+		return fmt.Errorf("invalid waf_enabled value")
+	}
+	if enabledPresent {
+		row["waf_enabled"] = int64(boolToInt(enabled))
+	}
+	mode := ""
+	if value, present := row["waf_mode"]; present && value != nil {
+		text, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("invalid waf_mode value")
+		}
+		mode = text
+	}
+	_, tlsPresent := row["tls_passthrough"]
+	tls, err := decodeBackupZeroOne(row["tls_passthrough"], tlsPresent)
+	if err != nil {
+		return fmt.Errorf("invalid tls_passthrough value")
+	}
+	normalized, err := models.NormalizeWAF(enabled, mode, tls)
+	if err != nil {
+		return err
+	}
+	if _, present := row["waf_mode"]; present || enabled {
+		row["waf_mode"] = normalized
+	}
+	return nil
 }
 
 func decodeBackupZeroOne(value any, present bool) (bool, error) {

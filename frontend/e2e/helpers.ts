@@ -36,6 +36,8 @@ type ProxyHost = {
   enabled: boolean
   forward_port: number
   ntlm_enabled: boolean
+  waf_enabled: boolean
+  waf_mode: string
   ssl_forced: boolean
   http_only: boolean
   certificate_id: number | null

@@ -22,6 +22,46 @@ test('a proxy host can be created through the form', async ({ page, context }) =
     .toBe(true)
 })
 
+test('WAF mode persists through the proxy host form', async ({ page, context }) => {
+  await login(page)
+  const headers = await apiHeaders(context)
+  const domain = 'ui-waf.e2e.test'
+
+  await page.goto('/proxy-hosts')
+  await page.getByRole('button', { name: 'Add Proxy Host' }).click()
+  const domainInput = page.getByPlaceholder('example.com')
+  await domainInput.fill(domain)
+  await domainInput.press('Enter')
+  await page.getByPlaceholder('192.168.1.10').fill('127.0.0.1')
+  await page.getByPlaceholder('80').fill('8080')
+  await page.getByRole('button', { name: 'Advanced Settings' }).click()
+  await page.getByRole('button', { name: /^security$/i }).click()
+  await page.getByRole('checkbox', { name: /Enable WAF/ }).check()
+  await page.getByLabel('WAF mode').selectOption('blocking')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+
+  await expect(page.getByText('Configuration saved, but server')).toBeVisible()
+  await expect
+    .poll(async () => (await findProxyHost(context, headers, domain))?.waf_enabled)
+    .toBe(true)
+  await expect
+    .poll(async () => (await findProxyHost(context, headers, domain))?.waf_mode)
+    .toBe('blocking')
+
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.goto('/proxy-hosts')
+  await page.getByRole('row').filter({ hasText: domain }).getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: /^security$/i }).click()
+  await expect(page.getByRole('checkbox', { name: /Enable WAF/ })).toBeChecked()
+  await expect(page.getByLabel('WAF mode')).toHaveValue('blocking')
+  await page.getByLabel('WAF mode').selectOption('detection')
+  await page.getByRole('button', { name: 'Save Changes', exact: true }).click()
+  await expect(page.getByText('Configuration saved, but server')).toBeVisible()
+  await expect
+    .poll(async () => (await findProxyHost(context, headers, domain))?.waf_mode)
+    .toBe('detection')
+})
+
 test('NTLM passthrough survives a failed apply and refuses a location', async ({ page, context }) => {
   await login(page)
   const headers = await apiHeaders(context)

@@ -302,13 +302,13 @@ func checkWindowsPreconditions(ctx context.Context, opts Options, enrollment *ag
 // existing on-disk definition when one is present (rejecting a role mismatch or
 // orphaned data), otherwise a freshly built one.
 func resolveWindowsDefinition(definitionPath, role, bin, appData, definitions string, port int) (platformservice.Definition, error) {
-	definition := windowsDefinition(role, bin, appData, definitions, port)
+	definition := withWindowsWAFLog(windowsDefinition(role, bin, appData, definitions, port), appData)
 	old, err := platformservice.ReadDefinition(definitionPath)
 	if err == nil {
 		if old.Name != role {
 			return platformservice.Definition{}, fmt.Errorf("installed service role mismatch")
 		}
-		return old, nil
+		return withWindowsWAFLog(old, appData), nil
 	}
 	if !os.IsNotExist(err) {
 		return platformservice.Definition{}, err
@@ -370,7 +370,23 @@ func windowsDefinition(role, bin, appData, definitions string, port int) platfor
 			"POSTERNPROXY_DB_PATH": filepath.Join(appData, "posternproxy.db"), "POSTERNPROXY_CERT_DIR": filepath.Join(appData, "certs"),
 			"POSTERNPROXY_CERT_RUNTIME_DIR": filepath.Join(appData, "runtime"), "POSTERNPROXY_CADDY_API": "http://127.0.0.1:2019",
 			"POSTERNPROXY_AGENT_BIN": filepath.Join(bin, "posternproxy-agent.exe"), "POSTERNPROXY_CADDY_BIN": filepath.Join(bin, "caddy.exe"),
-			"POSTERNPROXY_BEHIND_TLS_PROXY": "false"}}
+			"POSTERNPROXY_BEHIND_TLS_PROXY": "false", "POSTERNPROXY_WAF_LOG": windowsWAFLogPath(appData)}}
+}
+
+// withWindowsWAFLog points an existing service at the shared log directory.
+// Caddy can create the file there and the controller or agent can read it.
+func withWindowsWAFLog(definition platformservice.Definition, appData string) platformservice.Definition {
+	if definition.Environment == nil {
+		definition.Environment = map[string]string{}
+	}
+	if strings.TrimSpace(definition.Environment["POSTERNPROXY_WAF_LOG"]) == "" {
+		definition.Environment["POSTERNPROXY_WAF_LOG"] = windowsWAFLogPath(appData)
+	}
+	return definition
+}
+
+func windowsWAFLogPath(appData string) string {
+	return filepath.Clean(filepath.Join(appData, "..", "waf", "matches.log"))
 }
 
 func writeWindowsDefinition(path string, definition platformservice.Definition, sid string) error {
@@ -386,6 +402,7 @@ func prepareWindowsLayout(bin, data, appData, definitions, appSID, caddySID stri
 		definitions:                  {appSID: "TRAVERSE", caddySID: "TRAVERSE"},
 		appData:                      {appSID: "FA", caddySID: "TRAVERSE"},
 		filepath.Join(data, "caddy"): {caddySID: "FA"},
+		filepath.Join(data, "waf"):   {appSID: "FA", caddySID: "FA"},
 	} {
 		if err := makeWindowsDirectory(path, grants); err != nil {
 			return err

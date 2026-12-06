@@ -32,6 +32,8 @@ On the **Details** tab, toggle **TLS Passthrough** on. When enabled:
 
 NTLM authentication passthrough cannot be combined with TLS passthrough. Saving a host with both enabled is rejected.
 
+The WAF cannot inspect TLS passthrough traffic. Saving a host with both enabled is rejected.
+
 Because TLS Passthrough bypasses Caddy's HTTP layer, the following features are **not available** when passthrough is enabled:
 
 | Feature | Available? |
@@ -43,6 +45,7 @@ Because TLS Passthrough bypasses Caddy's HTTP layer, the following features are 
 | Custom headers | ✗ |
 | Custom error pages | ✗ |
 | WebSocket support | ✓ (transparent) |
+| Web application firewall | ✗ (HTTP inspection cannot see the encrypted stream) |
 
 ## SNI matching
 

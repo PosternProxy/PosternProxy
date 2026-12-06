@@ -170,8 +170,8 @@ the ADR or code that implements it), and the residual risk.
   (ADR 0001) — the controller is not in the data path.
 - **Residual:** an over-broad trusted-proxy list re-enables IP spoofing; the
   Caddy admin API must be bound to a trusted local interface by the deployment;
-  no WAF is bundled — internet-facing deployments add one if their threat model
-  requires it.
+  the optional Coraza WAF is off until enabled and does not replace an edge
+  filter for volumetric attacks.
 
 ### 8. Supply chain and installation
 
@@ -214,7 +214,9 @@ The design is sound only while these hold:
 4. The controller host and the operator's browser/identity are not compromised.
 5. Managed hosts are trusted to the extent the operator provisions them; a
    compromised managed host is contained to its own agent/SSH reach.
-6. Internet-facing deployments add their own WAF/filtering when required.
+6. Internet-facing deployments add edge filtering when their threat model
+   requires it. The optional per-host Coraza WAF inspects HTTP and stays off
+   until an administrator enables it.
 
 ## Residual risks and non-goals
 
@@ -225,8 +227,9 @@ The design is sound only while these hold:
   separating them is a future option, not a current control.
 - **Beta status:** some hardening is still planned; see
   `docs/content/administration/beta-limitations.md`.
-- **Explicit non-goals:** volumetric DoS, bundled WAF, physical security, and
-  the security of third-party identity providers.
+- **Explicit non-goals:** volumetric DoS, physical security, and the security
+  of third-party identity providers. The optional Coraza WAF is request
+  inspection, not DDoS absorption.
 
 ## References
 

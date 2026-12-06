@@ -267,3 +267,4 @@ The installer downloads a pinned Caddy build with these plugins beyond the stand
 | `github.com/mholt/caddy-l4` | Layer 4 routing (stream hosts, TLS passthrough) |
 | `github.com/mholt/caddy-ratelimit` | Per-host request rate limiting |
 | `github.com/PosternProxy/ntlm-transport` | Legacy NTLM passthrough transport (`http.reverse_proxy.transport.http_ntlm`). Apache-2.0 fork of `github.com/caddyserver/ntlm-transport`. The proxy-host control can select it. IIS behavior is not verified. |
+| `github.com/corazawaf/coraza-caddy/v2` | Optional per-host WAF (`http.handlers.waf`) using the OWASP Core Rule Set distributed with the controller. Off unless a proxy host enables it. |

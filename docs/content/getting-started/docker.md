@@ -14,7 +14,7 @@ publishes a qualified GitHub release:
 | `ghcr.io/posternproxy/posternproxy-agent` | Remote agent for multi-server setups |
 
 Both images bundle the pinned Caddy build with the `caddy-l4`,
-`caddy-ratelimit`, and `http_ntlm` plugins, so no separate Caddy install is required. `http_ntlm` is a legacy transport. IIS behavior is not verified. The manifests
+`caddy-ratelimit`, `http_ntlm`, and `coraza-caddy` plugins, so no separate Caddy install is required. `http_ntlm` is a legacy transport. IIS behavior is not verified. The Coraza module stays idle until a proxy host enables the WAF. The manifests
 are multi-architecture; Docker pulls the variant matching your host.
 
 Use `:beta` for a published prerelease, `:latest` for a stable release, or pin an

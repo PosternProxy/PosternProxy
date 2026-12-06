@@ -13,10 +13,12 @@ certificate, and recovery blockers.
 ## Caddy build contract
 
 `internal/caddybuild/build.sh` is the source of the Caddy, L4, rate-limit,
-`http_ntlm`, and xcaddy versions. Bash and PowerShell builds, Dockerfiles,
+`http_ntlm`, Coraza, CRS, and xcaddy versions. Bash and PowerShell builds, Dockerfiles,
 standalone installers, and native SSH provisioning consume it. Installers check
 the core version and the pinned plugin versions, including
-`github.com/PosternProxy/ntlm-transport`. Native installers also verify the
+`github.com/PosternProxy/ntlm-transport`, `github.com/corazawaf/coraza-caddy/v2`,
+`github.com/corazawaf/coraza/v3`, and `github.com/corazawaf/coraza-coreruleset/v4`.
+Native installers also verify the
 pinned Go toolchain and security dependency replacements from the contract. The
 controller installer stages and verifies its release's Caddy, then replaces the
 installed binary. The native agent installer stages and verifies Caddy before
