@@ -12,6 +12,7 @@ import {
   getProvisioningCapability,
   type CreateServerInput,
 } from '@/api/servers'
+import { getCookie } from '@/api/client'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
@@ -187,7 +188,16 @@ function startProvisionStream(id: number) {
 async function authStreamHeaders(): Promise<Record<string, string>> {
   const { useAuthStore } = await import('@/stores/auth')
   const auth = useAuthStore()
-  return { Authorization: `Bearer ${auth.token}`, Accept: 'text/event-stream' }
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${auth.token}`,
+    Accept: 'text/event-stream',
+  }
+  // The provision POST is an unsafe method, so it must carry the double-submit
+  // CSRF header the axios client adds automatically; the GET log stream ignores
+  // it harmlessly. Without it the controller rejects the redeploy with 403.
+  const csrfToken = getCookie('csrf_token')
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  return headers
 }
 
 // Starts a fresh provisioning run (POST) for an existing server, then watches
