@@ -45,6 +45,7 @@ type RouterConfig struct {
 	ConfigHistoryService   *services.ConfigHistoryService
 	NginxImportService     *services.NginxImportService
 	CaddySyncService       *services.CaddySyncService
+	CertManagerService     *services.CertManagerService
 	FrontendFS             fs.FS
 	Version                string
 	DataDir                string              // Data directory the controller owns, shown read-only in Settings
@@ -93,10 +94,12 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	streamHostHandler := handlers.NewStreamHostHandler(cfg.StreamHostService)
 	accessListHandler := handlers.NewAccessListHandler(cfg.AccessListService)
 	certHandler := handlers.NewCertificateHandler(cfg.CertificateService)
+	certHandler.SetCertManager(cfg.CertManagerService)
 	auditHandler := handlers.NewAuditLogHandler(cfg.AuditService)
 	wafEventHandler := handlers.NewWAFEventHandler(cfg.WAFEventService)
 	dashboardHandler := handlers.NewDashboardHandler(cfg.DB)
 	serverHandler := handlers.NewServerHandler(cfg.ServerService, cfg.Hub, cfg.CaddySyncService)
+	serverHandler.SetCertManager(cfg.CertManagerService)
 	settingsHandler := handlers.NewSettingsHandler(cfg.SettingsService)
 	apiTokenHandler := handlers.NewAPITokenHandler(cfg.APITokenService)
 	joinTokenHandler := handlers.NewJoinTokenHandler(cfg.JoinTokenService, cfg.ServerService, cfg.SettingsService, cfg.AuditService)
@@ -188,6 +191,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			})
 
 			r.Route("/certificates", func(r chi.Router) {
+				r.With(auth.RequireAdmin).Get("/managed", certHandler.ListManaged)
+				r.With(auth.RequireAdmin).Get("/managed/environment", certHandler.ManagedEnvironment)
+				r.With(auth.RequireAdmin).Post("/managed/sync", certHandler.SyncManaged)
+				r.With(auth.RequireAdmin).Post("/managed/{id}/reissue", certHandler.ReissueManaged)
 				r.Get("/", certHandler.List)
 				r.Get("/{id}", certHandler.Get)
 				r.With(auth.RequireAdmin).Post("/upload", certHandler.Upload)
@@ -209,6 +216,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Get("/{id}/status", serverHandler.Status)
 				r.Post("/{id}/resync", serverHandler.Resync)
 				r.Put("/{id}/http2", serverHandler.SetHTTP2)
+				r.Put("/{id}/tls-validation", serverHandler.SetTLSValidation)
 				r.Get("/{id}/trusted-proxies", serverHandler.GetTrustedProxies)
 				r.Put("/{id}/trusted-proxies", serverHandler.SetTrustedProxies)
 				r.Post("/{id}/provision", serverHandler.Reprovision)

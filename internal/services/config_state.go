@@ -172,6 +172,15 @@ func (s *CaddySyncService) commandResult(id int64, result agent.CommandResultPay
 		return
 	}
 	s.clearAttempt(id, attempt.ID)
+	if !result.Success && result.ErrorCode == agent.ErrCodeMissingManagedKey && len(result.MissingManagedKeyIDs) > 0 {
+		s.mu.Lock()
+		hook := s.onMissingManagedKeys
+		s.mu.Unlock()
+		if hook != nil {
+			keyIDs := append([]string(nil), result.MissingManagedKeyIDs...)
+			go hook(id, keyIDs)
+		}
+	}
 }
 
 // Reconnect replaces connection-local work with reconciliation from durable state.

@@ -1,5 +1,5 @@
 import client from './client'
-import type { Server } from '@/types'
+import type { Server, TLSCertGrouping, TLSValidationMode } from '@/types'
 import { createResourceClient } from './resourceClient'
 
 export interface CreateServerInput {
@@ -35,6 +35,21 @@ export async function resyncServer(id: number): Promise<void> {
 /** Toggles the server-wide HTTP/2 setting and re-syncs Caddy. Returns the updated server. */
 export async function setServerHTTP2(id: number, enabled: boolean): Promise<Server> {
   const { data } = await client.put<Server>(`/servers/${id}/http2`, { enabled })
+  return data
+}
+
+export interface TLSValidationUpdate {
+  tls_validation_mode: TLSValidationMode
+  validator_server_id: number | null
+  tls_cert_grouping?: TLSCertGrouping
+}
+
+/** Updates a server's TLS validation mode (self or remote) and validator node. */
+export async function setServerTLSValidation(
+  id: number,
+  update: TLSValidationUpdate,
+): Promise<Server> {
+  const { data } = await client.put<Server>(`/servers/${id}/tls-validation`, update)
   return data
 }
 

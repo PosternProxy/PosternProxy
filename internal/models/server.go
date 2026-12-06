@@ -42,9 +42,37 @@ type Server struct {
 	// It is a server-wide property (not per-host); default on.
 	HTTP2Enabled bool `json:"http2_enabled"`
 
+	// TLSValidationMode controls how this server obtains ACME certificates:
+	// "self" (local Caddy ACME, default) or "remote" (controller orchestrates
+	// HTTP-01 via ValidatorServerID while keeping private keys on this server).
+	// TLSCertGrouping controls whether remote issuance creates one certificate
+	// per domain ("per_domain", default) or one shared SAN certificate per host
+	// ("per_host").
+	TLSValidationMode string `json:"tls_validation_mode"`
+	ValidatorServerID *int64 `json:"validator_server_id"`
+	TLSCertGrouping   string `json:"tls_cert_grouping"`
+
 	// SSHHostKey is the SHA256 fingerprint of the remote host's SSH public key,
 	// stored on first successful provisioning (TOFU). Not exposed via API.
 	SSHHostKey string `json:"-"`
+}
+
+// TLS validation mode enum values. Designed as an enum so future validation
+// modes (such as DNS-01) are added variants rather than schema rewrites.
+const (
+	TLSValidationModeSelf   = "self"
+	TLSValidationModeRemote = "remote"
+
+	TLSCertGroupingPerDomain = "per_domain"
+	TLSCertGroupingPerHost   = "per_host"
+)
+
+// TLSValidationUpdate is the admin-supplied change to a server's TLS
+// validation mode, optional remote validator node, and certificate grouping.
+type TLSValidationUpdate struct {
+	TLSValidationMode string `json:"tls_validation_mode"`
+	ValidatorServerID *int64 `json:"validator_server_id"`
+	TLSCertGrouping   string `json:"tls_cert_grouping,omitempty"`
 }
 
 // TrustedProxyConfig is a server's trusted-proxy configuration, returned to the

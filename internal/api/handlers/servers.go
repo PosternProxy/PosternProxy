@@ -17,9 +17,10 @@ import (
 
 // ServerHandler handles server management endpoints.
 type ServerHandler struct {
-	svc  *services.ServerService
-	hub  *agent.Hub
-	sync *services.CaddySyncService
+	svc         *services.ServerService
+	hub         *agent.Hub
+	sync        *services.CaddySyncService
+	certManager *services.CertManagerService
 }
 
 // NewServerHandler creates a ServerHandler backed by the given service, agent hub, and sync service.

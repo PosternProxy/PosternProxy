@@ -7,6 +7,7 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 - The Servers dashboard now shows each server's agent version and, for the local
   controller row, the controller version, alongside the Caddy version. Remote
   agents report their own build version on the heartbeat, and the remote Caddy
@@ -32,6 +33,38 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   configuration is applied. TLS passthrough cannot be combined with the WAF.
   There is no in-product ruleset update, paranoia control, or per-host
   exclusion list. See the proxy-host WAF page.
+=======
+- Add a distributed certificate manager that decouples ACME HTTP-01 validation
+  from TLS serving for split-horizon-DNS and internal multi-server topologies.
+  Each server now has a `tls_validation_mode` (`self` by default, or `remote`
+  with a selected validator server) and optional `tls_cert_grouping`
+  (`per_domain` default for isolated blast radius, or opt-in `per_host` shared
+  multi-SAN certificates with zero-downtime SAN drift handling) configurable on
+  the Servers page (admin-only, audited with before/after state, rejecting
+  self-references and validator chains). In `remote` mode, the controller orchestrates RFC 8555
+  HTTP-01 issuance (`POSTERNPROXY_ACME_DIRECTORY`),
+  instructs the selected validator node to serve a scoped transient
+  `/.well-known/acme-challenge/<token>` route on `:80` only for the duration of
+  the order, and finalizes using a CSR generated on the serving node so private
+  keys never leave the serving node or reach the validator. Signed certificate
+  chains are delivered per server over the existing outbound agent channel and
+  staged through `certstore` while local auto-HTTPS is disabled on `remote`
+  servers. Renewal runs ahead of expiry and degrades gracefully if the validator
+  is offline (existing certificates keep serving while a `renewal_pending`
+  warning surfaces on the Certificates page). Operational resilience includes
+  structured `missing_managed_key` reporting so serving nodes self-heal via
+  automatic fresh-CSR re-issuance after a wiped volume or reprovision, a
+  per-certificate **Reissue** action (`POST /api/certificates/managed/{id}/reissue`),
+  grace-windowed garbage collection of superseded node-local keys and stored
+  chains, full-sync fallback when a freshly enrolled validator has not yet
+  applied its initial config, an ACME environment badge (staging vs
+  production) on the Managed Certificates view, and CA rate-limit hardening
+  (exponential retry backoff with `Retry-After` and account-wide 429 pause,
+  deactivation of leftover authorizations on failed multi-SAN orders, pending
+  CSR/key reuse across retries, and RFC 9773 ARI `renewalInfo` polling +
+  `replaces` renewal orders). Servers left in `self` mode produce byte-identical
+  generated config and trigger zero controller ACME activity.
+>>>>>>> 5379025 (Implement distributed certificate manager (validator/serving split, BYO-CSR))
 
 - Remote servers now report TLS and upstream status back to the controller, so
   the certificate badge and upstream-health indicator on the Proxy, Redirection

@@ -93,6 +93,16 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build tls app: %w", err)
 	}
+	appendManagedCerts(tlsApp, in.ManagedCertificates)
+
+	// --- Transient ACME HTTP-01 challenge routes (validator nodes only) ---
+	challengeRoutes, err := buildACMEChallengeRoutes(in.ACMEChallenges)
+	if err != nil {
+		return nil, fmt.Errorf("build acme challenge routes: %w", err)
+	}
+	if len(challengeRoutes) > 0 {
+		http80Routes = append(challengeRoutes, http80Routes...)
+	}
 
 	// --- Assemble apps ---
 	apps := make(map[string]json.RawMessage)
@@ -124,7 +134,10 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 				Errors: serverErrors,
 				// We own the :80 server (direct-serve + redirect catch-all), so
 				// keep Caddy from adding its own competing HTTP→HTTPS redirects.
-				AutomaticHTTPS: &AutoHTTPS{DisableRedirects: true},
+				AutomaticHTTPS: &AutoHTTPS{
+					DisableRedirects:    true,
+					DisableCertificates: in.DisableAutoHTTPSCerts,
+				},
 			},
 			"http": {
 				Listen: []string{":80"},
@@ -378,13 +391,20 @@ type BuildInput struct {
 	TrustedProxies []string
 	// ClientIPHeader is the header Caddy reads the real client IP from when
 	// TrustedProxies is set. Empty means the default, X-Forwarded-For.
-	ClientIPHeader   string
-	ProxyHosts       []models.ProxyHost
-	RedirectionHosts []models.RedirectionHost
-	StreamHosts      []models.StreamHost
-	DeadHosts        []models.DeadHost
-	Certificates     []*models.Certificate
-	AccessLists      []models.AccessList
+	ClientIPHeader      string
+	ProxyHosts          []models.ProxyHost
+	RedirectionHosts    []models.RedirectionHost
+	StreamHosts         []models.StreamHost
+	DeadHosts           []models.DeadHost
+	Certificates        []*models.Certificate
+	ManagedCertificates []*models.ManagedCertificate
+	AccessLists         []models.AccessList
+	// ACMEChallenges are transient HTTP-01 challenge responses served on :80
+	// while this node acts as a validator for an in-flight order.
+	ACMEChallenges []ACMEChallenge
+	// DisableAutoHTTPSCerts is true for servers in remote TLS validation mode so
+	// Caddy serves controller-delivered certificates and never runs local ACME.
+	DisableAutoHTTPSCerts bool
 	// AgentCertDir is set for remote servers. When non-empty, BuildTLSApp uses
 	// predictable agent-side paths instead of the controller's local file paths.
 	AgentCertDir string

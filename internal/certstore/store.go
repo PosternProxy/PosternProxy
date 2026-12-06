@@ -20,9 +20,13 @@ import (
 	"github.com/posternproxy/posternproxy/internal/security"
 )
 
-const MaxPEMSize = 2 << 20
+const (
+	MaxPEMSize        = 2 << 20
+	ProvenanceCustom  = "custom"
+	ProvenanceManaged = "managed"
+)
 
-var managedName = regexp.MustCompile(`^[1-9][0-9]*-[0-9a-f]{64}$`)
+var managedName = regexp.MustCompile(`^(?:managed-)?[1-9][0-9]*-[0-9a-f]{64}$`)
 
 type Pair struct {
 	Certificate []byte

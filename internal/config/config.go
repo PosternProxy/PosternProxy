@@ -30,7 +30,8 @@ type Config struct {
 	AgentBinPath  string // Optional: path to local posternproxy-agent binary for SCP
 
 	// TLS
-	BehindTLSProxy bool // True when a TLS-terminating proxy (e.g. Caddy) fronts the controller
+	BehindTLSProxy bool   // True when a TLS-terminating proxy (e.g. Caddy) fronts the controller
+	ACMEDirectory  string // ACME v2 directory URL for controller-orchestrated remote issuance
 
 	// Security
 	LoginRateLimit int // Max POST /login attempts per minute per client IP (default 5)
@@ -58,6 +59,7 @@ func Load() *Config {
 		CaddyBinPath:        envOr("POSTERNPROXY_CADDY_BIN", "/usr/bin/caddy"),
 		AllowedOrigins:      parseOrigins(envOr("POSTERNPROXY_ALLOWED_ORIGINS", "")),
 		BehindTLSProxy:      envOr("POSTERNPROXY_BEHIND_TLS_PROXY", "true") != "false",
+		ACMEDirectory:       envOr("POSTERNPROXY_ACME_DIRECTORY", "https://acme-v02.api.letsencrypt.org/directory"),
 		LoginRateLimit:      envOrInt("POSTERNPROXY_LOGIN_RATE_LIMIT", 5),
 		APIRateLimit:        envOrInt("POSTERNPROXY_API_RATE_LIMIT", 120),
 	}
@@ -110,6 +112,7 @@ func (c *Config) NonSecretEnv() []EnvSetting {
 		{"POSTERNPROXY_AGENT_BIN", c.AgentBinPath, set("POSTERNPROXY_AGENT_BIN", "POSTERNPROXY_AGENT_BIN_PATH")},
 		{"POSTERNPROXY_CONTROLLER_URL", c.ControllerURL, set("POSTERNPROXY_CONTROLLER_URL")},
 		{"POSTERNPROXY_BEHIND_TLS_PROXY", strconv.FormatBool(c.BehindTLSProxy), set("POSTERNPROXY_BEHIND_TLS_PROXY")},
+		{"POSTERNPROXY_ACME_DIRECTORY", c.ACMEDirectory, set("POSTERNPROXY_ACME_DIRECTORY")},
 		{"POSTERNPROXY_TRUSTED_PROXIES", strings.Join(c.TrustedProxies, ", "), set("POSTERNPROXY_TRUSTED_PROXIES")},
 		{"POSTERNPROXY_CADDY_TRUSTED_PROXIES", c.CaddyTrustedProxies, set("POSTERNPROXY_CADDY_TRUSTED_PROXIES")},
 		{"POSTERNPROXY_ALLOWED_ORIGINS", strings.Join(c.AllowedOrigins, ", "), set("POSTERNPROXY_ALLOWED_ORIGINS")},

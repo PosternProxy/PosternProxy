@@ -73,6 +73,11 @@ func TestBaselineUpgradePreservesData(t *testing.T) {
 	if err := db.QueryRow(`SELECT waf_enabled, waf_mode FROM proxy_hosts WHERE domain_names = '["baseline.test"]'`).Scan(&wafEnabled, &wafMode); err != nil || wafEnabled != 0 || wafMode != "detection" {
 		t.Fatalf("existing host WAF default: enabled=%d mode=%q err=%v", wafEnabled, wafMode, err)
 	}
+	var tlsMode string
+	var validatorID sql.NullInt64
+	if err := db.QueryRow(`SELECT tls_validation_mode, validator_server_id FROM servers WHERE id = 1`).Scan(&tlsMode, &validatorID); err != nil || tlsMode != "self" || validatorID.Valid {
+		t.Fatalf("existing server TLS validation default: mode=%q validator=%+v err=%v", tlsMode, validatorID, err)
+	}
 	rows, err := db.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		t.Fatal(err)

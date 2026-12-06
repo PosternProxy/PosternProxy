@@ -24,10 +24,8 @@ import (
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/buildinfo"
 	"github.com/posternproxy/posternproxy/internal/caddybuild"
-	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/platformservice"
 	"github.com/posternproxy/posternproxy/internal/probe"
-	"github.com/posternproxy/posternproxy/internal/waf"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -220,11 +218,15 @@ func (a *agentClient) connect(ctx context.Context) error {
 
 func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	var success bool
-	var errMsg string
+	var errCode, errMsg string
+	var missingKeys []string
 
 	switch msg.Kind {
 	case agent.KindConfigFullSync:
-		success, errMsg = a.applyFullSync(msg.Payload)
+		var p agent.ConfigFullSyncPayload
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			success, errCode, errMsg, missingKeys = a.applyConfigFullSync(p)
+		}
 
 	case agent.KindConfigPatch:
 		var p agent.ConfigPatchPayload
@@ -246,6 +248,17 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 			}
 		}
 
+	case agent.KindACMEChallenge:
+		if err := a.handleACMEChallenge(msg.Payload); err != nil {
+			errMsg = err.Error()
+		} else {
+			success = true
+		}
+
+	case agent.KindGenerateCSR:
+		a.handleGenerateCSR(conn, msg)
+		return
+
 	case agent.KindHealthCheck:
 		a.sendAll(conn)
 		return
@@ -256,11 +269,13 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	}
 
 	result, _ := agent.NewMessage(agent.KindCommandResult, agent.CommandResultPayload{
-		CommandID:   msg.ID,
-		Revision:    msg.Revision,
-		CommandKind: msg.Kind,
-		Success:     success,
-		Error:       errMsg,
+		CommandID:            msg.ID,
+		Revision:             msg.Revision,
+		CommandKind:          msg.Kind,
+		Success:              success,
+		Error:                errMsg,
+		ErrorCode:            errCode,
+		MissingManagedKeyIDs: missingKeys,
 	})
 	if err := conn.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return
@@ -270,51 +285,6 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	}
 }
 
-func (a *agentClient) applyFullSync(payload json.RawMessage) (bool, string) {
-	var p agent.ConfigFullSyncPayload
-	if err := json.Unmarshal(payload, &p); err != nil {
-		return false, ""
-	}
-	material := make([]certstore.Material, 0, len(p.Certs))
-	for _, cert := range p.Certs {
-		material = append(material, certstore.Material{ID: cert.CertID, Pair: certstore.Pair{Certificate: cert.CertPEM, Key: cert.KeyPEM}})
-	}
-	root := envOr("POSTERNPROXY_CERT_RUNTIME_DIR", waf.RemoteRuntimeRoot)
-	config, keep, err := certstore.StageConfig(p.Config, material, root)
-	if err != nil {
-		log.Error().Err(err).Msg("stage required certificates")
-		return false, "Certificate staging failed"
-	}
-	if len(p.Ruleset) > 0 {
-		dir := waf.Dir(root)
-		files, err := rulesetFiles(p.Ruleset)
-		if err != nil {
-			log.Error().Err(err).Msg("reject waf ruleset")
-			return false, "Ruleset staging failed"
-		}
-		if err := waf.WriteFiles(dir, files); err != nil {
-			log.Error().Err(err).Msg("stage waf ruleset")
-			return false, "Ruleset staging failed"
-		}
-		config = waf.AlignConfig(config, dir)
-	}
-	config = waf.AlignLogPath(config, waf.AgentLogPath())
-	if err := a.caddyLoad(config); err != nil {
-		return false, err.Error()
-	}
-	// The config is live; probe the hosts it serves. Keep the manifest even if
-	// a later prune step fails — the certificates are serving.
-	a.targets = p.Targets
-	if err := certstore.PruneRuntime(root, keep); err != nil {
-		log.Error().Err(err).Msg("retire inactive certificates")
-		return false, "Certificate retirement failed"
-	}
-	if err := certstore.PruneLegacy(envOr("POSTERNPROXY_CERT_DIR", "/var/lib/posternproxy-agent/certs")); err != nil {
-		log.Error().Err(err).Msg("remove legacy certificate copies")
-		return false, "Legacy certificate cleanup failed"
-	}
-	return true, ""
-}
 
 func rulesetFiles(files []agent.RulesetFile) (map[string][]byte, error) {
 	out := make(map[string][]byte, len(files))

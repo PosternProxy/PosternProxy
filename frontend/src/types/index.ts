@@ -8,6 +8,9 @@ export interface User {
   updated_at: string
 }
 
+export type TLSValidationMode = 'self' | 'remote'
+export type TLSCertGrouping = 'per_domain' | 'per_host'
+
 export interface Server {
   id: number
   name: string
@@ -31,6 +34,9 @@ export interface Server {
   deployment_type: 'systemd' | 'docker' | 'manual'
   enrollment?: { controller_url: string; agent_token: string; server_id: number }
   http2_enabled: boolean
+  tls_validation_mode: TLSValidationMode
+  validator_server_id: number | null
+  tls_cert_grouping: TLSCertGrouping
 }
 
 export interface ProxyHost {
@@ -223,6 +229,33 @@ export interface Certificate {
   error_message?: string
   created_at: string
   updated_at: string
+}
+
+export interface ManagedCertificate {
+  id: number
+  server_id: number
+  server_name?: string
+  validator_server_id?: number | null
+  validator_server_name?: string
+  validator_online: boolean
+  subject_key: string
+  domain: string
+  domain_names: string[]
+  issued_domains: string[]
+  expires_at: string | null
+  renew_after: string | null
+  status: 'pending' | 'issuing' | 'active' | 'renewal_pending' | 'error'
+  last_error?: string
+  last_attempt_at: string | null
+  consecutive_failures?: number
+  next_retry_at?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ACMEEnvironment {
+  directory_url: string
+  environment: 'production' | 'staging' | 'custom'
 }
 
 export type AccessMatchMode = 'client' | 'peer'
