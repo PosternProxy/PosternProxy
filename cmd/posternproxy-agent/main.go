@@ -23,6 +23,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/buildinfo"
+	"github.com/posternproxy/posternproxy/internal/caddybuild"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/platformservice"
 	"github.com/posternproxy/posternproxy/internal/probe"
@@ -68,6 +69,7 @@ func runAgent(ctx context.Context) error {
 	serverIDStr := os.Getenv("POSTERNPROXY_SERVER_ID")
 	caddyAPI := envOr("POSTERNPROXY_CADDY_API", "http://localhost:2019")
 	caddyHTTPSAddr := envOr("POSTERNPROXY_CADDY_HTTPS_ADDR", "127.0.0.1:443")
+	caddyBinPath := os.Getenv("POSTERNPROXY_CADDY_BIN")
 
 	serverID, err := strconv.ParseInt(serverIDStr, 10, 64)
 	if err != nil {
@@ -86,6 +88,7 @@ func runAgent(ctx context.Context) error {
 		serverID:       serverID,
 		caddyAPI:       caddyAPI,
 		caddyHTTPSAddr: caddyHTTPSAddr,
+		caddyBinPath:   caddyBinPath,
 		startedAt:      time.Now(),
 	}
 	a.run(ctx)
@@ -103,6 +106,7 @@ type agentClient struct {
 	serverID       int64
 	caddyAPI       string
 	caddyHTTPSAddr string // local Caddy HTTPS listener probed for TLS status
+	caddyBinPath   string // optional; path to the local Caddy binary for version detection
 	startedAt      time.Time
 
 	// targets is the latest TLS-probe manifest from the controller. It is read
@@ -339,6 +343,7 @@ func (a *agentClient) sendStatus(conn *websocket.Conn) {
 		ServerID:     a.serverID,
 		Uptime:       int64(time.Since(a.startedAt).Seconds()),
 		CaddyVersion: version,
+		AgentVersion: Version,
 		ActiveRoutes: routes,
 	})
 	a.writeMessage(conn, msg)
@@ -419,8 +424,19 @@ func (a *agentClient) writeMessage(conn *websocket.Conn, msg agent.Message) bool
 	return true
 }
 
-// queryCaddyVersion reads the Server response header from the Caddy admin API.
+// queryCaddyVersion resolves the running Caddy's version. When a binary path is
+// configured (POSTERNPROXY_CADDY_BIN, set by the systemd installer), it reads
+// the version from the binary's Go build info — the same reliable method the
+// controller uses for its local Caddy. It falls back to the admin API's Server
+// response header, which many Caddy builds do not populate, so deployments
+// without a binary path (e.g. Docker, where Caddy runs in a separate container)
+// may still report an empty version rather than a wrong one.
 func (a *agentClient) queryCaddyVersion() string {
+	if a.caddyBinPath != "" {
+		if v, err := caddybuild.Version(a.caddyBinPath); err == nil && v != "" {
+			return v
+		}
+	}
 	resp, err := a.caddyGet("/config/")
 	if err != nil {
 		return ""
