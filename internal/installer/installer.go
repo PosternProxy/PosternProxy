@@ -290,6 +290,13 @@ func (i *installation) apply(ctx context.Context, stage string) error {
 			return err
 		}
 	}
+	// Caddy writes the log. The controller and the agent are in
+	// posternproxy-certs, so they can read the file and store a tail offset
+	// beside it. The existing loop sets the group equal to the owner, which
+	// would hide the directory from that group.
+	if _, err := i.run(ctx, "install", "-d", "-m", "0770", "-o", "caddy", "-g", "posternproxy-certs", i.path("/var/log/posternproxy-waf")); err != nil {
+		return err
+	}
 	if err := i.writeConfig(); err != nil {
 		return err
 	}

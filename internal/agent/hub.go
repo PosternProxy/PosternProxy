@@ -48,6 +48,7 @@ type Hub struct {
 	onCommandResult  func(serverID int64, result CommandResultPayload)
 	onTLSReport      func(serverID int64, statuses []probe.TLSStatus)
 	onUpstreamReport func(serverID int64, upstreams []probe.UpstreamHealth)
+	onWAFReport      func(serverID int64, events []WAFEventReport)
 }
 
 func (h *Hub) SetCommandResultHandler(handler func(int64, CommandResultPayload)) {
@@ -66,6 +67,12 @@ func (h *Hub) SetUpstreamReportHandler(handler func(int64, []probe.UpstreamHealt
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.onUpstreamReport = handler
+}
+
+func (h *Hub) SetWAFReportHandler(handler func(int64, []WAFEventReport)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onWAFReport = handler
 }
 
 // NewHub creates an empty Hub.
@@ -274,6 +281,16 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 			h.mu.RUnlock()
 			if handler != nil {
 				handler(ac.serverID, p.Upstreams)
+			}
+		}
+	case KindWAFReport:
+		var p WAFReportPayload
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			h.mu.RLock()
+			handler := h.onWAFReport
+			h.mu.RUnlock()
+			if handler != nil {
+				handler(ac.serverID, p.Events)
 			}
 		}
 	}

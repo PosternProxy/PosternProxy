@@ -218,7 +218,7 @@ func TestBuildProxyHostRoute_AdvancedConfigMerged(t *testing.T) {
 	h := testProxyHost("app.test")
 	h.AdvancedConfig = `{"terminal":false,"custom_key":"custom_value"}`
 
-	route, err := BuildProxyHostRoute(&h, nil)
+	route, err := BuildProxyHostRoute(&h, nil, "")
 	if err != nil {
 		t.Fatalf("BuildProxyHostRoute: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestBuildProxyHostRoute_InvalidAdvancedConfigIgnored(t *testing.T) {
 	h := testProxyHost("app.test")
 	h.AdvancedConfig = `not valid json`
 
-	route, err := BuildProxyHostRoute(&h, nil)
+	route, err := BuildProxyHostRoute(&h, nil, "")
 	if err != nil {
 		t.Fatalf("BuildProxyHostRoute: %v", err)
 	}

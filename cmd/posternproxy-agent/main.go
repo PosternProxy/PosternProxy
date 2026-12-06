@@ -26,6 +26,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/platformservice"
 	"github.com/posternproxy/posternproxy/internal/probe"
+	"github.com/posternproxy/posternproxy/internal/waf"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -172,10 +173,13 @@ func (a *agentClient) connect(ctx context.Context) error {
 
 	// Send initial status report.
 	a.sendAll(conn)
+	a.sendWAFReport(conn)
 
 	// Heartbeat ticker.
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
+	wafTicker := time.NewTicker(2 * time.Second)
+	defer wafTicker.Stop()
 
 	readCh := make(chan agent.Message, 16)
 	errCh := make(chan error, 1)
@@ -202,6 +206,8 @@ func (a *agentClient) connect(ctx context.Context) error {
 			a.handleMessage(conn, msg)
 		case <-ticker.C:
 			a.sendAll(conn)
+		case <-wafTicker.C:
+			a.sendWAFReport(conn)
 		case err := <-errCh:
 			return err
 		}
@@ -214,36 +220,7 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 
 	switch msg.Kind {
 	case agent.KindConfigFullSync:
-		var p agent.ConfigFullSyncPayload
-		if err := json.Unmarshal(msg.Payload, &p); err == nil {
-			material := make([]certstore.Material, 0, len(p.Certs))
-			for _, cert := range p.Certs {
-				material = append(material, certstore.Material{ID: cert.CertID, Pair: certstore.Pair{Certificate: cert.CertPEM, Key: cert.KeyPEM}})
-			}
-			root := envOr("POSTERNPROXY_CERT_RUNTIME_DIR", "/run/posternproxy-agent-certs")
-			config, keep, err := certstore.StageConfig(p.Config, material, root)
-			if err != nil {
-				errMsg = "Certificate staging failed"
-				log.Error().Err(err).Msg("stage required certificates")
-				break
-			}
-			if err := a.caddyLoad(config); err != nil {
-				errMsg = err.Error()
-			} else {
-				// The config is live; probe the hosts it serves. Keep the manifest
-				// even if a later prune step fails — the certificates are serving.
-				a.targets = p.Targets
-				if err := certstore.PruneRuntime(root, keep); err != nil {
-					errMsg = "Certificate retirement failed"
-					log.Error().Err(err).Msg("retire inactive certificates")
-				} else if err := certstore.PruneLegacy(envOr("POSTERNPROXY_CERT_DIR", "/var/lib/posternproxy-agent/certs")); err != nil {
-					errMsg = "Legacy certificate cleanup failed"
-					log.Error().Err(err).Msg("remove legacy certificate copies")
-				} else {
-					success = true
-				}
-			}
-		}
+		success, errMsg = a.applyFullSync(msg.Payload)
 
 	case agent.KindConfigPatch:
 		var p agent.ConfigPatchPayload
@@ -287,6 +264,63 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	if err := conn.WriteJSON(result); err != nil {
 		log.Warn().Err(err).Str("kind", msg.Kind).Msg("write command result")
 	}
+}
+
+func (a *agentClient) applyFullSync(payload json.RawMessage) (bool, string) {
+	var p agent.ConfigFullSyncPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return false, ""
+	}
+	material := make([]certstore.Material, 0, len(p.Certs))
+	for _, cert := range p.Certs {
+		material = append(material, certstore.Material{ID: cert.CertID, Pair: certstore.Pair{Certificate: cert.CertPEM, Key: cert.KeyPEM}})
+	}
+	root := envOr("POSTERNPROXY_CERT_RUNTIME_DIR", waf.RemoteRuntimeRoot)
+	config, keep, err := certstore.StageConfig(p.Config, material, root)
+	if err != nil {
+		log.Error().Err(err).Msg("stage required certificates")
+		return false, "Certificate staging failed"
+	}
+	if len(p.Ruleset) > 0 {
+		dir := waf.Dir(root)
+		files, err := rulesetFiles(p.Ruleset)
+		if err != nil {
+			log.Error().Err(err).Msg("reject waf ruleset")
+			return false, "Ruleset staging failed"
+		}
+		if err := waf.WriteFiles(dir, files); err != nil {
+			log.Error().Err(err).Msg("stage waf ruleset")
+			return false, "Ruleset staging failed"
+		}
+		config = waf.AlignConfig(config, dir)
+	}
+	config = waf.AlignLogPath(config, waf.AgentLogPath())
+	if err := a.caddyLoad(config); err != nil {
+		return false, err.Error()
+	}
+	// The config is live; probe the hosts it serves. Keep the manifest even if
+	// a later prune step fails — the certificates are serving.
+	a.targets = p.Targets
+	if err := certstore.PruneRuntime(root, keep); err != nil {
+		log.Error().Err(err).Msg("retire inactive certificates")
+		return false, "Certificate retirement failed"
+	}
+	if err := certstore.PruneLegacy(envOr("POSTERNPROXY_CERT_DIR", "/var/lib/posternproxy-agent/certs")); err != nil {
+		log.Error().Err(err).Msg("remove legacy certificate copies")
+		return false, "Legacy certificate cleanup failed"
+	}
+	return true, ""
+}
+
+func rulesetFiles(files []agent.RulesetFile) (map[string][]byte, error) {
+	out := make(map[string][]byte, len(files))
+	for _, file := range files {
+		if _, exists := out[file.Name]; exists {
+			return nil, fmt.Errorf("duplicate ruleset file")
+		}
+		out[file.Name] = file.Data
+	}
+	return out, nil
 }
 
 // sendAll reports the agent's heartbeat and the TLS and upstream status the
@@ -374,13 +408,15 @@ func (a *agentClient) sendUpstreamReport(conn *websocket.Conn) {
 	a.writeMessage(conn, msg)
 }
 
-func (a *agentClient) writeMessage(conn *websocket.Conn, msg agent.Message) {
+func (a *agentClient) writeMessage(conn *websocket.Conn, msg agent.Message) bool {
 	if err := conn.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		return
+		return false
 	}
 	if err := conn.WriteJSON(msg); err != nil {
 		log.Warn().Err(err).Str("kind", msg.Kind).Msg("write message")
+		return false
 	}
+	return true
 }
 
 // queryCaddyVersion reads the Server response header from the Caddy admin API.

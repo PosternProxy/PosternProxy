@@ -18,7 +18,7 @@ the Go toolchain off production. The build produces three **Linux** binaries:
 |---|---|
 | `posternproxy` | The controller (management UI + API, with the frontend embedded) |
 | `posternproxy-agent` | The remote agent |
-| `caddy` | A custom Caddy build with the L4, rate-limit, and legacy `http_ntlm` plugins |
+| `caddy` | A custom Caddy build with the L4, rate-limit, legacy `http_ntlm`, and Coraza WAF plugins |
 
 **Requirements:** Go 1.26+ and Node.js 20.19+ or 22.12+ (with npm).
 
@@ -66,9 +66,10 @@ Windows install path.
 1. Builds the Vue frontend (`npm ci && npm run build`) and embeds it into the
    controller binary via `go:embed`.
 2. Compiles the controller and agent as static binaries (`CGO_ENABLED=0`).
-3. Builds Caddy with `xcaddy`, adding the `caddy-l4`, `caddy-ratelimit`, and pinned `http_ntlm` plugins
+3. Builds Caddy with `xcaddy`, adding the `caddy-l4`, `caddy-ratelimit`, pinned `http_ntlm`, and `coraza-caddy` plugins
    (installing `xcaddy` on the build host if needed). `http_ntlm` comes from the Apache-2.0
    `github.com/PosternProxy/ntlm-transport` fork. It is a legacy transport, and IIS behavior is not verified.
+   `coraza-caddy` is the optional per-host WAF. The OWASP CRS files are embedded in the controller, not fetched at runtime.
 4. Writes SHA-256 checksums for the three binaries.
 
 The agent is included in every full build as a separate executable. It is not

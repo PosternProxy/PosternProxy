@@ -66,6 +66,9 @@ export interface ProxyHost {
   http_only: boolean
   // NTLM authentication passthrough. Older records omit it and mean false.
   ntlm_enabled: boolean
+  // Coraza WAF. Older records omit these and mean disabled, detection mode.
+  waf_enabled: boolean
+  waf_mode: 'detection' | 'blocking'
   // Custom error pages: map of status code string → HTML body string
   // e.g. { "404": "<html>...</html>", "502": "<html>...</html>" }
   error_pages: Record<string, string>

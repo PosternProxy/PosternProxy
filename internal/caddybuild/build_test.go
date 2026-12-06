@@ -3,10 +3,24 @@ package caddybuild
 import (
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/posternproxy/posternproxy/internal/waf"
 )
+
+func TestCRSPinMatchesVendoredRuleset(t *testing.T) {
+	match := regexp.MustCompile(`(?m)^CADDY_CRS_VERSION=([^\r\n]+)`).FindStringSubmatch(Script)
+	if len(match) != 2 || match[1] != waf.Version {
+		t.Fatalf("CADDY_CRS_VERSION = %q, vendored ruleset %s", match, waf.Version)
+	}
+	engine := regexp.MustCompile(`(?m)^CADDY_CORAZA_ENGINE_VERSION=([^\r\n]+)`).FindStringSubmatch(Script)
+	if len(engine) != 2 || engine[1] != waf.ConfigVersion {
+		t.Fatalf("CADDY_CORAZA_ENGINE_VERSION = %q, vendored base config %s", engine, waf.ConfigVersion)
+	}
+}
 
 func TestEmbeddedScriptUsesUnixLineEndings(t *testing.T) {
 	if strings.ContainsRune(Script, '\r') {
@@ -41,7 +55,7 @@ func TestEmbeddedScriptParsesAsBash(t *testing.T) {
 fixture_caddy() {
     case "$1" in
         version) printf '%s\n' "$CADDY_VERSION" ;;
-        list-modules) printf 'layer4 %s\nhttp.handlers.rate_limit %s\nhttp.reverse_proxy.transport.http_ntlm %s\n' "$CADDY_L4_VERSION" "$CADDY_RATELIMIT_VERSION" "$CADDY_NTLM_VERSION" ;;
+        list-modules) printf 'layer4 %s\nhttp.handlers.rate_limit %s\nhttp.reverse_proxy.transport.http_ntlm %s\nhttp.handlers.waf %s\n' "$CADDY_L4_VERSION" "$CADDY_RATELIMIT_VERSION" "$CADDY_NTLM_VERSION" "$CADDY_CORAZA_VERSION" ;;
         *) return 1 ;;
     esac
 }

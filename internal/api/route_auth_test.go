@@ -109,6 +109,7 @@ func authRegistry() []routeAuth {
 		{"DELETE", "/api/tokens/{id}", "/api/tokens/1", classAuthenticated},
 
 		{"GET", "/api/audit-log", "/api/audit-log", classAdmin},
+		{"GET", "/api/waf-events", "/api/waf-events", classAdmin},
 		{"GET", "/api/configuration", "/api/configuration", classAuthenticated},
 
 		{"GET", "/api/health/upstreams", "/api/health/upstreams", classAuthenticated},

@@ -7,6 +7,23 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Security includes a WAF Matches page for administrators. It lists recent
+  Coraza rule matches from the local server and from remote agents, with
+  filters for server and proxy host. Each row shows the time, server, proxy
+  host, rule ID, whether the request was logged or denied, and the request
+  host and path. Query strings, headers, and matched snippets stay on the
+  server that handled the request. The page is empty for a server that has
+  not reported. The audit log is unchanged, and the WAF remains off until an
+  administrator enables it on a host.
+
+- Proxy hosts can enable an optional Coraza WAF on the Security tab. It is off
+  by default. Detection logs matched OWASP CRS rule IDs in the Caddy log and
+  does not block; blocking denies requests the pinned ruleset marks. The
+  ruleset ships with the controller and is written on each server when
+  configuration is applied. TLS passthrough cannot be combined with the WAF.
+  There is no in-product ruleset update, paranoia control, or per-host
+  exclusion list. See the proxy-host WAF page.
+
 - Remote servers now report TLS and upstream status back to the controller, so
   the certificate badge and upstream-health indicator on the Proxy, Redirection
   and Parked (404) host pages show the same status whether a host runs on the

@@ -47,6 +47,13 @@ type ProxyHost struct {
 	// the column is absent from older rows and snapshots.
 	NTLMEnabled bool `json:"ntlm_enabled"`
 
+	// WAFEnabled turns on the Coraza handler for this host. It is off when
+	// the column is absent from older rows and snapshots.
+	WAFEnabled bool `json:"waf_enabled"`
+	// WAFMode is detection or blocking. Detection is the default and logs
+	// matched rule IDs without denying the request.
+	WAFMode string `json:"waf_mode"`
+
 	// Custom error pages: JSON map of status code string → HTML body.
 	// e.g. {"404":"<html>…</html>","502":"<html>…</html>"}
 	// Empty object {} means no custom pages configured.
@@ -132,6 +139,11 @@ type CreateProxyHostInput struct {
 
 	// NTLMEnabled selects the http_ntlm upstream transport.
 	NTLMEnabled bool `json:"ntlm_enabled"`
+
+	// WAFEnabled turns on the Coraza handler for this host.
+	WAFEnabled bool `json:"waf_enabled"`
+	// WAFMode is detection or blocking. Empty means detection.
+	WAFMode string `json:"waf_mode"`
 
 	// Custom error pages: JSON map of status code string → HTML body.
 	ErrorPages json.RawMessage `json:"error_pages"`

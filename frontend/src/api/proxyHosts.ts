@@ -40,6 +40,9 @@ export interface CreateProxyHostInput {
   http_only?: boolean
   // NTLM authentication passthrough. Omitted means false.
   ntlm_enabled?: boolean
+  // Coraza WAF. Omitted means disabled. Mode defaults to detection.
+  waf_enabled?: boolean
+  waf_mode?: 'detection' | 'blocking'
   // Custom error pages: map of status code string → HTML body
   error_pages?: Record<string, string>
   // Custom header injection rules

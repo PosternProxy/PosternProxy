@@ -31,7 +31,7 @@ The **Add / Edit Proxy Host** modal has the following tabs:
 | **SSL** | Certificate selection, HTTPS enforcement, HSTS |
 | **Locations** | Sub-path routing overrides |
 | **Health** | Active and passive health check settings |
-| **Security** | NTLM authentication passthrough, TLS passthrough, rate limiting |
+| **Security** | WAF, NTLM authentication passthrough, TLS passthrough, rate limiting |
 | **Errors** | Custom HTML for Caddy-generated 502/503 errors |
 | **Headers** | Request and response header injection |
 | **Advanced** | Raw Caddy JSON merged into the route |
@@ -76,6 +76,7 @@ for rejected changes or offline agents.
 - [Health Checks]({{< relref "/proxy-hosts/health-checks" >}})
 - [SSL / TLS]({{< relref "/proxy-hosts/ssl-tls" >}})
 - [Rate Limiting]({{< relref "/proxy-hosts/rate-limiting" >}})
+- [Web Application Firewall]({{< relref "/proxy-hosts/waf" >}})
 - [TLS Passthrough]({{< relref "/proxy-hosts/tls-passthrough" >}})
 - [Custom Error Pages]({{< relref "/proxy-hosts/custom-error-pages" >}})
 - [Custom Headers]({{< relref "/proxy-hosts/custom-headers" >}})

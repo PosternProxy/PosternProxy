@@ -37,11 +37,10 @@ For multi-server setups, remote servers run `posternproxy-agent`, which maintain
 
 ## Security model
 
-PosternProxy delegates TLS termination and routing to Caddy — it does not include a WAF. For threat filtering, put PosternProxy behind:
+PosternProxy delegates TLS termination and routing to Caddy. An optional per-host Coraza WAF (OWASP Core Rule Set) can be turned on from the proxy-host Security tab. It is off by default, inspects HTTP requests, and does not absorb volumetric attacks. For filtering beyond that, put PosternProxy behind:
 
 - **Cloudflare** (free tier) — WAF, bot protection, DDoS mitigation
 - **CrowdSec** with the [Caddy bouncer](https://github.com/crowdsecurity/cs-caddy-bouncer) — crowd-sourced IP reputation
-- **Coraza WAF** (`corazawaf/coraza-caddy`) — OWASP Core Rule Set in Go
 
 For internal / homelab use where hosts are not directly internet-exposed, no additional layer is typically needed.
 
