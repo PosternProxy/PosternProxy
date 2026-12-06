@@ -23,6 +23,8 @@ export interface Server {
   created_at: string
   updated_at: string
   caddy_version: string
+  agent_version: string
+  controller_version?: string
   uptime_seconds: number
   active_routes: number
   last_status_at: string | null

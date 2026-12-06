@@ -25,9 +25,14 @@ type Server struct {
 
 	// Health fields — persisted from agent status heartbeats.
 	CaddyVersion  string  `json:"caddy_version"`
+	AgentVersion  string  `json:"agent_version"`
 	UptimeSeconds int64   `json:"uptime_seconds"`
 	ActiveRoutes  int     `json:"active_routes"`
 	LastStatusAt  *string `json:"last_status_at"`
+
+	// ControllerVersion is populated at read-time for the local controller row
+	// only (the controller has no agent); it is never stored in the DB.
+	ControllerVersion string `json:"controller_version,omitempty"`
 
 	// DeploymentType controls how the agent is installed on a remote host.
 	// "systemd" uses the native SSH installer; "docker" uses docker run.

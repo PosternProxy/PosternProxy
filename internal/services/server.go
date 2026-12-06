@@ -65,6 +65,7 @@ func NewServerService(db *sql.DB, audit *AuditService, hub *agent.Hub, tokens *A
 func (s *ServerService) reconcileStatus(srv *models.Server) {
 	if srv.IsLocal {
 		srv.UptimeSeconds = int64(time.Since(s.startedAt).Seconds())
+		srv.ControllerVersion = s.version // the controller has no agent; show its own build here
 		srv.CaddyVersion = ""
 		if s.caddyBinPath != "" {
 			version, err := caddybuild.Version(s.caddyBinPath)
@@ -117,7 +118,7 @@ func (s *ServerService) List(ctx context.Context) ([]*models.Server, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, name, hostname, ssh_port, ssh_user, ssh_auth_method,
 		       agent_token_hash, status, provision_log, is_local, last_seen_at,
-		       created_at, updated_at, caddy_version, uptime_seconds, active_routes, last_status_at,
+		       created_at, updated_at, caddy_version, agent_version, uptime_seconds, active_routes, last_status_at,
 		       deployment_type, ssh_host_key, http2_enabled
 		FROM servers ORDER BY id`)
 	if err != nil {
@@ -141,7 +142,7 @@ func (s *ServerService) GetByID(ctx context.Context, id int64) (*models.Server, 
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, name, hostname, ssh_port, ssh_user, ssh_auth_method,
 		       agent_token_hash, status, provision_log, is_local, last_seen_at,
-		       created_at, updated_at, caddy_version, uptime_seconds, active_routes, last_status_at,
+		       created_at, updated_at, caddy_version, agent_version, uptime_seconds, active_routes, last_status_at,
 		       deployment_type, ssh_host_key, http2_enabled
 		FROM servers WHERE id = ?`, id)
 	srv, err := scanServerRow(row)
@@ -560,10 +561,10 @@ func (s *ServerService) UpdateFromStatus(ctx context.Context, serverID int64, p 
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE servers
 		SET status=CASE WHEN status='provisioning' THEN status ELSE 'online' END, last_seen_at=?, last_status_at=?,
-		    caddy_version=?, uptime_seconds=?, active_routes=?,
+		    caddy_version=?, agent_version=COALESCE(NULLIF(?,''), agent_version), uptime_seconds=?, active_routes=?,
 		    updated_at=datetime('now')
 		WHERE id=?`,
-		now, now, p.CaddyVersion, p.Uptime, p.ActiveRoutes, serverID); err != nil {
+		now, now, p.CaddyVersion, p.AgentVersion, p.Uptime, p.ActiveRoutes, serverID); err != nil {
 		log.Warn().Err(err).Int64("server_id", serverID).Msg("failed to persist agent heartbeat")
 	}
 }
@@ -630,7 +631,7 @@ func scanServerRow(row serverScanner) (*models.Server, error) {
 		&srv.ID, &srv.Name, &srv.Hostname, &srv.SSHPort, &srv.SSHUser,
 		&srv.SSHAuthMethod, &srv.AgentTokenHash, &srv.Status, &srv.ProvisionLog,
 		&srv.IsLocal, &srv.LastSeenAt, &srv.CreatedAt, &srv.UpdatedAt,
-		&srv.CaddyVersion, &srv.UptimeSeconds, &srv.ActiveRoutes, &srv.LastStatusAt,
+		&srv.CaddyVersion, &srv.AgentVersion, &srv.UptimeSeconds, &srv.ActiveRoutes, &srv.LastStatusAt,
 		&srv.DeploymentType, &srv.SSHHostKey, &http2,
 	)
 	srv.HTTP2Enabled = http2 == 1
