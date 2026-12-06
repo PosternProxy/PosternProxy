@@ -260,60 +260,140 @@ advanced-config escape hatch as the delivery mechanism; licensing-model changes.
 6. Validation-mode and validator-selection changes are admin-only and audited
    (actor, IP, before/after). The validator reference rejects self-reference and a
    disabled/non-existent server.
-7. `go run ./scripts/check` passes; the browser acceptance suite passes;
+7. `go run ./scripts/check` passes; `npm run test:e2e` (from `frontend/`) passes;
    `CHANGELOG.md` Unreleased updated for the user-facing change.
 
 ## Implementation guide
 
-Written so an implementer unfamiliar with the codebase can build this. Read
-`AGENTS.md` first; it governs everything below.
+This section is written for an implementer with **only** the repository and this
+document — no access to the discussion that produced it, and no prior familiarity
+with the codebase. This document is the single source of truth for the feature;
+where it is silent, follow the repository's own conventions, and do not infer
+intent from outside this spec.
+
+### Start here (reading order)
+
+1. `AGENTS.md` — governs everything below (checks, workflow, security, DRY, style).
+2. `CONTRIBUTING.md` — how a change moves through the project (spec → decision →
+   implement → check → PR).
+3. The decisions this feature extends: `docs/adr/0004-outbound-only-agent.md`,
+   `docs/adr/0009-certificate-isolation.md`,
+   `docs/adr/0008-config-reconciliation.md`, `docs/adr/0001-caddy-data-plane.md`.
+4. This spec, in full, before writing code.
 
 ### Ground rules (non-negotiable)
 
 - Work on a branch off `master`; never commit to `master`. Prepare the branch and
-  a draft PR description — a human opens every PR; agents do not.
+  a draft PR **description** — a human opens every PR; do not open or push PRs.
 - Keep this and any spec model-neutral and infra-neutral: address "the
-  implementer", name no AI model, use `example.com` and RFC 5737 ranges
-  (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) and private ranges for
-  internal examples. Redact real hosts, IPs and domains.
+  implementer", **name no AI model or vendor** in committed files, and use
+  `example.com` and RFC 5737 ranges (`192.0.2.0/24`, `198.51.100.0/24`,
+  `203.0.113.0/24`) plus private ranges for internal examples. Redact real hosts,
+  IPs and domains.
 - Agent-protocol, provisioning and certificate paths are high-security
   (ADR 0004, ADR 0009). Any change here gets extra scrutiny and preserves the
-  outbound-only model and the key-safe cert-writer contract.
-- Before claiming a phase done, run `go run ./scripts/check` and the browser
-  acceptance suite.
+  outbound-only model and the key-safe cert-writer contract. Never add an
+  agent-to-agent or controller-dials-in path.
+- Follow the `AGENTS.md` security standards: parameterized SQL only, encrypt
+  sensitive data at rest with the project's AES-256-GCM helpers, constant-time
+  secret comparison, no secrets in logs, audit every mutating/privileged action
+  (actor, IP, before/after), and declare each new route's auth class.
+
+### How to run the checks (exact commands)
+
+- Full gate (gofmt, vet, staticcheck, complexity/size limits, tests, gosec,
+  govulncheck, gitleaks, and the frontend type-check/lint/build/audit):
+  `go run ./scripts/check` — scope with `-go` or `-frontend`, add `-race` for the
+  Go race detector. This is the single command CI enforces; a green local run is
+  what CI checks.
+- Browser acceptance suite (Playwright, **not** part of `scripts/check`): from the
+  `frontend/` directory, `npm run test:e2e`.
+- The gate refuses to run on `master` with uncommitted changes — work on a branch.
+
+### Data model (concrete)
+
+Add two columns to the `servers` table in a new migration
+`internal/database/migrations/012_server_tls_validation.sql`, following the
+`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...` pattern in
+`007_server_trusted_proxies.sql` (SQLite requires a default on an added column):
+
+```sql
+-- TLS validation mode: 'self' (this server validates its own domains, the
+-- existing per-node behaviour) or 'remote' (a selected validator node answers
+-- the ACME challenge on this server's behalf). Existing rows default to 'self'.
+ALTER TABLE servers ADD COLUMN tls_validation_mode TEXT NOT NULL DEFAULT 'self';
+
+-- When tls_validation_mode = 'remote', the servers.id of the validator node;
+-- NULL in 'self' mode.
+ALTER TABLE servers ADD COLUMN validator_server_id INTEGER;
+```
+
+Mirror these on the `Server` struct in `internal/models/server.go` (e.g.
+`TLSValidationMode string` and `ValidatorServerID *int64`), as `007`'s trusted-
+proxy columns are mirrored there. Validation: `tls_validation_mode` ∈
+{`self`,`remote`}; a `remote` server must set `validator_server_id` to an enabled,
+existing, *other* server — reject self-reference and a validator that is itself in
+`remote` mode (no chaining in v1).
+
+### API and UI surface
+
+- The validation-mode fields extend the existing per-server update path — the same
+  admin-only surface that handles trusted proxies today (`TrustedProxyConfig` /
+  `TrustedProxyUpdate` in `internal/models/server.go` and the server handlers). A
+  per-server field on that route needs **no** new route.
+- Any genuinely new endpoint (e.g. trigger issuance, inspect issuance status) must
+  be registered with its auth class in `internal/api/route_auth_test.go`, or the
+  build fails. Model it admin-only (`RequireAdmin`).
+- UI: on the server's settings/Security area, a validation-mode control
+  (`self`/`remote`) and, for `remote`, a picker listing the other enabled servers.
+  State inline that the selected validator must be the public DNS target for these
+  hostnames. Vue 3 `<script setup>` + Composition API + Tailwind; reuse existing
+  composables and the central API error handling.
 
 ### Reference points in the code
 
 - `internal/caddy/config.go` — `BuildFullConfig`, the auto-HTTPS vs assigned-cert
   partition (`partitionProxyHosts`, `buildNormalProxyRoutes`) and `BuildTLSApp`.
-  The issued certificate enters as an assigned cert; add the transient
-  `:80` challenge-route builder here.
-- `internal/certstore/store.go` — `Save`, `StageRuntime`, `PruneRuntime`; add a
-  managed/ACME provenance marker and reuse the per-server staging and retirement.
-- `internal/agent/protocol.go`, `internal/agent/hub.go` — add the challenge-serve
-  message and reuse the cert-writer delivery; keep the channel outbound-only.
-- `internal/models/proxy_host.go` and the server model — add validation-mode and
-  validator fields and the serving-node CSR/key generation; `HTTPOnly` and
-  `CertificateID` show how TLS-shaping fields already thread through.
-- `internal/database/migrations/` — numbered `NNN_*.sql`; add columns with
-  defaults that leave existing servers in `self`.
-- `internal/api/handlers/certificates.go` and `route_auth_test.go` — issuance
-  status/trigger endpoints (if added) must declare an auth class.
+  A centrally-issued certificate enters as an **assigned** cert on the serving
+  node, with that host excluded from local auto-HTTPS. Add a new, scoped `:80`
+  challenge-route builder for the validator (host matcher +
+  `/.well-known/acme-challenge/*` → static key-authorization response).
+- `internal/certstore/store.go` — `Save`, `StageRuntime`, `PruneRuntime`; reuse the
+  per-server staging/retirement and add a provenance marker distinguishing a
+  **managed (ACME-issued)** entry from an uploaded custom one so renewal and
+  retirement can target it.
+- `internal/agent/protocol.go`, `internal/agent/hub.go` — add a controller→agent
+  "serve this challenge token" message for the validator, and reuse the existing
+  cert-writer delivery for the serving node. Outbound-only; high-security review.
+- `internal/models/server.go` — the validation-mode/validator fields (above).
+- `internal/models/proxy_host.go` — `HTTPOnly` and `CertificateID` show how
+  TLS-shaping fields already thread through generation; the serving-node key/CSR
+  generation attaches to the host's issuance.
+- Controller ACME client — **new**. Reuse the ACME libraries already pulled in via
+  the pinned Caddy build (CertMagic / `acmez`) rather than adding a second ACME
+  stack, and use their bring-your-own-CSR finalize path so the serving node's key
+  never leaves it. Do not weaken the pinned-build contract (ADR 0006) if the build
+  graph changes.
+- `internal/api/handlers/certificates.go` + `internal/api/route_auth_test.go` —
+  issuance status/trigger endpoints, if added, declare an auth class.
 
 ### Candidate ADRs
 
+Record these under `docs/adr/` (status **Proposed** until validated), model-neutral:
+
 1. **Validator / serving role decoupling and controller-orchestrated issuance** —
-   records that certificates may be validated by a different node than serves them,
-   that issuance routes through the controller (never agent-to-agent), and that the
-   serving node holds its own key (BYO-CSR). Extends ADR 0004 and ADR 0009.
+   certificates may be validated by a different node than serves them; issuance
+   routes through the controller (never agent-to-agent); the serving node holds
+   its own key (BYO-CSR). Extends ADR 0004 and ADR 0009.
 2. **Validation-mode model** — the per-server `self`/`remote` enum and the forward
    path to DNS-01 as an added variant.
 
 ### Definition of done
 
-Acceptance criteria met; `go run ./scripts/check` and the browser acceptance suite
-green; `CHANGELOG.md` Unreleased updated; ADRs recorded; branch pushed with a draft
-PR description for a human to open.
+Acceptance criteria met; `go run ./scripts/check` green and `npm run test:e2e`
+(from `frontend/`) green; `CHANGELOG.md` Unreleased updated for the user-facing
+change; ADRs recorded; branch pushed with a draft PR description for a human to
+open.
 
 ## Evidence limits
 
