@@ -156,7 +156,7 @@ func TestValidateACMEChallenge(t *testing.T) {
 		in      ACMEChallenge
 		wantErr bool
 	}{
-		{"valid", ACMEChallenge{Host: "app.example.com", Token: "tok_A-1", KeyAuth: "tok_A-1.thumb"}, false},
+		{"valid", ACMEChallenge{Host: "app.example.com", Token: "A-_1", KeyAuth: "A-_1.def"}, false},
 		{"wildcard host rejected", ACMEChallenge{Host: "*.example.com", Token: "abc", KeyAuth: "abc.def"}, true},
 		{"path traversal token rejected", ACMEChallenge{Host: "app.example.com", Token: "../etc", KeyAuth: "a.b"}, true},
 		{"empty keyauth rejected", ACMEChallenge{Host: "app.example.com", Token: "abc", KeyAuth: ""}, true},
