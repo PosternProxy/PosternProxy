@@ -67,3 +67,7 @@ __pycache__/
 # Internal/private docs
 docs/sales-email-template.md
 
+
+# Extracted bundle used by docker/Dockerfile.release
+/release-bundle/
+/release/

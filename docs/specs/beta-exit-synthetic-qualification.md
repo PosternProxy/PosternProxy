@@ -120,7 +120,7 @@ existing real-environment tooling on the rebased final candidate:
 `scripts/qualify-native-controller.py`, `scripts/qualify-native-agent.py`, the
 Windows service smoke harness, the Docker qualification workflow, and the
 tagged-release workflow that already gates draft creation on them. Add one fresh
-supported-VM install / reinstall / restart pass. This is the item that actually
+supported-VM install / reinstall / restart pass with `scripts/qualify-fresh-vm.py`. This is the item that actually
 stands between the candidate and exit.
 
 ## Acceptance criteria
@@ -165,7 +165,7 @@ bump. Windows 11 for all checks; Linux runs used WSL 2 Ubuntu 22.04 with Go
 | 3. Multi-server churn | Pass | Four agents, controller restart; no nonconvergence or bleed |
 | 4. Populated upgrade | Pass | `internal/app/populated_upgrade_test.go` |
 | 5. NTLM affinity | Pass | `internal/caddy/ntlm_affinity_acceptance_test.go`, with a negative control, on the pinned Caddy |
-| 6. Packaging | Not run | Needs release workflows and disposable hosts |
+| 6. Packaging | Partial | Fresh-VM script passed on a cleared Ubuntu 24.04 VM (below); release workflow not run |
 
 Growth per settled cycle after the controller restart (heap and DOM cover the
 whole run):
@@ -193,3 +193,18 @@ and then hold: 277-278 for the last 68 of the 3600 s run's 76 samples.
 On Linux, controller RSS grew 0.9 MiB in total and open file descriptors did not
 change. Windows stops agents by forced termination, so graceful agent shutdown is
 exercised only in the Linux run. Neither platform has had an overnight run.
+
+### Fresh-VM install
+
+`scripts/qualify-fresh-vm.py` passed all phases on an Ubuntu 24.04 amd64 test VM
+with one vCPU and 458 MiB of memory: bundle and content checksums, install with
+OS packages (fail2ban installed by the installer), printed login, private files,
+no password in the service log, a proxy host serving real traffic through Caddy,
+reinstall, service restart, and after a reboot, enabled services with the same
+login, host and traffic.
+
+Limits: the bundle was built locally from `38e693b` (version `v0.0.0-freshvm`),
+not by the release workflow. The VM was not a new image: an earlier PosternProxy
+install, its users, settings files and fail2ban were removed first, and Docker
+and unattended-upgrades remained. Only amd64 was run. The first attempt found
+that the script misread `hash *name` checksum lines; it now accepts both forms.

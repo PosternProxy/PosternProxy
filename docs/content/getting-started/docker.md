@@ -13,6 +13,8 @@ publishes a qualified GitHub release:
 | `ghcr.io/posternproxy/posternproxy` | Controller with the built-in Caddy build and embedded UI |
 | `ghcr.io/posternproxy/posternproxy-agent` | Remote agent for multi-server setups |
 
+The images contain the same checksummed `posternproxy`, `posternproxy-agent` and
+`caddy` binaries as that release's `posternproxy-linux-<arch>.tar.gz` bundle.
 Both images bundle the pinned Caddy build with the `caddy-l4`,
 `caddy-ratelimit`, `http_ntlm`, and `coraza-caddy` plugins, so no separate Caddy install is required. `http_ntlm` is a legacy transport. IIS behavior is not verified. The Coraza module stays idle until a proxy host enables the WAF. The manifests
 are multi-architecture; Docker pulls the variant matching your host.

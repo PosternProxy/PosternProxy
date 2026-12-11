@@ -82,8 +82,15 @@ before starting the agent Compose service.
 
 ### Deploy from release binaries
 
+Download a bundle from the [releases page](https://github.com/PosternProxy/PosternProxy/releases). Current releases
+are prereleases, so name the tag rather than using `releases/latest`:
+
 ```bash
 # For Linux amd64 (use the arm64 archive on ARM servers):
+VERSION=vX.Y.Z
+curl -fLO "https://github.com/PosternProxy/PosternProxy/releases/download/$VERSION/posternproxy-linux-amd64.tar.gz"
+curl -fLO "https://github.com/PosternProxy/PosternProxy/releases/download/$VERSION/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
 tar -xzf posternproxy-linux-amd64.tar.gz
 chmod +x posternproxy
 sudo ./posternproxy install --assets-dir .

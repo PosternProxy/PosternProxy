@@ -2,6 +2,11 @@ name: Docker qualification
 
 on:
   workflow_call:
+    inputs:
+      use-release-bundle:
+        description: Build images from the calling workflow's release-linux-<arch> artifact
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -22,12 +27,34 @@ jobs:
       RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-test' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: inputs.use-release-bundle
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: release
       - uses: actions/setup-go@v5
+        if: ${{ !inputs.use-release-bundle }}
         with:
           go-version-file: go.mod
-      - name: Build images on their native architecture
+      - uses: actions/setup-node@v4
+        if: ${{ !inputs.use-release-bundle }}
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the native Linux bundle
+        if: ${{ !inputs.use-release-bundle }}
+        env:
+          POSTERNPROXY_BUILD_VERSION: ${{ env.RELEASE_VERSION }}
         run: |
-          docker build -f docker/Dockerfile --build-arg VERSION="$RELEASE_VERSION" -t posternproxy-smoke-controller .
-          docker build -f docker/Dockerfile.agent --build-arg VERSION="$RELEASE_VERSION" -t posternproxy-smoke-agent .
+          bash scripts/build.sh
+          mkdir release
+          tar -czf "release/posternproxy-linux-${{ matrix.arch }}.tar.gz" posternproxy posternproxy-agent caddy checksums.txt
+      - name: Build images from the bundle binaries
+        run: |
+          mkdir release-bundle
+          tar -xzf "release/posternproxy-linux-${{ matrix.arch }}.tar.gz" -C release-bundle
+          docker build -f docker/Dockerfile.release --target controller -t posternproxy-smoke-controller .
+          docker build -f docker/Dockerfile.release --target agent -t posternproxy-smoke-agent .
       - name: Qualify Compose, enrollment, TLS, persistent storage and restart recovery
         run: python3 scripts/docker-smoke.py --controller-image posternproxy-smoke-controller --agent-image posternproxy-smoke-agent --version "$RELEASE_VERSION"

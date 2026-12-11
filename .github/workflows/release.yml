@@ -127,7 +127,10 @@ jobs:
           path: release/*
 
   docker:
+    needs: linux
     uses: ./.github/workflows/docker-qualification.yml
+    with:
+      use-release-bundle: true
 
   package:
     if: github.event_name == 'push'
