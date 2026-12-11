@@ -3,6 +3,9 @@ package caddy
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/posternproxy/posternproxy/internal/models"
 )
@@ -100,9 +103,7 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build acme challenge routes: %w", err)
 	}
-	if len(challengeRoutes) > 0 {
-		http80Routes = append(challengeRoutes, http80Routes...)
-	}
+	http80Routes = append(challengeRoutes, http80Routes...)
 
 	// --- Assemble apps ---
 	apps := make(map[string]json.RawMessage)
@@ -129,15 +130,10 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 	httpApp := &HTTPApp{
 		Servers: map[string]*HTTPServer{
 			"https": {
-				Listen: httpsListen,
-				Routes: httpRoutes,
-				Errors: serverErrors,
-				// We own the :80 server (direct-serve + redirect catch-all), so
-				// keep Caddy from adding its own competing HTTP→HTTPS redirects.
-				AutomaticHTTPS: &AutoHTTPS{
-					DisableRedirects:    true,
-					DisableCertificates: in.DisableAutoHTTPSCerts,
-				},
+				Listen:         httpsListen,
+				Routes:         httpRoutes,
+				Errors:         serverErrors,
+				AutomaticHTTPS: buildAutoHTTPS(in, httpRoutes),
 			},
 			"http": {
 				Listen: []string{":80"},
@@ -216,6 +212,36 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		Logging: logging,
 		Apps:    apps,
 	}, nil
+}
+
+// buildAutoHTTPS returns the :443 server's automatic HTTPS policy. Redirects stay
+// off because the :80 server is ours (direct-serve + redirect catch-all) and
+// Caddy's own would compete with it.
+func buildAutoHTTPS(in *BuildInput, httpsRoutes []*Route) *AutoHTTPS {
+	policy := &AutoHTTPS{DisableRedirects: true}
+	if !in.DisableAutoHTTPSCerts {
+		return policy
+	}
+	if len(in.HandoverDomains) == 0 {
+		policy.DisableCertificates = true
+		return policy
+	}
+	handover := make(map[string]bool, len(in.HandoverDomains))
+	for _, domain := range in.HandoverDomains {
+		handover[strings.ToLower(domain)] = true
+	}
+	skip := make(map[string]bool)
+	for _, route := range httpsRoutes {
+		for _, match := range route.Match {
+			for _, host := range match.Host {
+				if !handover[strings.ToLower(host)] {
+					skip[host] = true
+				}
+			}
+		}
+	}
+	policy.SkipCertificates = slices.Sorted(maps.Keys(skip))
+	return policy
 }
 
 // buildStreamL4Servers adds the Layer-4 servers for every enabled stream host
@@ -405,6 +431,9 @@ type BuildInput struct {
 	// DisableAutoHTTPSCerts is true for servers in remote TLS validation mode so
 	// Caddy serves controller-delivered certificates and never runs local ACME.
 	DisableAutoHTTPSCerts bool
+	// HandoverDomains are hosts on a remote-validation server that Caddy keeps
+	// serving with its own certificate until a managed one has been issued.
+	HandoverDomains []string
 	// AgentCertDir is set for remote servers. When non-empty, BuildTLSApp uses
 	// predictable agent-side paths instead of the controller's local file paths.
 	AgentCertDir string

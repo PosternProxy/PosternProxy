@@ -122,6 +122,17 @@ func (s *CaddySyncService) loadActiveManagedCerts(ctx context.Context, serverID 
 	return out, rows.Err()
 }
 
+func hostedHandoverDomains(raw string, input *caddy.BuildInput) []string {
+	hosted := collectRemoteManagedDomains(input)
+	var out []string
+	for _, d := range normalizeDomainList(raw) {
+		if hosted[d] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 func parseManagedDomains(raw, fallback string) []string {
 	var domains []string
 	if raw != "" {

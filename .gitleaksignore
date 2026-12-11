@@ -1,0 +1,3 @@
+# Placeholder ACME key authorization in a test fixture, since replaced.
+31ff7a4b360756d926b7409359b152398bad6c86:internal/caddy/acme_challenge_test.go:generic-api-key:159
+537902583960500ee459ad03c6b51d04598f7838:internal/caddy/acme_challenge_test.go:generic-api-key:159

@@ -1,7 +1,7 @@
 # Distributed certificate manager: validator and serving roles decoupled
 
-- **Status:** Accepted direction (scoping). No code yet. The owner has set the
-  first-version decisions recorded below. The feature lets one node complete a
+- **Status:** Built; not yet exercised end to end against a public ACME server.
+  ADRs 0017 and 0018 stay Proposed until the owner accepts them. The feature lets one node complete a
   Let's Encrypt challenge on behalf of another node that cannot be validated
   directly, so internal / split-horizon-DNS deployments can run managed TLS
   without every proxy holding a direct, inbound-reachable path to the public ACME
@@ -246,7 +246,9 @@ advanced-config escape hatch as the delivery mechanism; licensing-model changes.
 2. For a `remote` server with a selected validator, the controller completes an
    HTTP-01 order using the validator as responder and installs the resulting
    certificate on the serving node; the serving node serves it and never contacts
-   the ACME endpoint itself.
+   the ACME endpoint itself. Exception: when a live server is switched to `remote`,
+   each already-hosted domain stays on Caddy's own certificate management until its
+   managed certificate is issued, so the switch does not interrupt HTTPS.
 3. The serving node's private key is generated on the serving node and is never
    present on the validator or persisted unencrypted off the serving node; the
    controller handles only the CSR and the signed chain (asserted by test and by
@@ -258,8 +260,8 @@ advanced-config escape hatch as the delivery mechanism; licensing-model changes.
    current certificate keeps serving and the controller surfaces a
    validator-unreachable / renewal-pending warning.
 6. Validation-mode and validator-selection changes are admin-only and audited
-   (actor, IP, before/after). The validator reference rejects self-reference and a
-   disabled/non-existent server.
+   (actor, IP, before/after). The validator reference rejects self-reference, a
+   chained validator and a non-existent server. (Servers have no disabled state.)
 7. `go run ./scripts/check` passes; `npm run test:e2e` (from `frontend/`) passes;
    `CHANGELOG.md` Unreleased updated for the user-facing change.
 

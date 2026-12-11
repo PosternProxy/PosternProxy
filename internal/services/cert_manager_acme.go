@@ -128,11 +128,27 @@ func (s *CertManagerService) issueDomain(ctx context.Context, srv, validator man
 	); err != nil {
 		return fmt.Errorf("persist issued managed certificate: %w", err)
 	}
+	if err := s.completeHandover(ctx, srv.id, string(issuedJSON)); err != nil {
+		return err
+	}
 
 	if s.syncSvc != nil {
 		if err := s.syncSvc.SyncServer(ctx, srv.id); err != nil {
 			log.Warn().Err(err).Int64("server_id", srv.id).Strs("domains", domains).Msg("managed certificate issued; sync to serving node pending")
 		}
+	}
+	return nil
+}
+
+// completeHandover stops Caddy managing its own certificates for domains that now
+// have a managed one.
+func (s *CertManagerService) completeHandover(ctx context.Context, serverID int64, issuedJSON string) error {
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE servers SET tls_handover_domains = (
+			SELECT json_group_array(value) FROM json_each(servers.tls_handover_domains)
+			WHERE value NOT IN (SELECT value FROM json_each(?)))
+		WHERE id = ?`, issuedJSON, serverID); err != nil {
+		return fmt.Errorf("complete TLS handover: %w", err)
 	}
 	return nil
 }

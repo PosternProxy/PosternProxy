@@ -413,10 +413,17 @@ func (s *CertManagerService) reconcileRemoteServer(ctx context.Context, srv mana
 		}
 	}
 
+	current := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		current[t.subjectKey] = true
+	}
 	var firstErr error
 	for _, mc := range rows {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if !current[mc.SubjectKey] {
+			continue
 		}
 		if !s.needsAction(mc, force) {
 			s.refreshARIIfDue(ctx, mc)
@@ -434,8 +441,8 @@ func (s *CertManagerService) reconcileRemoteServer(ctx context.Context, srv mana
 	return firstErr
 }
 
-func (s *CertManagerService) loadServerManagedTargets(ctx context.Context, srv managedServerInfo) ([]managedTarget, error) {
-	rows, err := s.db.QueryContext(ctx, `
+// acmeHostsQuery selects the hosts on one server that need an ACME certificate.
+const acmeHostsQuery = `
 		SELECT 'proxy_host', id, domain_names FROM proxy_hosts
 		WHERE enabled=1 AND server_id=? AND tls_passthrough=0 AND http_only=0 AND ssl_forced=1 AND certificate_id IS NULL
 		UNION ALL
@@ -443,8 +450,10 @@ func (s *CertManagerService) loadServerManagedTargets(ctx context.Context, srv m
 		WHERE enabled=1 AND server_id=? AND ssl_forced=1 AND certificate_id IS NULL
 		UNION ALL
 		SELECT 'dead_host', id, domain_names FROM dead_hosts
-		WHERE enabled=1 AND server_id=? AND http_only=0 AND certificate_id IS NULL`,
-		srv.id, srv.id, srv.id)
+		WHERE enabled=1 AND server_id=? AND http_only=0 AND certificate_id IS NULL`
+
+func (s *CertManagerService) loadServerManagedTargets(ctx context.Context, srv managedServerInfo) ([]managedTarget, error) {
+	rows, err := s.db.QueryContext(ctx, acmeHostsQuery, srv.id, srv.id, srv.id)
 	if err != nil {
 		return nil, err
 	}
@@ -548,13 +557,38 @@ func (s *CertManagerService) syncManagedRows(ctx context.Context, serverID int64
 		return err
 	}
 	for _, mc := range existing {
-		if !keep[mc.SubjectKey] {
+		if !keep[mc.SubjectKey] && !s.stillNeeded(mc, existing, targets) {
 			if _, err := s.db.ExecContext(ctx, `DELETE FROM managed_certificates WHERE id = ?`, mc.ID); err != nil {
 				return fmt.Errorf("retire managed certificate row: %w", err)
 			}
 		}
 	}
 	return nil
+}
+
+// stillNeeded reports whether a certificate whose subject is gone (a grouping
+// change or a recreated host) is the only valid one covering a hosted domain.
+// Such rows keep serving, unrenewed, until a replacement has been issued.
+func (s *CertManagerService) stillNeeded(mc *models.ManagedCertificate, rows []*models.ManagedCertificate, targets []managedTarget) bool {
+	if !s.hasValidExistingCert(mc) {
+		return false
+	}
+	uncovered := make(map[string]bool)
+	current := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		current[t.subjectKey] = true
+		for _, d := range t.domains {
+			uncovered[d] = true
+		}
+	}
+	for _, row := range rows {
+		if current[row.SubjectKey] && s.hasValidExistingCert(row) {
+			for _, d := range row.IssuedDomains {
+				delete(uncovered, d)
+			}
+		}
+	}
+	return anyDomainHosted(mc.IssuedDomains, uncovered)
 }
 
 func (s *CertManagerService) loadServerManagedRows(ctx context.Context, serverID int64) ([]*models.ManagedCertificate, error) {

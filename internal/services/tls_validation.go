@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -75,10 +76,19 @@ func (s *ServerService) SetTLSValidation(ctx context.Context, callerID *int64, i
 		return fmt.Errorf("tls_validation_mode must be %q or %q", models.TLSValidationModeSelf, models.TLSValidationModeRemote)
 	}
 
+	handover := "[]"
+	if mode == models.TLSValidationModeRemote && existing.TLSValidationMode == models.TLSValidationModeSelf {
+		if handover, err = s.acmeDomains(ctx, id); err != nil {
+			return err
+		}
+	}
+	stayingRemote := mode == models.TLSValidationModeRemote && existing.TLSValidationMode == mode
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE servers
-		SET tls_validation_mode = ?, validator_server_id = ?, tls_cert_grouping = ?, updated_at = datetime('now')
-		WHERE id = ?`, mode, validatorID, grouping, id); err != nil {
+		SET tls_validation_mode = ?, validator_server_id = ?, tls_cert_grouping = ?,
+		    tls_handover_domains = CASE WHEN ? THEN tls_handover_domains ELSE ? END,
+		    updated_at = datetime('now')
+		WHERE id = ?`, mode, validatorID, grouping, stayingRemote, handover, id); err != nil {
 		return fmt.Errorf("update tls validation settings: %w", err)
 	}
 
@@ -95,6 +105,30 @@ func (s *ServerService) SetTLSValidation(ctx context.Context, callerID *int64, i
 		},
 	}, ip)
 	return nil
+}
+
+// acmeDomains returns the JSON list of domains whose certificates Caddy manages
+// itself on a self-validating server.
+func (s *ServerService) acmeDomains(ctx context.Context, id int64) (string, error) {
+	rows, err := s.db.QueryContext(ctx, acmeHostsQuery, id, id, id)
+	if err != nil {
+		return "", fmt.Errorf("read hosted domains: %w", err)
+	}
+	defer rows.Close()
+	domains := []string{}
+	for rows.Next() {
+		var kind, raw string
+		var hostID int64
+		if err := rows.Scan(&kind, &hostID, &raw); err != nil {
+			return "", err
+		}
+		domains = append(domains, normalizeDomainList(raw)...)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	blob, err := json.Marshal(domains)
+	return string(blob), err
 }
 
 func (s *ServerService) hasValidatorDependents(ctx context.Context, validatorID int64) (bool, error) {

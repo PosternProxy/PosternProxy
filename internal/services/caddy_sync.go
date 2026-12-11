@@ -363,10 +363,10 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 	}
 
 	http2Enabled := 1
-	var trustedProxiesJSON, clientIPHeader, tlsValidationMode string
+	var trustedProxiesJSON, clientIPHeader, tlsValidationMode, handoverJSON string
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT http2_enabled, trusted_proxies, client_ip_header, tls_validation_mode FROM servers WHERE id = ?`, serverID,
-	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader, &tlsValidationMode); err != nil {
+		`SELECT http2_enabled, trusted_proxies, client_ip_header, tls_validation_mode, tls_handover_domains FROM servers WHERE id = ?`, serverID,
+	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader, &tlsValidationMode, &handoverJSON); err != nil {
 		return nil, fmt.Errorf("load server settings: %w", err)
 	}
 	var trustedProxies []string
@@ -398,6 +398,7 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 			return nil, fmt.Errorf("load managed certificates: %w", err)
 		}
 		input.ManagedCertificates = managed
+		input.HandoverDomains = hostedHandoverDomains(handoverJSON, input)
 	}
 	return input, nil
 }

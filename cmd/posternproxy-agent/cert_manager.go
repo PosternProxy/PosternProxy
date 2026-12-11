@@ -209,7 +209,9 @@ func (a *agentClient) handleACMEChallenge(raw json.RawMessage) error {
 			return fmt.Errorf("marshal challenge route: %w", err)
 		}
 		_ = a.caddyDeleteByID(route.ID)
-		return a.caddyRequest(http.MethodPost, "/config/apps/http/servers/http/routes/0", routeJSON)
+		// Caddy's admin API appends on POST whatever the index; only PUT inserts,
+		// and the route must precede the :80 HTTPS redirect catch-all.
+		return a.caddyRequest(http.MethodPut, "/config/apps/http/servers/http/routes/0", routeJSON)
 	case "clean":
 		if err := caddy.ValidateACMEToken(p.Token); err != nil {
 			return err

@@ -156,7 +156,7 @@ func TestValidateACMEChallenge(t *testing.T) {
 		in      ACMEChallenge
 		wantErr bool
 	}{
-		{"valid", ACMEChallenge{Host: "app.example.com", Token: "abc_123-XYZ", KeyAuth: "abc_123-XYZ.thumb_9"}, false},
+		{"valid", ACMEChallenge{Host: "app.example.com", Token: "tok_A-1", KeyAuth: "tok_A-1.thumb"}, false},
 		{"wildcard host rejected", ACMEChallenge{Host: "*.example.com", Token: "abc", KeyAuth: "abc.def"}, true},
 		{"path traversal token rejected", ACMEChallenge{Host: "app.example.com", Token: "../etc", KeyAuth: "a.b"}, true},
 		{"empty keyauth rejected", ACMEChallenge{Host: "app.example.com", Token: "abc", KeyAuth: ""}, true},
@@ -169,5 +169,28 @@ func TestValidateACMEChallenge(t *testing.T) {
 				t.Fatalf("ValidateACMEChallenge(%+v) err=%v wantErr=%v", tc.in, err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestBuildFullConfig_HandoverKeepsLocalCertsForExistingDomainsOnly(t *testing.T) {
+	existing := testProxyHost("existing.example.com")
+	existing.SSLForced = true
+	added := testProxyHost("added.example.com")
+	added.SSLForced = true
+
+	cfg, err := BuildFullConfig(&BuildInput{
+		ProxyHosts:            []models.ProxyHost{existing, added},
+		DisableAutoHTTPSCerts: true,
+		HandoverDomains:       []string{"existing.example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := httpServers(t, cfg)["https"].AutomaticHTTPS
+	if policy.DisableCertificates {
+		t.Fatal("handover must keep Caddy managing the existing domain's certificate")
+	}
+	if len(policy.SkipCertificates) != 1 || policy.SkipCertificates[0] != "added.example.com" {
+		t.Fatalf("skip_certificates = %v, want only the added domain", policy.SkipCertificates)
 	}
 }

@@ -285,7 +285,6 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	}
 }
 
-
 func rulesetFiles(files []agent.RulesetFile) (map[string][]byte, error) {
 	out := make(map[string][]byte, len(files))
 	for _, file := range files {

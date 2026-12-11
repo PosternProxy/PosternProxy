@@ -210,7 +210,8 @@ async function save() {
               <strong class="font-semibold">Public DNS requirement:</strong> The selected validator
               must be the public DNS target for these hostnames (for example via a wildcard external
               record such as <code class="font-mono">*.example.com</code> pointing at the validator
-              edge node). Private keys are generated and kept only on this serving node.
+              edge node). Private keys are generated and kept only on this serving node. Sites already
+              using HTTPS keep their current certificate until the new one is issued.
             </div>
           </div>
         </div>

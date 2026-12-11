@@ -62,6 +62,9 @@ type AutoHTTPS struct {
 	// ACME locally. Used when a server is in remote validation mode so the
 	// serving node only presents certificates delivered by the controller.
 	DisableCertificates bool `json:"disable_certificates,omitempty"`
+	// SkipCertificates names hosts Caddy must not manage certificates for while
+	// it keeps managing the rest.
+	SkipCertificates []string `json:"skip_certificates,omitempty"`
 }
 
 // Route is a single route entry.

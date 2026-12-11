@@ -7,7 +7,6 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 - The Servers dashboard now shows each server's agent version and, for the local
   controller row, the controller version, alongside the Caddy version. Remote
   agents report their own build version on the heartbeat, and the remote Caddy
@@ -33,7 +32,7 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   configuration is applied. TLS passthrough cannot be combined with the WAF.
   There is no in-product ruleset update, paranoia control, or per-host
   exclusion list. See the proxy-host WAF page.
-=======
+
 - Add a distributed certificate manager that decouples ACME HTTP-01 validation
   from TLS serving for split-horizon-DNS and internal multi-server topologies.
   Each server now has a `tls_validation_mode` (`self` by default, or `remote`
@@ -63,8 +62,10 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   deactivation of leftover authorizations on failed multi-SAN orders, pending
   CSR/key reuse across retries, and RFC 9773 ARI `renewalInfo` polling +
   `replaces` renewal orders). Servers left in `self` mode produce byte-identical
-  generated config and trigger zero controller ACME activity.
->>>>>>> 5379025 (Implement distributed certificate manager (validator/serving split, BYO-CSR))
+  generated config and trigger zero controller ACME activity. Switching a live
+  server to `remote` keeps each existing site on its current Caddy-managed
+  certificate until its managed certificate is issued, and changing the
+  certificate grouping keeps the old certificates serving until then too.
 
 - Remote servers now report TLS and upstream status back to the controller, so
   the certificate badge and upstream-health indicator on the Proxy, Redirection
