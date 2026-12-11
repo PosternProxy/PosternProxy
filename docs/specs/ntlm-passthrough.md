@@ -54,7 +54,7 @@ not copied production logic.
 | Build contract | AC5 | `internal/caddybuild/*` fixtures | `0ea37ed` | pass |
 | Fail-closed apply | AC6 | `internal/services/ntlm_apply_test.go` | `0ea37ed` | pass |
 | Fork concurrency | — | fork `ntlm_test.go` | `66b6501` | `-race` clean (reproduced) |
-| IIS end-to-end | AC7–AC11 | owner manual testing; automated IIS cases not written | exact tested build not supplied | authentication and exercised failure/recovery passed per owner; concurrency and sustained behavior remain unverified |
+| IIS end-to-end | AC7–AC11 | owner manual testing; automated IIS cases not written | exact tested build not supplied | authentication and exercised failure/recovery passed per owner; concurrency and sustained behavior remain unverified on IIS; synthetic connection affinity is covered by `internal/caddy/ntlm_affinity_acceptance_test.go` |
 
 See [../evidence/0013-ntlm-passthrough.md](../evidence/0013-ntlm-passthrough.md) for commands and results.
 

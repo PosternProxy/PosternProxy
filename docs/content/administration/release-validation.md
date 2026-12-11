@@ -86,7 +86,10 @@ The acceptance fixtures build configuration using the production
 translator, launches an isolated native Caddy on temporary ports, and checks HTTP
 proxy traffic, a rate-limit rejection, and TCP forwarding. It checks the binary's
 embedded dependency versions, including the pinned `http_ntlm` module. Those
-traffic checks do not exercise NTLM passthrough. Missing or incompatible binaries fail the test.
+traffic checks do not exercise NTLM passthrough. A separate fixture drives
+concurrent synthetic NTLM users and anonymous requests from one address through
+the pinned Caddy, and checks that no upstream connection carries two identities.
+It does not involve IIS or Extended Protection. Missing or incompatible binaries fail the test.
 The additional service acceptance fixture runs two real outbound agents against
 two native Caddy processes, proves host and ACL traffic changes, saves an offline
 edit, reopens the controller database on restart, and verifies convergence and
@@ -159,8 +162,10 @@ budgets and the `soak-summary.json` result location.
 
 The soak repeatedly configures hosts through the UI, checks persisted state,
 acknowledged revisions and the configuration sent to the outbound agent, and
-exercises rejection/retry and disconnected edits. It measures controller and
-browser resources. Its Caddy admin fixture does not proxy traffic or validate
+exercises rejection/retry and disconnected edits across four independently
+interrupted agents and one controller restart. It crosses access-token expiry,
+checks that no agent receives another's host, and measures controller and
+browser resource growth, both absolute and per cycle. Its Caddy admin fixture does not proxy traffic or validate
 NTLM; real-Caddy acceptance remains a separate check. A short smoke result does
 not establish that a full-duration observation passed.
 

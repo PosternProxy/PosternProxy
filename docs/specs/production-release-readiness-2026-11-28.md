@@ -36,6 +36,9 @@ packages or establish a full-duration sustained pass.
 
 ## Remaining release evidence
 
+Automated coverage added since this note, and what it leaves open, is recorded in
+`beta-exit-synthetic-qualification.md` under Evidence.
+
 - Concurrent distinct-user NTLM isolation from the same public IP, unless the
   owner confirms it was included in his reported tests.
 - Owner-run multi-server interruption/reconnection and restart observation on

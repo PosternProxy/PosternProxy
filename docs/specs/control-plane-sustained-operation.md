@@ -1,6 +1,7 @@
 # Synthetic sustained control-plane operation
 
-- **Status:** Built; three-minute smoke verified. Full-duration qualification pending.
+- **Status:** Built; 30-minute runs pass on Linux and Windows, and a 60-minute run
+  on Windows. The overnight run is pending. Current evidence: `beta-exit-synthetic-qualification.md`.
 - **Size/zone:** medium, test harness only; no production API or auth changes.
 - **Requested by:** the owner: "we need a synthetic test for sustained operation";
   clarified that PosternProxy's responsibility is the UI configuring Caddy.

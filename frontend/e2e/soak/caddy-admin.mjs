@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 export function createCaddyAdmin() {
   let accepted = {}
   let reject = false
+  const seen = new Set()
   async function handle(request, response) {
     response.setHeader('Content-Type', 'application/json')
     if (request.method === 'POST' && request.url === '/load') {
@@ -15,6 +16,7 @@ export function createCaddyAdmin() {
       }
       const config = JSON.parse(Buffer.concat(chunks).toString())
       if (!config || typeof config !== 'object' || !config.apps) throw new Error('Invalid fixture configuration')
+      for (const [domain] of JSON.stringify(config).matchAll(/[\w.-]+\.soak\.test/g)) seen.add(domain)
       if (reject) {
         reject = false
         response.writeHead(400).end('{"error":"Synthetic configuration rejection"}')
@@ -36,5 +38,6 @@ export function createCaddyAdmin() {
       response.writeHead(400).end('{"error":"Invalid synthetic configuration"}')
     })
   })
-  return { server, acceptedConfig: () => structuredClone(accepted), rejectNext: () => { reject = true } }
+  return { server, acceptedConfig: () => structuredClone(accepted), rejectNext: () => { reject = true },
+    receivedDomains: () => [...seen] }
 }
