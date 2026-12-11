@@ -3,7 +3,8 @@ package caddy
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/posternproxy/posternproxy/internal/models"
@@ -423,17 +424,8 @@ func BuildErrorRoutes(hosts []models.ProxyHost, version string) []*Route {
 			continue
 		}
 
-		// Emit one route per error code so each gets its own status + body.
-		// Iterate in sorted code order so the generated config is deterministic
-		// (ranging over the map directly would reorder routes between builds,
-		// churning config history and breaking byte-for-byte config comparisons).
-		codes := make([]string, 0, len(pages))
-		for code := range pages {
-			codes = append(codes, code)
-		}
-		sort.Strings(codes)
-
-		for _, code := range codes {
+		// Emit one route per error code in deterministic order so each gets its own status + body.
+		for _, code := range slices.Sorted(maps.Keys(pages)) {
 			body := pages[code]
 			if body == "" {
 				continue

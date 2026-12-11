@@ -22,5 +22,7 @@ Status lifecycle: Proposed → Validated / Accepted / Rejected / Superseded by N
 | [0014](0014-enforced-import-boundaries.md) | Package import boundaries enforced by an architecture test | Accepted |
 | [0015](0015-access-list-peer-match.md) | Access lists may match the connection peer for origin lockdown | Proposed |
 | [0016](0016-coraza-waf-module.md) | Coraza as a pinned in-process WAF module, CRS ruleset distributed as versioned config | Accepted |
+| [0017](0017-distributed-cert-issuance-byo-csr.md) | Validator and serving roles decoupled via controller-orchestrated BYO-CSR issuance | Proposed |
+| [0018](0018-server-tls-validation-mode.md) | Per-server TLS validation mode uses an extensible enum defaulting to self | Proposed |
 
 Records 0001–0014 were accepted by the owner on 2026-11-27. Record 0016 was accepted by the owner on 2026-12-05. Record 0015 remains Proposed. Only a person accepts an ADR. Each links an append-only evidence record under `../evidence/`.

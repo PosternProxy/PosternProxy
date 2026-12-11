@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import type { Certificate } from '@/types'
-import { listCertificates, uploadCustomCertificate, deleteCertificate } from '@/api/certificates'
+import type { ACMEEnvironment, Certificate, ManagedCertificate } from '@/types'
+import {
+  listCertificates,
+  uploadCustomCertificate,
+  deleteCertificate,
+  listManagedCertificates,
+  syncManagedCertificates,
+  getManagedACMEEnvironment,
+  reissueManagedCertificate,
+} from '@/api/certificates'
+import { useAuthStore } from '@/stores/auth'
+import { errorMessage } from '@/utils/errors'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
@@ -36,7 +46,70 @@ const form = reactive({
   keyFile: null as File | null,
 })
 
-onMounted(fetchCerts)
+const auth = useAuthStore()
+const managedCerts = ref<ManagedCertificate[]>([])
+const acmeEnv = ref<ACMEEnvironment | null>(null)
+const managedSyncing = ref(false)
+const reissuingId = ref<number | null>(null)
+const managedWarning = ref('')
+
+async function fetchManaged() {
+  if (!auth.isAdmin) return
+  try {
+    const [certs, env] = await Promise.all([
+      listManagedCertificates(),
+      getManagedACMEEnvironment().catch(() => null),
+    ])
+    managedCerts.value = certs
+    acmeEnv.value = env
+  } catch {
+    // Non-fatal: custom certificate view remains usable even if managed status fails.
+  }
+}
+
+async function runManagedSync() {
+  managedSyncing.value = true
+  managedWarning.value = ''
+  try {
+    const res = await syncManagedCertificates()
+    managedCerts.value = res.certificates
+    if (res.warning) managedWarning.value = res.warning
+  } catch (e: unknown) {
+    managedWarning.value = errorMessage(e, 'Failed to sync managed certificates')
+  } finally {
+    managedSyncing.value = false
+  }
+}
+
+async function reissueManaged(mc: ManagedCertificate) {
+  reissuingId.value = mc.id
+  managedWarning.value = ''
+  try {
+    const res = await reissueManagedCertificate(mc.id)
+    const idx = managedCerts.value.findIndex((c) => c.id === mc.id)
+    if (idx >= 0) managedCerts.value[idx] = res.certificate
+    if (res.warning) managedWarning.value = res.warning
+  } catch (e: unknown) {
+    managedWarning.value = errorMessage(e, `Failed to reissue certificate for ${mc.domain}`)
+  } finally {
+    reissuingId.value = null
+  }
+}
+
+function acmeEnvBadge(env: ACMEEnvironment): { label: string; cls: string } {
+  if (env.environment === 'staging') {
+    return { label: "Let's Encrypt Staging", cls: 'bg-amber-100 text-amber-800' }
+  }
+  if (env.environment === 'production') {
+    return { label: "Let's Encrypt Production", cls: 'bg-emerald-100 text-emerald-700' }
+  }
+  return { label: 'Custom ACME', cls: 'bg-indigo-100 text-indigo-700' }
+}
+
+onMounted(() => {
+  fetchCerts()
+  fetchManaged()
+})
 
 function addDomain() {
   const v = domainInput.value.trim()
@@ -101,10 +174,37 @@ function statusClass(s: string) {
     {
       active: 'bg-emerald-100 text-emerald-700',
       pending: 'bg-amber-100 text-amber-700',
+      issuing: 'bg-indigo-100 text-indigo-700',
+      renewal_pending: 'bg-amber-100 text-amber-800',
       expired: 'bg-red-100 text-red-700',
       error: 'bg-red-100 text-red-700',
     }[s] ?? 'bg-slate-100 text-slate-600'
   )
+}
+
+function managedStatusLabel(s: ManagedCertificate['status']): string {
+  return s === 'renewal_pending' ? 'Renewal pending' : s
+}
+
+function managedDomains(mc: ManagedCertificate): string[] {
+  return mc.domain_names && mc.domain_names.length > 0 ? mc.domain_names : [mc.domain]
+}
+
+function hasPendingSANDrift(mc: ManagedCertificate): boolean {
+  if (!mc.issued_domains || mc.issued_domains.length === 0) return false
+  const desired = managedDomains(mc)
+  if (desired.length !== mc.issued_domains.length) return true
+  return desired.some((d, i) => d !== mc.issued_domains[i])
+}
+
+function formatNextRetry(nextRetryAt: string | null | undefined): string | null {
+  if (!nextRetryAt) return null
+  const ms = new Date(nextRetryAt).getTime() - Date.now()
+  if (Number.isNaN(ms) || ms <= 0) return 'due on next pass'
+  const mins = Math.ceil(ms / 60000)
+  if (mins < 60) return `in ${mins}m`
+  const hours = Math.ceil(mins / 60)
+  return `in ${hours}h`
 }
 
 function daysUntilExpiry(expiresAt: string | undefined) {
@@ -202,6 +302,133 @@ const expiryClass = computed(() => (cert: Certificate) => {
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Managed Certificates (Remote Validation) -->
+    <div v-if="auth.isAdmin && managedCerts.length > 0" class="mt-8">
+      <div class="mb-3 flex items-center justify-between">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-base font-semibold text-slate-800">
+              Managed Certificates (Remote Validation)
+            </h3>
+            <span
+              v-if="acmeEnv"
+              class="rounded-full px-2 py-0.5 text-[11px] font-medium"
+              :class="acmeEnvBadge(acmeEnv).cls"
+              :title="acmeEnv.directory_url"
+            >
+              {{ acmeEnvBadge(acmeEnv).label }}
+            </span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Issued via a remote HTTP-01 validator node while private keys stay on each serving node.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+          :disabled="managedSyncing"
+          @click="runManagedSync"
+        >
+          {{ managedSyncing ? 'Checking…' : 'Check / Renew Now' }}
+        </button>
+      </div>
+
+      <div
+        v-if="managedWarning"
+        class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+      >
+        {{ managedWarning }}
+      </div>
+
+      <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-slate-200 bg-slate-50">
+            <tr>
+              <th class="px-4 py-3 font-medium text-slate-600">Domains</th>
+              <th class="px-4 py-3 font-medium text-slate-600">Serving Node</th>
+              <th class="px-4 py-3 font-medium text-slate-600">Validator</th>
+              <th class="px-4 py-3 font-medium text-slate-600">Expires</th>
+              <th class="px-4 py-3 font-medium text-slate-600">Status</th>
+              <th class="px-4 py-3 text-right font-medium text-slate-600">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="mc in managedCerts" :key="mc.id" class="hover:bg-slate-50">
+              <td class="px-4 py-3">
+                <div class="flex flex-wrap gap-1">
+                  <span
+                    v-for="d in managedDomains(mc)"
+                    :key="d"
+                    class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700"
+                  >
+                    {{ d }}
+                  </span>
+                  <span
+                    v-if="hasPendingSANDrift(mc)"
+                    class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+                    :title="`Currently serving: ${mc.issued_domains.join(', ')}`"
+                  >
+                    SAN update pending
+                  </span>
+                </div>
+              </td>
+              <td class="px-4 py-3 text-xs text-slate-700">
+                {{ mc.server_name || `Server #${mc.server_id}` }}
+              </td>
+              <td class="px-4 py-3 text-xs text-slate-600">
+                <span>{{ mc.validator_server_name || '—' }}</span>
+                <span
+                  v-if="mc.validator_server_id && !mc.validator_online"
+                  class="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+                >
+                  offline
+                </span>
+              </td>
+              <td class="px-4 py-3 text-xs text-slate-600">
+                <template v-if="mc.expires_at">
+                  {{ mc.expires_at.slice(0, 10) }}
+                  <span class="ml-1 text-slate-400">({{ daysUntilExpiry(mc.expires_at) }}d)</span>
+                </template>
+                <span v-else class="text-slate-400">—</span>
+              </td>
+              <td class="px-4 py-3">
+                <span
+                  class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                  :class="statusClass(mc.status)"
+                >
+                  {{ managedStatusLabel(mc.status) }}
+                </span>
+                <div v-if="mc.last_error" class="mt-1 text-xs text-amber-700">
+                  {{ mc.last_error }}
+                </div>
+                <div
+                  v-if="mc.next_retry_at && mc.status !== 'active'"
+                  class="mt-0.5 text-[11px] text-slate-500"
+                  :title="mc.next_retry_at"
+                >
+                  Next automatic retry {{ formatNextRetry(mc.next_retry_at) }}
+                  <template v-if="mc.consecutive_failures && mc.consecutive_failures > 1">
+                    (attempt {{ mc.consecutive_failures }})
+                  </template>
+                </div>
+              </td>
+              <td class="px-4 py-3 text-right">
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-40"
+                  :disabled="reissuingId === mc.id || managedSyncing"
+                  title="Generate a fresh CSR on the serving node and re-issue this certificate"
+                  @click="reissueManaged(mc)"
+                >
+                  {{ reissuingId === mc.id ? 'Reissuing…' : 'Reissue' }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- Upload Modal -->

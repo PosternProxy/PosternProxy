@@ -103,7 +103,7 @@ jobs:
         env:
           POSTERNPROXY_TEST_CADDY: ${{ runner.temp }}/caddy
           POSTERNPROXY_TEST_AGENT: ${{ runner.temp }}/posternproxy-agent
-        run: go test -tags=integration -count=1 -v ./internal/caddy ./internal/services
+        run: go test -tags=integration -count=1 -v ./internal/caddy ./internal/services ./cmd/posternproxy-agent
 
   docs:
     name: Documentation

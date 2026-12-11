@@ -58,6 +58,13 @@ type AutoHTTPS struct {
 	// hosts, plus an explicit redirect catch-all), so Caddy's automatic redirects
 	// would shadow the direct routes and force HTTPS on hosts that opted out.
 	DisableRedirects bool `json:"disable_redirects,omitempty"`
+	// DisableCertificates stops Caddy from obtaining or renewing certificates via
+	// ACME locally. Used when a server is in remote validation mode so the
+	// serving node only presents certificates delivered by the controller.
+	DisableCertificates bool `json:"disable_certificates,omitempty"`
+	// SkipCertificates names hosts Caddy must not manage certificates for while
+	// it keeps managing the rest.
+	SkipCertificates []string `json:"skip_certificates,omitempty"`
 }
 
 // Route is a single route entry.

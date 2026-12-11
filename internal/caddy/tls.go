@@ -40,3 +40,19 @@ func BuildTLSApp(certs []*models.Certificate, agentCertDir string) (*TLSApp, err
 
 	return app, nil
 }
+
+// appendManagedCerts adds centrally-orchestrated managed certificates into the
+// TLS app's load_files list. Callers stage the cert+key pair on the serving
+// node first so CertPath and KeyPath point to the runtime directory.
+func appendManagedCerts(app *TLSApp, managed []*models.ManagedCertificate) {
+	for _, cert := range managed {
+		if cert == nil || cert.CertPath == nil || cert.KeyPath == nil {
+			continue
+		}
+		app.Certificates.LoadFiles = append(app.Certificates.LoadFiles, CertFileLoader{
+			Certificate: *cert.CertPath,
+			Key:         *cert.KeyPath,
+			Tags:        []string{fmt.Sprintf("managed_cert_%d", cert.ID)},
+		})
+	}
+}

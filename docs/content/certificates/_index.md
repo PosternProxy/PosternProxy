@@ -20,7 +20,7 @@ challenge.
 - The domain must have a public DNS A/AAAA record pointing to this server
 - Port 80 must be reachable from the internet for the ACME challenge
 
-Automatic certificates are managed entirely by Caddy. They do **not** appear on
+In the default Self mode, automatic certificates are managed entirely by Caddy. They do **not** appear on
 the Certificates page. If provisioning can't complete yet (DNS not pointed, port
 80 blocked), Caddy keeps retrying on its own; the Proxy Hosts list shows the live
 TLS readiness status for each HTTPS host, and flips to OK on its own
@@ -28,6 +28,41 @@ once a certificate is obtained.
 
 If a host does not have Force HTTPS on and no certificate assigned, it is served
 over plain HTTP and no certificate is requested.
+
+## Remote validation (multi-server)
+
+Use remote validation when a server cannot receive Let's Encrypt's inbound
+challenge, for example an internal proxy behind split-horizon DNS. Another managed
+server, the **validator**, answers the challenge on its behalf.
+
+**Requirements:**
+- Public DNS for each hostname points to the validator, for example through a
+  wildcard record such as `*.example.com`
+- The validator's port 80 is reachable from the internet
+- The controller can reach Let's Encrypt
+- Both servers' agents are online and up to date
+
+To turn it on, open **Servers**, choose **TLS Validation** on the internal server,
+select **Remote Validator**, and pick the validator. A validator must itself use
+Self mode.
+
+Private keys are generated on the serving server and never reach the validator.
+For remote servers the controller handles only the signing request and the public
+certificate.
+
+Sites that already use HTTPS keep their current Caddy-managed certificate until
+the new one is issued. Progress and errors appear under **Managed Certificates
+(Remote Validation)** on the Certificates page, where **Reissue** forces a new
+attempt. If the validator goes offline, existing certificates keep serving until
+they expire.
+
+**Certificate grouping** is *Per Domain* by default. *Per Host* issues one shared
+certificate for all of a host's domains, so one failing domain blocks the rest.
+Wildcard hostnames are not supported; upload a custom certificate instead.
+
+To test without using production rate limits, set `POSTERNPROXY_ACME_DIRECTORY` on
+the controller to `https://acme-staging-v02.api.letsencrypt.org/directory`.
+Browsers do not trust staging certificates.
 
 ## Custom (upload your own)
 
