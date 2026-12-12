@@ -35,6 +35,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function login(email: string, password: string) {
     const response = await authApi.login(email, password)
+    if ('mfa_required' in response) return response
+    setToken(response.access_token)
+    user.value = response.user
+    return null
+  }
+
+  async function verifyMfa(challenge: string, code: string, recovery: boolean) {
+    const response = await authApi.verifyMfa(challenge, code, recovery)
     setToken(response.access_token)
     user.value = response.user
   }
@@ -88,6 +96,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin,
     setToken,
     login,
+    verifyMfa,
     fetchUser,
     tryRestore,
     refreshSession,

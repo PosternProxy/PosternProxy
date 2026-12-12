@@ -30,7 +30,7 @@ client.interceptors.response.use(
     if (error.response?.status === 401) {
       const auth = useAuthStore()
       const requestURL = error.config?.url ?? ''
-      if (requestURL.endsWith('/auth/login')) return Promise.reject(error)
+      if (requestURL.endsWith('/auth/login') || requestURL.includes('/auth/mfa/') || (requestURL.includes('/account/mfa') && error.response?.data?.error === 'invalid or expired MFA credentials')) return Promise.reject(error)
       const config = error.config as RetryConfig | undefined
       if (requestURL.endsWith('/auth/refresh') || config?._authRetried || !config) {
         auth.clearSession()

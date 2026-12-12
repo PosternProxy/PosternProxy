@@ -3,14 +3,18 @@ package models
 // User is an application user who can authenticate and manage resources.
 // PasswordHash is never serialised to JSON.
 type User struct {
-	ID           int64  `json:"id"`
-	Email        string `json:"email"`
-	Name         string `json:"name"`
-	PasswordHash string `json:"-"`
-	Role         string `json:"role"`
-	IsActive     bool   `json:"is_active"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
+	OIDCIdentityID    int64   `json:"-"`
+	MFAVerifiedSecret string  `json:"-"`
+	AuthSource        string  `json:"auth_source"`
+	TOTPEnabledAt     *string `json:"totp_enabled_at"`
+	ID                int64   `json:"id"`
+	Email             string  `json:"email"`
+	Name              string  `json:"name"`
+	PasswordHash      string  `json:"-"`
+	Role              string  `json:"role"`
+	IsActive          bool    `json:"is_active"`
+	CreatedAt         string  `json:"created_at"`
+	UpdatedAt         string  `json:"updated_at"`
 }
 
 // CreateUserInput carries the fields required to register a new user.

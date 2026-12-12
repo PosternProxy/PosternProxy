@@ -1,4 +1,6 @@
 export interface User {
+  auth_source: 'local' | 'oidc'
+  totp_enabled_at: string | null
   id: number
   email: string
   name: string
@@ -310,3 +312,14 @@ export interface PaginatedResponse<T> {
   page: number
   limit: number
 }
+
+export interface MFAChallenge { mfa_required: true; mfa_token: string }
+export interface MFAStatus { enrolled: boolean; enabled_at: string | null; recovery_codes_remaining: number }
+export interface OIDCMapping { claim_value: string; role: 'admin' | 'viewer' }
+export interface OIDCConfig {
+ enabled: boolean; display_name: string; issuer_url: string; client_id: string
+ client_secret?: string; client_secret_set: boolean; scopes: string; role_claim: string
+ email_claim: string; allowed_email_domains: string; auto_provision: boolean
+ redirect_uri: string; mappings: OIDCMapping[]
+}
+export interface UserIdentity { id: number; user_id: number; issuer: string; subject: string }

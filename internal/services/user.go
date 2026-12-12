@@ -22,7 +22,7 @@ func NewUserService(db *sql.DB, audit *AuditService) *UserService {
 
 // List returns all users ordered by ID.
 func (s *UserService) List(ctx context.Context) ([]models.User, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, email, name, password_hash, role, is_active, created_at, updated_at FROM users ORDER BY id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, email, name, password_hash, role, is_active, created_at, updated_at, auth_source, totp_enabled_at FROM users ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func (s *UserService) List(ctx context.Context) ([]models.User, error) {
 	var users []models.User
 	for rows.Next() {
 		var u models.User
-		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.AuthSource, &u.TOTPEnabledAt); err != nil {
 			return nil, err
 		}
 		users = append(users, u)
@@ -43,8 +43,8 @@ func (s *UserService) List(ctx context.Context) ([]models.User, error) {
 func (s *UserService) GetByID(ctx context.Context, id int64) (*models.User, error) {
 	var u models.User
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, email, name, password_hash, role, is_active, created_at, updated_at FROM users WHERE id = ?", id,
-	).Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt)
+		"SELECT id, email, name, password_hash, role, is_active, created_at, updated_at, auth_source, totp_enabled_at FROM users WHERE id = ?", id,
+	).Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.AuthSource, &u.TOTPEnabledAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -58,8 +58,8 @@ func (s *UserService) GetByID(ctx context.Context, id int64) (*models.User, erro
 func (s *UserService) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	var u models.User
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, email, name, password_hash, role, is_active, created_at, updated_at FROM users WHERE email = ?", email,
-	).Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt)
+		"SELECT id, email, name, password_hash, role, is_active, created_at, updated_at, auth_source, totp_enabled_at FROM users WHERE email = ?", email,
+	).Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.AuthSource, &u.TOTPEnabledAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

@@ -46,7 +46,9 @@ async function handleLogout() {
         <div class="border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
           {{ auth.user?.email }}
         </div>
+        <router-link to="/account/security" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Account security</router-link>
         <router-link
+          v-if="auth.isAdmin"
           to="/settings"
           class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
         >

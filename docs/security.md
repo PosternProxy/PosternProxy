@@ -95,6 +95,32 @@ the ADR or code that implements it), and the residual risk.
 - **Residual:** a stolen, unexpired access token is usable until it expires or
   the session is revoked; the operator's browser integrity is assumed.
 
+### Management MFA and external identity
+
+- Local TOTP enrollment secrets and OIDC client secrets are encrypted with the
+  existing root-derived key. Recovery codes and challenge tokens are stored
+  only as hashes. Accepted TOTP steps, recovery use and challenge consumption
+  are transactional, with a five-failure challenge cap and five-minute expiry.
+- Password verification for an enrolled account yields a challenge without
+  issuing a session. Account MFA operations require an interactive session,
+  CSRF protection and the specified password/code proof. Admin reset excludes
+  self-reset; shell recovery is audited with actor `cli`. Disabling/resetting
+  MFA clears codes and revokes sessions.
+- OIDC treats the provider as an external trust boundary. Code flow uses PKCE,
+  state and nonce, and verifies token signature, issuer, audience and expiry.
+  Only explicit administrator mappings grant roles; no mapping denies access.
+  Identities use issuer and subject, with no automatic email linking. Identity
+  existence is checked when issuing an SSO session, closing unlink races.
+- Local login does not depend on provider discovery. OIDC flow cookies use
+  HttpOnly and SameSite=Lax for the return redirect, while refresh cookies
+  retain SameSite=Strict. Production discovery requires HTTPS.
+- Residual: the provider controls authentication and asserted claim membership;
+  administrators must require provider MFA. Linked local roles synchronize on
+  SSO login. Root-secret loss makes TOTP secrets unreadable. API tokens remain
+  bearer credentials without per-use MFA. No forced enrollment, provider MFA
+  claim enforcement or federated logout is implemented in v1. See ADR 0019 and
+  the authentication guide for recovery and operational limitations.
+
 ### 2. Agent enrollment and the WebSocket channel
 
 - **Threats:** forged agent; brute-force of the agent token; replay of a join

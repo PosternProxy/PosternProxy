@@ -17,6 +17,8 @@ documents the defaults and verification commands.
 - Refresh tokens with 7-day TTL stored in HttpOnly / SameSite=Strict cookies;
   Secure follows `POSTERNPROXY_BEHIND_TLS_PROXY`
 - bcrypt password hashing at cost factor 12
+- Optional local TOTP with replay protection and single-use recovery codes
+- OIDC roles granted only by explicit administrator mappings
 - Login rate limit: 5 attempts/min per IP (enforced by the API and by fail2ban)
 - Account lockout is not time-based — use fail2ban to block IPs
 
@@ -254,7 +256,7 @@ ss -tlnp | grep 2019
   ufw delete allow 81/tcp
   ufw allow from 203.0.113.0/24 to any port 81
   ```
-- Enable two-factor authentication at the reverse proxy level (use another PosternProxy instance in front, or add Caddy `forward_auth` — see the roadmap)
+- Enroll every administrator in [authenticator MFA]({{< relref "/authentication/mfa" >}}), save recovery codes offline, and require MFA at the identity provider for [OIDC sign-in]({{< relref "/authentication/oidc" >}}).
 - Keep the JWT/encryption secret stable and backed up. Replacing it also makes
   stored SSH credentials and encrypted history unreadable; rotation requires a
   deliberate re-encryption/recovery procedure, not just an environment edit.

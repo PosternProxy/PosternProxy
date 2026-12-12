@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import UserAuthentication from '@/components/UserAuthentication.vue'
 import { listUsers, createUser, updateUser, deleteUser, changePassword } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/utils/errors'
@@ -52,6 +53,11 @@ async function fetchUsers() {
   } finally {
     loading.value = false
   }
+}
+
+async function refreshAuthentication() {
+  await fetchUsers()
+  if (modalTarget.value) modalTarget.value = users.value.find(user => user.id === modalTarget.value?.id) ?? null
 }
 
 onMounted(fetchUsers)
@@ -320,6 +326,7 @@ function formatDate(iso: string) {
                     </span>
                   </div>
                   <div class="text-xs text-slate-500">{{ user.email }}</div>
+                  <div class="mt-1 text-xs text-slate-600">{{ user.auth_source === 'oidc' ? 'SSO' : 'Local' }} / {{ user.totp_enabled_at ? 'MFA enabled' : 'MFA off' }}</div>
                 </div>
               </div>
             </td>
@@ -585,6 +592,9 @@ function formatDate(iso: string) {
             </template>
           </div>
 
+          <div v-if="isEditing && modalTarget" class="px-6 pb-4">
+            <UserAuthentication :user="modalTarget" @changed="refreshAuthentication" />
+          </div>
           <!-- Footer -->
           <div class="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
             <button

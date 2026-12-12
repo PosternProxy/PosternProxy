@@ -17,6 +17,7 @@ const router = createRouter({
       component: AppLayout,
       children: [
         { path: '', redirect: '/dashboard' },
+        { path: 'account/security', name: 'account-security', component: () => import('@/components/AccountSecurity.vue') },
         {
           path: 'dashboard',
           name: 'dashboard',

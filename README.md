@@ -18,6 +18,7 @@ A self-hosted reverse proxy manager built on [Caddy](https://caddyserver.com). P
 - **Trusted proxies** — per-server visitor-IP trust under Security, with provider presets, dated snapshots and manual refresh
 - **Traffic forwarding** — raw TCP/UDP forwarding to any backend via Caddy Layer 4
 - **Multi-server** — manage remote servers via a lightweight agent connected over WebSocket
+- **Management authentication** — local TOTP MFA, single-use recovery codes and OIDC SSO with explicit role mappings; local recovery login is retained
 - **Audit log** — recorded actions with actor and IP; host changes include safe before/after fields
 - **Config history** — roll back any proxy host to a previous configuration
 - **Nginx import** — migrate an existing nginx config
@@ -295,7 +296,7 @@ credential rotation, cross-architecture assets and readiness checks.
 | Backend | Go, chi router, zerolog, modernc SQLite |
 | Frontend | Vue 3, Vite, TypeScript, Tailwind CSS, Pinia |
 | Database | SQLite (embedded, no external DB) |
-| Auth | JWT (golang-jwt/jwt) + bcrypt passwords |
+| Auth | JWT + bcrypt, TOTP MFA (pquerna/otp), OIDC (go-oidc + oauth2) |
 
 ---
 

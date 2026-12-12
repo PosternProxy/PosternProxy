@@ -107,3 +107,21 @@ tokens.
 - Use the stored email spelling when logging in; the lookup does not normalize case.
 - Failed login attempts are logged in the [Audit Log]({{< relref "/audit-log" >}}) and trigger fail2ban after the configured threshold.
 - There is no password complexity requirement beyond the 8-character minimum. Encourage users to use a password manager.
+
+## MFA and SSO identities
+
+The user list shows local/SSO account source and local MFA status. Each local
+user can enroll an authenticator from **Profile menu → Account security**,
+including viewers. See [MFA and recovery]({{< relref "/authentication/mfa" >}}).
+
+Administrators can open **Edit → Authentication** to reset another local
+user's MFA after confirming their identity. Reset clears codes and enrollment
+and revokes sessions. Self-reset uses Account security and requires the current
+password and authenticator code.
+
+The same panel lists linked SSO identities and offers **Link SSO identity**.
+Enter the configured issuer and verified subject from the denied login's audit
+entry. Email matching never links accounts. An OIDC login synchronizes the role
+from the configured mappings, including for a linked local account. OIDC-only
+accounts manage MFA at their provider and cannot use local password sign-in.
+See [OIDC setup]({{< relref "/authentication/oidc" >}}).

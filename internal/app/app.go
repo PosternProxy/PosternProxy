@@ -235,6 +235,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}()
 
 	router := api.NewRouter(api.RouterConfig{
+		EncryptionKey:          cfg.EncryptionKey,
 		TrustedProxies:         trustedProxies,
 		JWTSecret:              cfg.JWTSecret,
 		AllowedOrigins:         cfg.AllowedOrigins,

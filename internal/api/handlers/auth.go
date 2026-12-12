@@ -20,6 +20,7 @@ type AuthHandler struct {
 	jwtSecret     string
 	secureCookies bool
 	sessions      *services.SessionService
+	mfa           *services.MFAService
 }
 
 // NewAuthHandler creates an AuthHandler backed by the given services and JWT secret.
@@ -61,6 +62,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
+	if user.AuthSource == "oidc" {
+		auth.CheckPassword(dummyPasswordHash, req.Password)
+		h.audit.Log(r.Context(), nil, "failed_login", "auth", nil, nil, r.RemoteAddr)
+		respondError(w, http.StatusUnauthorized, "invalid email or password")
+		return
+	}
 	if !auth.CheckPassword(user.PasswordHash, req.Password) {
 		h.audit.Log(r.Context(), nil, "failed_login", "auth", nil, map[string]string{"email": req.Email}, r.RemoteAddr)
 		respondError(w, http.StatusUnauthorized, "invalid email or password")
@@ -71,24 +78,40 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokens, err := h.sessions.Issue(r.Context(), user)
+	if user.TOTPEnabledAt != nil {
+		token, err := h.mfa.Challenge(r.Context(), user)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to start MFA")
+			return
+		}
+		respondJSON(w, http.StatusOK, map[string]any{"mfa_required": true, "mfa_token": token})
+		return
+	}
+	h.completeLogin(w, r, user, "password")
+}
+
+func (h *AuthHandler) SetMFA(mfa *services.MFAService) { h.mfa = mfa }
+
+func (h *AuthHandler) completeLogin(w http.ResponseWriter, r *http.Request, user *models.User, method string) {
+	tokens, err := h.sessions.Issue(r.Context(), user, method)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to generate token")
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly + SameSite=Strict + scoped Path; Secure is config-driven (true behind the TLS proxy)
-		Name:     "refresh_token",
-		Value:    tokens.RefreshToken,
-		Path:     "/api/auth",
-		HttpOnly: true,
-		Secure:   h.secureCookies,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:   int(auth.RefreshTokenDuration / time.Second),
-	})
+	h.setRefreshCookie(w, tokens.RefreshToken)
 
 	userID := user.ID
-	h.audit.Log(r.Context(), &userID, "login", "auth", nil, nil, r.RemoteAddr)
+	details := map[string]any{"method": method}
+	if method == "password+recovery" {
+		details["method"] = "recovery_code"
+		if status, err := h.mfa.Status(r.Context(), user.ID); err == nil {
+			details["remaining"] = status.RecoveryCodesRemaining
+		}
+	} else if method == "password+totp" {
+		details["method"] = "totp"
+	}
+	h.audit.Log(r.Context(), &userID, "login", "auth", nil, details, r.RemoteAddr)
 
 	respondJSON(w, http.StatusCreated, loginResponse{
 		AccessToken: tokens.AccessToken,
@@ -110,15 +133,7 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly + SameSite=Strict + scoped Path; Secure is config-driven (true behind the TLS proxy)
-		Name:     "refresh_token",
-		Value:    tokens.RefreshToken,
-		Path:     "/api/auth",
-		HttpOnly: true,
-		Secure:   h.secureCookies,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:   int(auth.RefreshTokenDuration / time.Second),
-	})
+	h.setRefreshCookie(w, tokens.RefreshToken)
 
 	respondJSON(w, http.StatusCreated, map[string]string{"access_token": tokens.AccessToken})
 }
@@ -158,4 +173,17 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondJSON(w, http.StatusOK, user)
+}
+
+func (h *AuthHandler) setRefreshCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly + SameSite=Strict + scoped Path; Secure is config-driven (true behind the TLS proxy)
+		Name:     "refresh_token",
+		Value:    token,
+		Path:     "/api/auth",
+		HttpOnly: true,
+		Secure:   h.secureCookies,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   int(auth.RefreshTokenDuration / time.Second),
+	})
+
 }
