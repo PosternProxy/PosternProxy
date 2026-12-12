@@ -74,3 +74,24 @@
 - Final full gate after strict claim validation: `go run ./scripts/check` passed
   in 1m33s. The gate reported 375 test entries: 370 passed, zero failed and
   five skipped entries for packages with no tests. No required check was skipped.
+
+## 2026-12-12: Validation review and commit
+
+- A validation review of the implementation against the spec's acceptance
+  criteria found one defect: OIDC role sync could demote the only active admin
+  (including a linked local admin), and no supported path restored the role.
+  Role sync now refuses that sign-in with reason `last_admin` and keeps the
+  stored role. `TestManagementOIDCRoleSyncKeepsLastAdmin` covers the only-admin,
+  inactive-other-admin and active-other-admin cases. Two existing tests that
+  demoted the sole admin were given a second admin in their setup.
+- Docs (OIDC overview and troubleshooting), spec and changelog describe the
+  guard.
+- `go run ./scripts/check -go` passed after the fix. The work was committed on
+  `spec/management-mfa-oidc` as `4233e03`.
+- The full Playwright suite (`npx playwright test`, both projects) passed: 43
+  tests, zero failures, no retries. This includes the four
+  `management-auth.spec.ts` tests and the existing auth, CSRF and HTTPS
+  session tests.
+- Still not claimed: deployment, sign-in against live Entra ID, Okta or Auth0
+  tenants, federated logout, forced enrollment, or provider MFA claim
+  enforcement.

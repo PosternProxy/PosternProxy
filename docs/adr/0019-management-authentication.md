@@ -66,9 +66,11 @@ outside v1.
 
 ## Evidence
 
-No implementation or validation is claimed. Delivery and verification results
-will be appended to [the evidence record](../evidence/0019-management-authentication.md).
+Delivery and verification results are recorded in
+[the evidence record](../evidence/0019-management-authentication.md).
 
-2026-12-12: Implemented in the working tree against the accepted spec. Full-gate,
-browser, protocol-refusal and session-race results are recorded in the linked
-evidence record; no live-provider deployment is claimed.
+2026-12-12: Accepted by the owner. Implemented against the accepted spec and
+committed on the feature branch. The full gate (`go run ./scripts/check`) and
+the full Playwright suite (43 tests) pass. Validation review added a guard so
+OIDC role sync cannot demote the last active admin. No deployment or
+live-provider tenant validation is claimed.
