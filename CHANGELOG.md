@@ -7,6 +7,11 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The synthetic soak no longer runs its own test worker out of memory on
+  multi-hour runs, and it saves its summary every 20 cycles so an interrupted
+  run keeps its resource samples. An 8-hour Linux soak now passes every
+  resource budget.
+
 - Release Docker images now contain the same checksummed controller, agent and
   Caddy binaries as the matching Linux release bundle, instead of a separate
   build from source. The Caddy build and the Docker images use Go 1.26.12, the

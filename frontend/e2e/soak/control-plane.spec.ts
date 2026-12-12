@@ -46,6 +46,13 @@ function receivedHost(target: Target, domain: string, port?: number) {
   }
 }
 
+// Playwright keeps every expected value until the test ends, so a multi-hour
+// soak compares whole configurations itself and hands expect only the result.
+function keptAccepted(target: Target, previous: string) {
+  expect(JSON.stringify(target.acceptedConfig()) === previous,
+    `${target.serverName} kept its last accepted configuration`).toBe(true)
+}
+
 function hostRow(page: Page, domain: string) {
   return page.getByRole('row').filter({ hasText: domain })
 }
@@ -82,7 +89,7 @@ async function failedApply(page: Page, context: BrowserContext, headers: Headers
   const failed = await stateFor(context, headers, target.serverID)
   expect(failed.applied_revision).toBeLessThan(failed.desired_revision)
   expect((await hostFor(context, headers, domain))?.forward_port).toBe(8082)
-  expect(JSON.stringify(target.acceptedConfig())).toBe(previous)
+  keptAccepted(target, previous)
   const status = page.getByRole('region', { name: 'Configuration status' })
     .locator('p.font-medium').filter({ hasText: new RegExp(`^Server ${target.serverID}:`) })
   await expect(status).toHaveText(`Server ${target.serverID}: configuration failed`, { timeout: 15_000 })
@@ -98,7 +105,7 @@ async function offlineEdit(page: Page, context: BrowserContext, headers: Headers
   const waiting = await stateFor(context, headers, target.serverID)
   expect(waiting.applied_revision).toBeLessThan(waiting.desired_revision)
   expect((await hostFor(context, headers, domain))?.forward_port).toBe(8083)
-  expect(JSON.stringify(target.acceptedConfig())).toBe(previous)
+  keptAccepted(target, previous)
   await target.startAgent()
   await converged(context, headers, target)
   receivedHost(target, domain, 8083)
@@ -134,7 +141,7 @@ async function churn(context: BrowserContext, headers: Headers, target: Target, 
   const port = 8100 + index % 100
   const previous = JSON.stringify(target.acceptedConfig())
   await target.setStanding(port)
-  expect(JSON.stringify(target.acceptedConfig())).toBe(previous)
+  keptAccepted(target, previous)
   await target.startAgent()
   await reconnected(context, headers, target, port)
 }
@@ -229,6 +236,14 @@ test('sustained UI configuration lifecycle converges without resource growth', a
   let monitorAuthentication = false
   let monitorTransport = false
   const headers: Headers = {}
+  const writeSummary = (finished: boolean) => writeFile(testInfo.outputPath('soak-summary.json'), JSON.stringify({
+    finished, passed, failure, requestedSeconds: seconds, elapsedSeconds: (performance.now() - started) / 1000,
+    completedCycles: completed, agents: agentCount, outage, accessTokenSeconds, refreshes, expiryRefreshes,
+    observerRefreshes: observer ? observerRefreshes(observer) : 0,
+    authenticationChallenges, unresolvedAuthentication: [...unresolvedAuthentication],
+    browserErrors, httpFailures, transportFailures, absoluteBudgets, slopeBudgets,
+    growth: resourceGrowth(samples), samples,
+  }, null, 2))
   page.on('pageerror', () => browserErrors.push('uncaught browser exception'))
   page.on('requestfailed', (request) => {
     const path = new URL(request.url()).pathname
@@ -310,6 +325,8 @@ test('sustained UI configuration lifecycle converges without resource growth', a
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, 30_000 - (performance.now() - cycleStarted))))
       if (completed >= 3 && (!restartCycle || completed >= restartCycle + 3)) samples.push(await sample(cdp, completed, started))
       console.info(`Soak cycle ${completed} settled after ${Math.round((performance.now() - started) / 1000)} seconds`)
+      // A checkpoint keeps the evidence if the run dies before the finally block.
+      if (completed % 20 === 0) await writeSummary(false)
     }
     expect(outage?.finishedSeconds, 'the run included a controller restart').toBeGreaterThan(0)
     expect(samples.length).toBeGreaterThanOrEqual(3)
@@ -332,14 +349,7 @@ test('sustained UI configuration lifecycle converges without resource growth', a
     try { await observer?.close() }
     catch (error) { cleanupError ??= error }
     if (cleanupError) { passed = false; failure = 'cleanup' }
-    await writeFile(testInfo.outputPath('soak-summary.json'), JSON.stringify({
-      passed, failure, requestedSeconds: seconds, elapsedSeconds: (performance.now() - started) / 1000,
-      completedCycles: completed, agents: agentCount, outage, accessTokenSeconds, refreshes, expiryRefreshes,
-      observerRefreshes: observer ? observerRefreshes(observer) : 0,
-      authenticationChallenges, unresolvedAuthentication: [...unresolvedAuthentication],
-      browserErrors, httpFailures, transportFailures, absoluteBudgets, slopeBudgets,
-      growth: resourceGrowth(samples), samples,
-    }, null, 2))
+    await writeSummary(true)
     if (cleanupError) throw cleanupError
   }
 })

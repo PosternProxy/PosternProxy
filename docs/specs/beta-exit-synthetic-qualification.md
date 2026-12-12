@@ -1,7 +1,8 @@
 # Beta-exit synthetic qualification
 
-- **Status:** Tests built; the 1800 s soak passes on Linux and Windows. The
-  overnight soak and packaging qualification are not run; see [Evidence](#evidence-december-11).
+- **Status:** Tests built; criteria 1-5 pass, including a 28800 s Linux soak
+  ([Evidence, December 12](#evidence-december-12)). Packaging (criterion 6) is
+  partial; see [Evidence, December 11](#evidence-december-11).
 - **Size/zone:** medium (test harness and integration tests); green for the
   control-plane tests, yellow for the NTLM affinity test (authentication
   boundary).
@@ -202,6 +203,43 @@ OS packages (fail2ban installed by the installer), printed login, private files,
 no password in the service log, a proxy host serving real traffic through Caddy,
 reinstall, service restart, and after a reboot, enabled services with the same
 login, host and traffic.
+
+## Evidence, December 12
+
+Source: `56bb814` plus the two harness fixes below. WSL 2 Ubuntu 22.04, Go
+1.26.12, Node 22, four agents, `POSTERNPROXY_SOAK_SECONDS=28800`.
+
+| Criterion | State | Evidence |
+|---|---|---|
+| 1. Sustained operation | Pass | 28800 s Linux run passed every slope and absolute budget |
+| 2. Token expiry | Pass | 240 expiry refreshes; 248 challenges, none unresolved |
+| 3. Multi-server churn | Pass | 958 cycles, controller restart at 9622 s; no nonconvergence or bleed |
+
+The run completed 958 cycles in 28828 s with no browser errors, HTTP failures or
+transport failures; the restart caused the one expected failed request. Growth
+per settled cycle, with controller metrics over the 635 samples after the
+restart and browser metrics over all 953:
+
+| Run | Samples | RSS KiB | Live Go memory KiB | Handles | Browser heap KiB | DOM nodes |
+|---|---|---|---|---|---|---|
+| 28800 s Linux | 635 / 953 | 1.4 | -1.1 | 0.0001 | 1.0 | 0.004 |
+| Budget | | 128 | 128 | 0.5 | 32 | 5 |
+
+Total change over the same samples: controller RSS +3.2 MiB, live Go memory
+-1 MiB, open file descriptors 0, browser heap +1.9 MiB, DOM nodes -19. Controller
+RSS stayed between 34 and 51 MiB after the restart.
+
+An earlier 28800 s attempt stopped after 708 cycles (5 h 55 m) because the
+Playwright worker, not the controller, ran out of its 4 GiB heap; no product
+check had failed. Two harness defects kept every ~1.4 MiB Caddy configuration
+alive for the life of the test: whole-configuration `expect()` comparisons, whose
+expected values Playwright retains per step, and domain names stored as V8
+substrings of the configuration they were matched in. Both are fixed, and the
+summary is now checkpointed every 20 cycles (`finished: false` until the end) so
+a crashed run keeps its samples. Worker growth fell from about 6 MiB to 0.9 MiB
+per cycle; the remainder is Playwright's per-step records for one long test.
+
+Not run: an overnight soak on Windows.
 
 Limits: the bundle was built locally from `38e693b` (version `v0.0.0-freshvm`),
 not by the release workflow. The VM was not a new image: an earlier PosternProxy
