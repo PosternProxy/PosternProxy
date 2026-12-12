@@ -23,18 +23,21 @@ const agentCertDir = waf.RemoteRuntimeRoot
 // CaddySyncService rebuilds and pushes the full Caddy configuration from the DB.
 // It is called once on startup and can be triggered manually after bulk changes.
 type CaddySyncService struct {
-	mu             sync.Mutex
-	locks          map[int64]*sync.Mutex
-	pending        map[int64]configAttempt
-	cancel         context.CancelFunc
-	done           chan struct{}
-	db             *sql.DB
-	caddy          *caddy.Client
-	hub            *agent.Hub
-	version        string
-	certStore      *certstore.Store
-	certRuntimeDir string
-	dataDir        string
+	mu                   sync.Mutex
+	locks                map[int64]*sync.Mutex
+	pending              map[int64]configAttempt
+	cancel               context.CancelFunc
+	done                 chan struct{}
+	db                   *sql.DB
+	caddy                *caddy.Client
+	hub                  *agent.Hub
+	version              string
+	certStore            *certstore.Store
+	certRuntimeDir       string
+	dataDir              string
+	challengeProvider    func(serverID int64) []caddy.ACMEChallenge
+	onRemoteSync         func(serverID int64)
+	onMissingManagedKeys func(serverID int64, keyIDs []string)
 }
 
 func (s *CaddySyncService) ConfigureCertificates(store certstore.Store, runtimeDir string) {
@@ -95,10 +98,12 @@ func (s *CaddySyncService) SyncServer(ctx context.Context, serverID int64) error
 }
 
 func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision int64) error {
-
 	input, err := s.buildInput(ctx, serverID)
 	if err != nil {
 		return fmt.Errorf("build caddy input for server %d: %w", serverID, err)
+	}
+	if input.DisableAutoHTTPSCerts && s.onRemoteSync != nil {
+		s.onRemoteSync(serverID)
 	}
 	runtimeDir := s.certRuntimeDir
 	if serverID != 1 {
@@ -113,36 +118,7 @@ func (s *CaddySyncService) applyServer(ctx context.Context, serverID, revision i
 	}
 
 	if serverID == 1 {
-		cfg, err := caddy.BuildFullConfig(input)
-		if err != nil {
-			return fmt.Errorf("build caddy config: %w", err)
-		}
-		if err := s.caddy.LoadContext(ctx, cfg); err != nil {
-			return fmt.Errorf("push caddy config: %w", err)
-		}
-		if s.certRuntimeDir != "" {
-			if err := certstore.PruneRuntime(s.certRuntimeDir, keep); err != nil {
-				return fmt.Errorf("retire inactive certificate files: %w", err)
-			}
-		}
-		if s.certStore != nil {
-			allCerts, err := s.loadCertificates(ctx)
-			if err != nil {
-				return err
-			}
-			retained := make(map[string]bool)
-			for _, cert := range allCerts {
-				for _, path := range []*string{cert.CertPath, cert.KeyPath} {
-					if path != nil {
-						retained[filepath.Base(filepath.Dir(*path))] = true
-					}
-				}
-			}
-			if err := certstore.PruneLegacy(s.certStore.Root, retained); err != nil {
-				return fmt.Errorf("retire legacy plaintext sources: %w", err)
-			}
-		}
-		return s.applied(ctx, serverID, revision)
+		return s.applyLocalServer(ctx, serverID, revision, input, keep)
 	}
 	return s.pushRemote(ctx, serverID, revision, input, certFiles)
 }
@@ -174,12 +150,20 @@ func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision in
 			return err
 		}
 	}
-	msg, err := agent.NewMessage(agent.KindConfigFullSync, agent.ConfigFullSyncPayload{
-		Config:  json.RawMessage(configJSON),
-		Certs:   certFiles,
-		Ruleset: ruleset,
-		Targets: probeTargets,
-	})
+
+	retainKeyIDs, err := s.loadPendingManagedKeyIDs(ctx, serverID)
+	if err != nil {
+		return fmt.Errorf("load pending managed key ids for server %d: %w", serverID, err)
+	}
+
+	syncPayload := agent.ConfigFullSyncPayload{
+		Config:              json.RawMessage(configJSON),
+		Certs:               certFiles,
+		Ruleset:             ruleset,
+		Targets:             probeTargets,
+		RetainManagedKeyIDs: retainKeyIDs,
+	}
+	msg, err := agent.NewMessage(agent.KindConfigFullSync, syncPayload)
 	if err != nil {
 		return fmt.Errorf("build agent message: %w", err)
 	}
@@ -293,6 +277,11 @@ func (s *CaddySyncService) prepareCertificates(input *caddy.BuildInput, runtimeD
 		input.Certificates[n] = &copy
 		files = append(files, agent.CertFile{CertID: cert.ID, CertPEM: pair.Certificate, KeyPEM: pair.Key})
 	}
+	managedFiles, err := s.prepareManagedCertificates(input, runtimeDir, local, keep)
+	if err != nil {
+		return nil, nil, err
+	}
+	files = append(files, managedFiles...)
 	return files, keep, nil
 }
 
@@ -363,33 +352,10 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 	if err != nil {
 		return nil, fmt.Errorf("load certificates: %w", err)
 	}
-	required := make(map[int64]bool)
-	for _, host := range proxyHosts {
-		if host.CertificateID != nil && !host.HTTPOnly && !host.TLSPassthrough {
-			required[*host.CertificateID] = true
-		}
+	certificates, err = selectRequiredCertificates(certificates, proxyHosts, redirectionHosts, deadHosts)
+	if err != nil {
+		return nil, err
 	}
-	for _, host := range redirectionHosts {
-		if host.CertificateID != nil {
-			required[*host.CertificateID] = true
-		}
-	}
-	for _, host := range deadHosts {
-		if !host.HTTPOnly && host.CertificateID != nil {
-			required[*host.CertificateID] = true
-		}
-	}
-	selected := make([]*models.Certificate, 0, len(required))
-	for _, cert := range certificates {
-		if required[cert.ID] {
-			selected = append(selected, cert)
-			delete(required, cert.ID)
-		}
-	}
-	if len(required) != 0 {
-		return nil, fmt.Errorf("required certificate metadata is missing")
-	}
-	certificates = selected
 
 	accessLists, err := s.loadAccessLists(ctx)
 	if err != nil {
@@ -397,10 +363,10 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 	}
 
 	http2Enabled := 1
-	var trustedProxiesJSON, clientIPHeader string
+	var trustedProxiesJSON, clientIPHeader, tlsValidationMode, handoverJSON string
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT http2_enabled, trusted_proxies, client_ip_header FROM servers WHERE id = ?`, serverID,
-	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader); err != nil {
+		`SELECT http2_enabled, trusted_proxies, client_ip_header, tls_validation_mode, tls_handover_domains FROM servers WHERE id = ?`, serverID,
+	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader, &tlsValidationMode, &handoverJSON); err != nil {
 		return nil, fmt.Errorf("load server settings: %w", err)
 	}
 	var trustedProxies []string
@@ -410,18 +376,31 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 		}
 	}
 
-	return &caddy.BuildInput{
-		TrustedProxies:    trustedProxies,
-		ClientIPHeader:    clientIPHeader,
-		ProxyHosts:        proxyHosts,
-		RedirectionHosts:  redirectionHosts,
-		StreamHosts:       streamHosts,
-		DeadHosts:         deadHosts,
-		Certificates:      certificates,
-		AccessLists:       accessLists,
-		HTTP2Disabled:     http2Enabled == 0,
-		ControllerVersion: s.version,
-	}, nil
+	input := &caddy.BuildInput{
+		TrustedProxies:        trustedProxies,
+		ClientIPHeader:        clientIPHeader,
+		ProxyHosts:            proxyHosts,
+		RedirectionHosts:      redirectionHosts,
+		StreamHosts:           streamHosts,
+		DeadHosts:             deadHosts,
+		Certificates:          certificates,
+		AccessLists:           accessLists,
+		HTTP2Disabled:         http2Enabled == 0,
+		DisableAutoHTTPSCerts: tlsValidationMode == models.TLSValidationModeRemote,
+		ControllerVersion:     s.version,
+	}
+	if s.challengeProvider != nil {
+		input.ACMEChallenges = s.challengeProvider(serverID)
+	}
+	if tlsValidationMode == models.TLSValidationModeRemote {
+		managed, err := s.loadActiveManagedCerts(ctx, serverID, input)
+		if err != nil {
+			return nil, fmt.Errorf("load managed certificates: %w", err)
+		}
+		input.ManagedCertificates = managed
+		input.HandoverDomains = hostedHandoverDomains(handoverJSON, input)
+	}
+	return input, nil
 }
 
 func (s *CaddySyncService) loadProxyHosts(ctx context.Context, serverID int64) ([]models.ProxyHost, error) {

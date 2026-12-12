@@ -45,9 +45,10 @@ type App struct {
 	// reuse the same service the HTTP layer uses.
 	Users *services.UserService
 
-	healthSvc *services.HealthService
-	syncSvc   *services.CaddySyncService
-	cancel    context.CancelFunc
+	healthSvc      *services.HealthService
+	syncSvc        *services.CaddySyncService
+	certManagerSvc *services.CertManagerService
+	cancel         context.CancelFunc
 }
 
 // New constructs an App from cfg. It:
@@ -116,6 +117,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// Agent hub — constructed before CaddySyncService so the onConnect
 	// callback can close over caddySyncSvc once it is assigned below.
 	var caddySyncSvc *services.CaddySyncService
+	var certManagerSvc *services.CertManagerService
 	var serverSvc *services.ServerService
 	var accessListSvc *services.AccessListService
 
@@ -135,6 +137,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 				if err := caddySyncSvc.Reconnect(ctx, serverID); err != nil {
 					log.Error().Err(err).Int64("server_id", serverID).Msg("full sync on reconnect failed")
 				}
+			}
+			if certManagerSvc != nil {
+				certManagerSvc.Notify()
 			}
 		},
 	)
@@ -156,8 +161,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	})
 
 	caddySyncSvc = services.NewCaddySyncService(db, caddyClient, hub, cfg.Version)
-	caddySyncSvc.ConfigureCertificates(certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey}, cfg.CertRuntimeDir)
+	certStore := certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey}
+	caddySyncSvc.ConfigureCertificates(certStore, cfg.CertRuntimeDir)
 	caddySyncSvc.ConfigureDataDir(cfg.DataDir)
+	certManagerSvc = services.NewCertManagerService(db, hub, caddySyncSvc, caddyClient, auditSvc, certStore, cfg.ACMEDirectory)
 	accessListSvc = services.NewAccessListService(db, auditSvc, caddySyncSvc)
 
 	// Host services route remote-server mutations through the hub via
@@ -208,6 +215,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// ── Background local WAF log tail ─────────────────────────────────────
 	go wafEvents.Run(ctx) // #nosec G118 -- intentional background task; a request-scoped context would cancel log collection
 
+	// ── Background distributed ACME certificate orchestration ─────────────
+	certManagerSvc.Start(ctx, 60*time.Second)
+
 	// ── Background purge of expired join tokens ───────────────────────────
 	go func() { // #nosec G118 -- intentional background task; a request-scoped context would cancel the hourly purge
 		t := time.NewTicker(1 * time.Hour)
@@ -249,6 +259,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		ConfigHistoryService:   historySvc,
 		NginxImportService:     nginxImportSvc,
 		CaddySyncService:       caddySyncSvc,
+		CertManagerService:     certManagerSvc,
 		FrontendFS:             ui.FS(),
 		Version:                cfg.Version,
 		DataDir:                cfg.DataDir,
@@ -260,13 +271,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	ready = true
 	return &App{
-		cancel:    cancel,
-		Cfg:       cfg,
-		DB:        db,
-		Router:    router,
-		Users:     userSvc,
-		healthSvc: healthSvc,
-		syncSvc:   caddySyncSvc,
+		cancel:         cancel,
+		Cfg:            cfg,
+		DB:             db,
+		Router:         router,
+		Users:          userSvc,
+		healthSvc:      healthSvc,
+		syncSvc:        caddySyncSvc,
+		certManagerSvc: certManagerSvc,
 	}, nil
 }
 
@@ -277,6 +289,9 @@ func (a *App) Close() error {
 	}
 	if a.cancel != nil {
 		a.cancel()
+	}
+	if a.certManagerSvc != nil {
+		a.certManagerSvc.Close()
 	}
 	if a.DB != nil {
 		if a.syncSvc != nil {

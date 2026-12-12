@@ -29,14 +29,37 @@ const (
 	KindConfigPatch    = "config_patch"
 	KindConfigDelete   = "config_delete"
 	KindHealthCheck    = "health_check"
+	KindACMEChallenge  = "acme_challenge"
+	KindGenerateCSR    = "generate_csr"
 )
 
-// CertFile carries the PEM bytes for one custom certificate so the agent
-// can write them to disk before the config that references them is applied.
+// CertFile carries the PEM bytes for one certificate so the agent can stage
+// them to disk before the config that references them is applied. For
+// controller-orchestrated managed certificates (Provenance == "managed"),
+// KeyPEM is empty and the agent pairs CertPEM with its node-local key under
+// ManagedKeyID.
 type CertFile struct {
-	CertID  int64  `json:"cert_id"`
-	CertPEM []byte `json:"cert_pem"`
-	KeyPEM  []byte `json:"key_pem"`
+	CertID       int64  `json:"cert_id"`
+	CertPEM      []byte `json:"cert_pem"`
+	KeyPEM       []byte `json:"key_pem,omitempty"`
+	ManagedKeyID string `json:"managed_key_id,omitempty"`
+	Provenance   string `json:"provenance,omitempty"`
+}
+
+// ACMEChallengePayload instructs a validation node to present or clean up a
+// transient HTTP-01 challenge route on :80 for one hostname/token pair.
+type ACMEChallengePayload struct {
+	Action  string `json:"action"` // "present" | "clean"
+	Host    string `json:"host"`
+	Token   string `json:"token"`
+	KeyAuth string `json:"key_auth,omitempty"`
+}
+
+// GenerateCSRPayload asks a serving node to generate a node-local private key
+// under KeyID and return only the public PKCS#10 CSR for Domains.
+type GenerateCSRPayload struct {
+	KeyID   string   `json:"key_id"`
+	Domains []string `json:"domains"`
 }
 
 // ProbeTarget tells the agent which host to run TLS checks for and under which
@@ -56,13 +79,16 @@ type RulesetFile struct {
 }
 
 // ConfigFullSyncPayload carries a complete Caddy JSON config, any custom
-// certificate files needed by that config, the WAF ruleset, and the manifest
-// of hosts the agent should run TLS checks for and report back.
+// certificate files needed by that config, the WAF ruleset, and the manifest of
+// hosts the agent should run TLS checks for and report back. RetainManagedKeyIDs
+// lists pending node-local key IDs whose issuance is still retrying so GC keeps
+// them intact.
 type ConfigFullSyncPayload struct {
-	Config  json.RawMessage `json:"config"`
-	Certs   []CertFile      `json:"certs,omitempty"`
-	Ruleset []RulesetFile   `json:"ruleset,omitempty"`
-	Targets []ProbeTarget   `json:"targets,omitempty"`
+	Config              json.RawMessage `json:"config"`
+	Certs               []CertFile      `json:"certs,omitempty"`
+	Ruleset             []RulesetFile   `json:"ruleset,omitempty"`
+	Targets             []ProbeTarget   `json:"targets,omitempty"`
+	RetainManagedKeyIDs []string        `json:"retain_managed_key_ids,omitempty"`
 }
 
 // ConfigPatchPayload carries a Caddy admin API path and replacement value.
@@ -85,7 +111,18 @@ const (
 	KindTLSReport      = "tls_report"
 	KindUpstreamReport = "upstream_report"
 	KindWAFReport      = "waf_report"
+	KindCSRResult      = "csr_result"
 )
+
+// CSRResultPayload carries the public CSR produced by a serving node. Private
+// key material is never included.
+type CSRResultPayload struct {
+	CommandID string `json:"command_id"`
+	KeyID     string `json:"key_id"`
+	CSRPEM    []byte `json:"csr_pem,omitempty"`
+	Success   bool   `json:"success"`
+	Error     string `json:"error,omitempty"`
+}
 
 // TLSReportPayload carries the agent's TLS-readiness results for its own hosts,
 // in the same per-host shape the controller produces for local hosts.
@@ -129,13 +166,21 @@ type StatusPayload struct {
 	ActiveRoutes int    `json:"active_routes"`
 }
 
+// ErrCodeMissingManagedKey is returned in CommandResultPayload.ErrorCode when
+// a serving agent does not hold the node-local private key(s) referenced by a
+// managed certificate in ConfigFullSync, allowing the controller to self-heal
+// by scheduling fresh CSR issuance.
+const ErrCodeMissingManagedKey = "missing_managed_key"
+
 // CommandResultPayload reports success or failure of a command.
 type CommandResultPayload struct {
-	CommandID   string `json:"command_id,omitempty"`
-	Revision    int64  `json:"revision,omitempty"`
-	CommandKind string `json:"command_kind"`
-	Success     bool   `json:"success"`
-	Error       string `json:"error,omitempty"`
+	CommandID            string   `json:"command_id,omitempty"`
+	Revision             int64    `json:"revision,omitempty"`
+	CommandKind          string   `json:"command_kind"`
+	Success              bool     `json:"success"`
+	Error                string   `json:"error,omitempty"`
+	ErrorCode            string   `json:"error_code,omitempty"`
+	MissingManagedKeyIDs []string `json:"missing_managed_key_ids,omitempty"`
 }
 
 // HealthReportPayload carries system metrics from the agent host.

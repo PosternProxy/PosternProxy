@@ -115,12 +115,7 @@ func (s *ServerService) startRun(serverID int64) (*ProvisionRun, error) {
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
 func (s *ServerService) List(ctx context.Context) ([]*models.Server, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, hostname, ssh_port, ssh_user, ssh_auth_method,
-		       agent_token_hash, status, provision_log, is_local, last_seen_at,
-		       created_at, updated_at, caddy_version, agent_version, uptime_seconds, active_routes, last_status_at,
-		       deployment_type, ssh_host_key, http2_enabled
-		FROM servers ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT`+serverSelectColumns+` FROM servers ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -139,12 +134,7 @@ func (s *ServerService) List(ctx context.Context) ([]*models.Server, error) {
 }
 
 func (s *ServerService) GetByID(ctx context.Context, id int64) (*models.Server, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT id, name, hostname, ssh_port, ssh_user, ssh_auth_method,
-		       agent_token_hash, status, provision_log, is_local, last_seen_at,
-		       created_at, updated_at, caddy_version, agent_version, uptime_seconds, active_routes, last_status_at,
-		       deployment_type, ssh_host_key, http2_enabled
-		FROM servers WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT`+serverSelectColumns+` FROM servers WHERE id = ?`, id)
 	srv, err := scanServerRow(row)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -362,6 +352,9 @@ func (s *ServerService) SetHTTP2(ctx context.Context, callerID *int64, id int64,
 func (s *ServerService) Delete(ctx context.Context, callerID *int64, id int64, ip string) error {
 	if id == 1 {
 		return fmt.Errorf("cannot delete the local server")
+	}
+	if err := s.ensureNotValidator(ctx, id); err != nil {
+		return err
 	}
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM servers WHERE id=? AND is_local=0", id); err != nil {
 		return fmt.Errorf("delete server: %w", err)
@@ -632,9 +625,15 @@ func scanServerRow(row serverScanner) (*models.Server, error) {
 		&srv.SSHAuthMethod, &srv.AgentTokenHash, &srv.Status, &srv.ProvisionLog,
 		&srv.IsLocal, &srv.LastSeenAt, &srv.CreatedAt, &srv.UpdatedAt,
 		&srv.CaddyVersion, &srv.AgentVersion, &srv.UptimeSeconds, &srv.ActiveRoutes, &srv.LastStatusAt,
-		&srv.DeploymentType, &srv.SSHHostKey, &http2,
+		&srv.DeploymentType, &srv.SSHHostKey, &http2, &srv.TLSValidationMode, &srv.ValidatorServerID, &srv.TLSCertGrouping,
 	)
 	srv.HTTP2Enabled = http2 == 1
+	if srv.TLSValidationMode == "" {
+		srv.TLSValidationMode = models.TLSValidationModeSelf
+	}
+	if srv.TLSCertGrouping == "" {
+		srv.TLSCertGrouping = models.TLSCertGroupingPerDomain
+	}
 	return &srv, err
 }
 

@@ -77,6 +77,10 @@ func authRegistry() []routeAuth {
 		{"PUT", "/api/access-lists/{id}/feeds/{feedID}", "/api/access-lists/1/feeds/1", classAdmin},
 		{"DELETE", "/api/access-lists/{id}/feeds/{feedID}", "/api/access-lists/1/feeds/1", classAdmin},
 
+		{"GET", "/api/certificates/managed", "/api/certificates/managed", classAdmin},
+		{"GET", "/api/certificates/managed/environment", "/api/certificates/managed/environment", classAdmin},
+		{"POST", "/api/certificates/managed/sync", "/api/certificates/managed/sync", classAdmin},
+		{"POST", "/api/certificates/managed/{id}/reissue", "/api/certificates/managed/1/reissue", classAdmin},
 		{"GET", "/api/certificates/", "/api/certificates/", classAuthenticated},
 		{"GET", "/api/certificates/{id}", "/api/certificates/1", classAuthenticated},
 		{"POST", "/api/certificates/upload", "/api/certificates/upload", classAdmin},
@@ -95,6 +99,7 @@ func authRegistry() []routeAuth {
 		{"GET", "/api/servers/{id}/status", "/api/servers/1/status", classAdmin},
 		{"POST", "/api/servers/{id}/resync", "/api/servers/1/resync", classAdmin},
 		{"PUT", "/api/servers/{id}/http2", "/api/servers/1/http2", classAdmin},
+		{"PUT", "/api/servers/{id}/tls-validation", "/api/servers/1/tls-validation", classAdmin},
 		{"GET", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
 		{"PUT", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
 		{"POST", "/api/servers/{id}/provision", "/api/servers/1/provision", classAdmin},

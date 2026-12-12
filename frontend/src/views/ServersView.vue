@@ -14,6 +14,7 @@ import {
 } from '@/api/servers'
 import { getCookie } from '@/api/client'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
+import ServerTLSValidationModal from '@/components/ServerTLSValidationModal.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -72,6 +73,49 @@ const resyncError = ref('')
 
 // HTTP/2 toggle state
 const http2TogglingId = ref<number | null>(null)
+
+// TLS validation modal state
+const tlsValidationServer = ref<Server | null>(null)
+
+function openTLSValidation(srv: Server) {
+  tlsValidationServer.value = srv
+}
+
+function onTLSValidationSaved(updated: Server) {
+  upsert(updated)
+  tlsValidationServer.value = null
+}
+
+function validatorSummary(srv: Server): { label: string; cls: string; title: string } {
+  if (srv.tls_validation_mode !== 'remote') {
+    return {
+      label: 'Self',
+      cls: 'bg-slate-100 text-slate-600',
+      title: 'Validates its own domains directly via local Caddy ACME',
+    }
+  }
+  const validator = servers.value.find((s) => s.id === srv.validator_server_id)
+  if (!validator) {
+    return {
+      label: 'Remote (unassigned)',
+      cls: 'bg-amber-100 text-amber-800',
+      title: 'Remote validation enabled without a reachable validator server',
+    }
+  }
+  const sanSuffix = srv.tls_cert_grouping === 'per_host' ? ' · SAN' : ''
+  if (!validator.online) {
+    return {
+      label: `Remote → ${validator.name}${sanSuffix} (offline)`,
+      cls: 'bg-amber-100 text-amber-800',
+      title: `Validator ${validator.name} is offline; existing certificates keep serving while renewal waits`,
+    }
+  }
+  return {
+    label: `Remote → ${validator.name}${sanSuffix}`,
+    cls: 'bg-indigo-100 text-indigo-700',
+    title: `HTTP-01 challenges are answered by ${validator.name}; private keys stay on ${srv.name}`,
+  }
+}
 
 async function toggleHTTP2(srv: Server) {
   http2TogglingId.value = srv.id
@@ -521,6 +565,7 @@ function formatUptime(seconds: number): string {
           <tr>
             <th class="px-4 py-3 font-medium text-slate-600">Name</th>
             <th class="px-4 py-3 font-medium text-slate-600">Status</th>
+            <th class="px-4 py-3 font-medium text-slate-600">TLS Validation</th>
             <th class="px-4 py-3 font-medium text-slate-600">Caddy</th>
             <th class="px-4 py-3 font-medium text-slate-600">Agent</th>
             <th class="px-4 py-3 font-medium text-slate-600">Uptime</th>
@@ -549,6 +594,17 @@ function formatUptime(seconds: number): string {
                 />
                 {{ statusBadge(srv).label }}
               </span>
+            </td>
+            <td class="px-4 py-3">
+              <button
+                type="button"
+                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-opacity hover:opacity-80"
+                :class="validatorSummary(srv).cls"
+                :title="validatorSummary(srv).title"
+                @click="openTLSValidation(srv)"
+              >
+                {{ validatorSummary(srv).label }}
+              </button>
             </td>
             <td class="px-4 py-3 font-mono text-xs text-slate-500">
               {{ srv.caddy_version || '—' }}
@@ -592,6 +648,15 @@ function formatUptime(seconds: number): string {
                 >
                   <span v-if="http2TogglingId === srv.id">HTTP/2…</span>
                   <span v-else>HTTP/2: {{ srv.http2_enabled ? 'On' : 'Off' }}</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
+                  title="Configure self or remote ACME HTTP-01 validation"
+                  @click="openTLSValidation(srv)"
+                >
+                  TLS Validation
                 </button>
 
                 <button v-if="!srv.is_local" class="rounded px-2 py-1 text-xs text-indigo-600" @click="enroll(srv)">Rotate enrollment</button>
@@ -1065,6 +1130,13 @@ function formatUptime(seconds: number): string {
         <button class="rounded bg-indigo-600 px-4 py-2 text-white" @click="enrollmentJSON = ''">Close</button>
       </div>
     </div>
+
+    <ServerTLSValidationModal
+      :server="tlsValidationServer"
+      :servers="servers"
+      @close="tlsValidationServer = null"
+      @saved="onTLSValidationSaved"
+    />
 
     <DeleteConfirmDialog
       v-model="showDeleteConfirm"

@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -11,6 +13,15 @@ import (
 
 	"github.com/posternproxy/posternproxy/internal/probe"
 )
+
+// ErrAgentOffline is returned by SendAndWait when the target agent is not
+// connected or disconnects before replying.
+var ErrAgentOffline = errors.New("agent is offline")
+
+type waitKey struct {
+	serverID  int64
+	commandID string
+}
 
 const (
 	writeWait      = 10 * time.Second
@@ -37,8 +48,9 @@ type AgentConn struct {
 // Hub is the controller-side registry of connected agents.
 // It is safe for concurrent use.
 type Hub struct {
-	mu     sync.RWMutex
-	agents map[int64]*AgentConn // serverID → connection
+	mu      sync.RWMutex
+	agents  map[int64]*AgentConn // serverID → connection
+	waiters map[waitKey]chan Message
 
 	// onStatus is called when a status message arrives from an agent.
 	onStatus func(serverID int64, payload StatusPayload)
@@ -87,6 +99,7 @@ func NewHub(onStatus func(int64, StatusPayload), onConnect func(int64)) *Hub {
 	}
 	return &Hub{
 		agents:    make(map[int64]*AgentConn),
+		waiters:   make(map[waitKey]chan Message),
 		onStatus:  onStatus,
 		onConnect: onConnect,
 	}
@@ -139,6 +152,71 @@ func (h *Hub) Send(serverID int64, msg Message) bool {
 	default:
 		// The reconciliation worker retries a saturated connection.
 		return false
+	}
+}
+
+// SendAndWait dispatches a command with a non-empty msg.ID to serverID and
+// waits for the correlated reply from that same authenticated server.
+func (h *Hub) SendAndWait(ctx context.Context, serverID int64, msg Message) (Message, error) {
+	if msg.ID == "" {
+		return Message{}, errors.New("command id is required")
+	}
+	key := waitKey{serverID: serverID, commandID: msg.ID}
+	ch := make(chan Message, 1)
+	h.mu.Lock()
+	if h.waiters == nil {
+		h.waiters = make(map[waitKey]chan Message)
+	}
+	h.waiters[key] = ch
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		if cur, ok := h.waiters[key]; ok && cur == ch {
+			delete(h.waiters, key)
+		}
+		h.mu.Unlock()
+	}()
+	if !h.Send(serverID, msg) {
+		return Message{}, ErrAgentOffline
+	}
+	select {
+	case reply, ok := <-ch:
+		if !ok {
+			return Message{}, ErrAgentOffline
+		}
+		return reply, nil
+	case <-ctx.Done():
+		return Message{}, ctx.Err()
+	}
+}
+
+func (h *Hub) deliverWaiter(serverID int64, commandID string, msg Message) bool {
+	if commandID == "" {
+		return false
+	}
+	key := waitKey{serverID: serverID, commandID: commandID}
+	h.mu.Lock()
+	ch, ok := h.waiters[key]
+	if ok {
+		delete(h.waiters, key)
+	}
+	h.mu.Unlock()
+	if !ok {
+		return false
+	}
+	select {
+	case ch <- msg:
+	default:
+	}
+	return true
+}
+
+func (h *Hub) failWaitersLocked(serverID int64) {
+	for k, ch := range h.waiters {
+		if k.serverID == serverID {
+			delete(h.waiters, k)
+			close(ch)
+		}
 	}
 }
 
@@ -214,6 +292,7 @@ func (ac *AgentConn) readPump(h *Hub) {
 		h.mu.Lock()
 		if h.agents[ac.serverID] == ac {
 			delete(h.agents, ac.serverID)
+			h.failWaitersLocked(ac.serverID)
 		}
 		h.mu.Unlock()
 		ac.conn.Close()
@@ -252,6 +331,9 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 	case KindCommandResult:
 		var p CommandResultPayload
 		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			if h.deliverWaiter(ac.serverID, p.CommandID, msg) {
+				return
+			}
 			h.mu.RLock()
 			current := h.agents[ac.serverID] == ac
 			handler := h.onCommandResult
@@ -259,6 +341,11 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 			if current && handler != nil {
 				handler(ac.serverID, p)
 			}
+		}
+	case KindCSRResult:
+		var p CSRResultPayload
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			h.deliverWaiter(ac.serverID, p.CommandID, msg)
 		}
 	case KindHealthReport:
 		// Could persist metrics; for now just log.
