@@ -16,7 +16,11 @@ export function createCaddyAdmin() {
       }
       const config = JSON.parse(Buffer.concat(chunks).toString())
       if (!config || typeof config !== 'object' || !config.apps) throw new Error('Invalid fixture configuration')
-      for (const [domain] of JSON.stringify(config).matchAll(/[\w.-]+\.soak\.test/g)) seen.add(domain)
+      // A regex match can be a slice that keeps the whole configuration alive;
+      // store an independent copy so a long soak does not retain every config.
+      for (const [domain] of JSON.stringify(config).matchAll(/[\w.-]+\.soak\.test/g)) {
+        if (!seen.has(domain)) seen.add(Buffer.from(domain).toString())
+      }
       if (reject) {
         reject = false
         response.writeHead(400).end('{"error":"Synthetic configuration rejection"}')
