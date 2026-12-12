@@ -4,4 +4,5 @@ export function createCaddyAdmin(): {
   server: Server
   acceptedConfig(): unknown
   rejectNext(): void
+  receivedDomains(): string[]
 }

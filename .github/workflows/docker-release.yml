@@ -28,10 +28,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
-      - name: Build images
+      - name: Build images from the published bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          docker build -f docker/Dockerfile --build-arg VERSION="$RELEASE_VERSION" -t posternproxy-smoke-controller .
-          docker build -f docker/Dockerfile.agent --build-arg VERSION="$RELEASE_VERSION" -t posternproxy-smoke-agent .
+          bundle="posternproxy-linux-$IMAGE_ARCH.tar.gz"
+          gh release download "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --dir release --pattern "$bundle" --pattern checksums.txt
+          (cd release && grep -E "^[0-9a-f]{64} [ *]$bundle\$" checksums.txt | sha256sum --check --strict)
+          mkdir release-bundle
+          tar -xzf "release/$bundle" -C release-bundle
+          docker build -f docker/Dockerfile.release --target controller -t posternproxy-smoke-controller .
+          docker build -f docker/Dockerfile.release --target agent -t posternproxy-smoke-agent .
       - name: Test the exact images before pushing
         run: python3 scripts/docker-smoke.py --controller-image posternproxy-smoke-controller --agent-image posternproxy-smoke-agent --version "$RELEASE_VERSION"
       - name: Publish tested architecture images

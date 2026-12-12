@@ -7,6 +7,13 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Release Docker images now contain the same checksummed controller, agent and
+  Caddy binaries as the matching Linux release bundle, instead of a separate
+  build from source. The Caddy build and the Docker images use Go 1.26.12, the
+  same toolchain as the native binaries; Docker images previously compiled the
+  controller and agent with Go 1.26.11. `docker/Dockerfile` and
+  `docker/Dockerfile.agent` still build from source for local use.
+
 - The Servers dashboard now shows each server's agent version and, for the local
   controller row, the controller version, alongside the Caddy version. Remote
   agents report their own build version on the heartbeat, and the remote Caddy

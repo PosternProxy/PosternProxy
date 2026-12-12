@@ -7,7 +7,7 @@ CADDY_CORAZA_VERSION=v2.6.2
 CADDY_CORAZA_ENGINE_VERSION=v3.8.1
 CADDY_CRS_VERSION=v4.25.0
 XCADDY_VERSION=v0.4.6
-CADDY_GO_TOOLCHAIN=go1.26.11
+CADDY_GO_TOOLCHAIN=go1.26.12
 CADDY_SECURITY_REPLACEMENTS='golang.org/x/crypto=golang.org/x/crypto@v0.59.0 golang.org/x/net=golang.org/x/net@v0.63.0 github.com/klauspost/compress=github.com/klauspost/compress@v1.20.5 go.opentelemetry.io/otel=go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.47.0 go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@v1.47.0'
 
 verify_caddy() {

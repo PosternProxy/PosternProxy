@@ -12,8 +12,10 @@ it before enrolling nodes. Use HTTPS for deployments outside a trusted network.
 
 ## Packaging
 
-Extract `posternproxy-linux-amd64.tar.gz` (or the arm64 archive) on each matching
-node. It contains `posternproxy`, `posternproxy-agent`, `caddy` and `checksums.txt`.
+Download `posternproxy-linux-amd64.tar.gz` (or the arm64 archive) from the
+[GitHub releases page](https://github.com/PosternProxy/PosternProxy/releases), as described in
+[Installation]({{< relref "/getting-started/installation" >}}), and extract it on
+each matching node. It contains `posternproxy`, `posternproxy-agent`, `caddy` and `checksums.txt`.
 The agent is a separate executable included in the same archive, not embedded in
 the controller. Remote nodes do not need to run the controller executable.
 

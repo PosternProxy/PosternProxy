@@ -28,7 +28,7 @@ replacing it.
 needs a helper file. Both shell entry points delegate to these Go subcommands.
 Docker builds use the repository root as their build context.
 
-The current contract uses Caddy 2.11.9 and Go 1.26.11 with explicit official
+The current contract uses Caddy 2.11.9 and Go 1.26.12 with explicit official
 security fixes for cryptography, networking, compression and OpenTelemetry. Both
 application binaries expose `version` without starting services. Release stamping
 is checked against native executable output, not just build metadata.
@@ -56,7 +56,16 @@ instead of `-DisposableHost`; it still refuses existing installations and binds
 the test management listeners to loopback. Uninstall retains protected test data
 and binaries, and the harness does not change firewall rules.
 
-`docker-qualification.yml` builds and exercises both image roles through the real
+Release images are built by `docker/Dockerfile.release` from the native Linux
+bundle, so they contain the same checksummed controller, agent and Caddy binaries
+as `posternproxy-linux-<arch>.tar.gz`; the image build checks the bundle's
+`checksums.txt`. In the release workflow, `docker-qualification.yml` uses the Linux
+job's bundle; run on its own, it builds the bundle with `scripts/build.sh` first.
+`docker-release.yml` downloads the published bundle and verifies it against the
+release's `checksums.txt` before building. `docker/Dockerfile` and
+`docker/Dockerfile.agent` still build from source for local use.
+
+`docker-qualification.yml` exercises both image roles through the real
 Compose templates on each native architecture. The smoke checks include login,
 outbound agent reconciliation, HTTP/custom TLS, agent restart, Caddy failure and
 controller replacement with retained volumes. `docker-release.yml` repeats these
@@ -86,7 +95,10 @@ The acceptance fixtures build configuration using the production
 translator, launches an isolated native Caddy on temporary ports, and checks HTTP
 proxy traffic, a rate-limit rejection, and TCP forwarding. It checks the binary's
 embedded dependency versions, including the pinned `http_ntlm` module. Those
-traffic checks do not exercise NTLM passthrough. Missing or incompatible binaries fail the test.
+traffic checks do not exercise NTLM passthrough. A separate fixture drives
+concurrent synthetic NTLM users and anonymous requests from one address through
+the pinned Caddy, and checks that no upstream connection carries two identities.
+It does not involve IIS or Extended Protection. Missing or incompatible binaries fail the test.
 The additional service acceptance fixture runs two real outbound agents against
 two native Caddy processes, proves host and ACL traffic changes, saves an offline
 edit, reopens the controller database on restart, and verifies convergence and
@@ -159,8 +171,10 @@ budgets and the `soak-summary.json` result location.
 
 The soak repeatedly configures hosts through the UI, checks persisted state,
 acknowledged revisions and the configuration sent to the outbound agent, and
-exercises rejection/retry and disconnected edits. It measures controller and
-browser resources. Its Caddy admin fixture does not proxy traffic or validate
+exercises rejection/retry and disconnected edits across four independently
+interrupted agents and one controller restart. It crosses access-token expiry,
+checks that no agent receives another's host, and measures controller and
+browser resource growth, both absolute and per cycle. Its Caddy admin fixture does not proxy traffic or validate
 NTLM; real-Caddy acceptance remains a separate check. A short smoke result does
 not establish that a full-duration observation passed.
 
@@ -254,3 +268,14 @@ they temporarily replace Caddy configuration, and the agent harness requires
 the controller stopped and no existing native agent configuration. The SSH mode
 uses a temporary loopback SSH key and removes it afterwards. Never use these
 harnesses against production.
+
+`scripts/qualify-fresh-vm.py` covers the fresh-OS install those harnesses do not.
+Run it as root on a newly created Debian 11/12 or Ubuntu 22.04/24.04 VM with
+`--release vX.Y.Z`, or with `--bundle` and `--checksums` for a workflow-built
+candidate. It refuses any host with existing PosternProxy, Caddy or web listeners.
+It verifies the bundle, installs with OS packages, and checks the printed login,
+private files, a proxy host serving real traffic through Caddy, reinstall and
+service restart. Reboot and run it again with `--after-reboot` to check that
+services start on boot with the same login, host and traffic. It keeps the
+administrator password under `/root/posternproxy-fresh-vm`; destroy the VM
+afterwards.

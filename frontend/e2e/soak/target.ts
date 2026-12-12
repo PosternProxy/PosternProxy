@@ -6,22 +6,45 @@ import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, type BrowserContext } from '@playwright/test'
-import { observerRequest } from './observer'
+import { observerJSON, observerRequest } from './observer'
 import { createCaddyAdmin } from './caddy-admin.mjs'
 
 const metadataPath = fileURLToPath(new URL('../../node_modules/.tmp/posternproxy-e2e.json', import.meta.url))
 const run = promisify(execFile)
 
-async function metadata(): Promise<{ agentBinary: string; controllerPid: number }> {
-  const value = JSON.parse(await readFile(metadataPath, 'utf8')) as { agentBinary: string; controllerPid: number }
+type Metadata = { agentBinary: string; controllerPid: number; controlURL: string; controlToken: string; liveMemory: string }
+
+async function metadata(): Promise<Metadata> {
+  const value = JSON.parse(await readFile(metadataPath, 'utf8')) as Metadata
   if (!value.agentBinary || !Number.isSafeInteger(value.controllerPid) || value.controllerPid < 1) {
     throw new Error('Missing disposable controller/agent metadata')
   }
   return value
 }
 
-export async function controllerResources(): Promise<{ rssBytes: number; handles: number }> {
-  const { controllerPid } = await metadata()
+async function controlController(action: 'stop' | 'start') {
+  const { controlURL, controlToken } = await metadata()
+  const response = await fetch(`${controlURL}/${action}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${controlToken}` },
+  })
+  if (response.status !== 204) throw new Error(`Controller ${action} failed`)
+}
+
+// Holds the controller down long enough for the agents to notice, then waits
+// until it serves requests again.
+export async function restartController(downMilliseconds: number) {
+  const { controllerPid: previous } = await metadata()
+  await controlController('stop')
+  await new Promise((done) => setTimeout(done, downMilliseconds))
+  await controlController('start')
+  expect((await metadata()).controllerPid).not.toBe(previous)
+  await expect.poll(async () => {
+    try { return (await fetch('http://127.0.0.1:18181/api/version')).ok } catch { return false }
+  }, { timeout: 15_000, intervals: [100] }).toBe(true)
+}
+
+export async function controllerResources(): Promise<{ controllerPid: number; rssBytes: number; handles: number; liveBytes: number }> {
+  const { controllerPid, liveMemory } = await metadata()
   let result: { rssBytes: number; handles: number }
   if (process.platform === 'linux') {
     const status = await readFile(`/proc/${controllerPid}/status`, 'utf8')
@@ -40,10 +63,18 @@ export async function controllerResources(): Promise<{ rssBytes: number; handles
   if (!Number.isFinite(result.rssBytes) || result.rssBytes <= 0 || !Number.isInteger(result.handles) || result.handles < 1) {
     throw new Error('Invalid controller resource measurement')
   }
-  return result
+  let liveMB = 0
+  await expect.poll(async () => {
+    liveMB = Number(await readFile(liveMemory, 'utf8').catch(() => ''))
+    return liveMB
+  }, { message: 'controller reported its live memory', timeout: 10_000 }).toBeGreaterThan(0)
+  return { controllerPid, ...result, liveBytes: liveMB * 1024 * 1024 }
 }
 
-export async function createTarget(context: BrowserContext, headers: Record<string, string>) {
+export async function createTarget(context: BrowserContext, headers: Record<string, string>, name: string) {
+  const standingDomain = `standing.${name}.soak.test`
+  let standingID: number | undefined
+
   const { agentBinary } = await metadata()
   const work = await mkdtemp(join(tmpdir(), 'posternproxy-soak-agent-'))
   let agent: ChildProcess | undefined
@@ -54,13 +85,13 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
   const fixture = createCaddyAdmin()
   const admin = fixture.server
 
-  async function stopAgent() {
+  async function stopAgent(signal: NodeJS.Signals = 'SIGTERM') {
     if (!agent) return
     const child = agent
     const closed = agentClosed
     agent = undefined
     agentClosed = undefined
-    if (child.exitCode === null && child.signalCode === null) child.kill()
+    if (child.exitCode === null && child.signalCode === null) child.kill(signal)
     const kill = setTimeout(() => child.kill('SIGKILL'), 5000)
     try { await closed } finally { clearTimeout(kill) }
   }
@@ -73,6 +104,10 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
         await new Promise<void>((done, fail) => admin.close((err) => err ? fail(err) : done()))
       }
       if (serverID !== undefined) {
+        const hosts = await observerJSON<{ id: number; server_id: number }[]>(context, headers, 'GET', '/api/proxy-hosts')
+        for (const host of hosts.filter((entry) => entry.server_id === serverID)) {
+          await (await observerRequest(context, headers, 'DELETE', `/api/proxy-hosts/${host.id}`)).dispose()
+        }
         const response = await observerRequest(context, headers, 'DELETE', `/api/servers/${serverID}`)
         try { expect(response.status()).toBe(204) } finally { await response.dispose() }
       }
@@ -82,6 +117,17 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
       }
       await rm(work, { recursive: true, force: true })
     }
+  }
+
+  // The standing host stays configured for the whole run, so every reconnect has
+  // a saved edit to apply and a domain no other agent may receive.
+  async function setStanding(port: number) {
+    const host = { server_id: serverID, domain_names: [standingDomain], forward_scheme: 'http',
+      forward_host: '127.0.0.1', forward_port: port, http_only: true }
+    const saved = standingID === undefined
+      ? await observerJSON<{ id: number }>(context, headers, 'POST', '/api/proxy-hosts', host)
+      : await observerJSON<{ id: number }>(context, headers, 'PUT', `/api/proxy-hosts/${standingID}`, host)
+    standingID = saved.id
   }
 
   async function startAgent() {
@@ -110,18 +156,14 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
   try {
     admin.listen(0, '127.0.0.1')
     await once(admin, 'listening')
-    const created = await context.request.post('/api/servers', {
-      headers, data: { name: 'soak-agent', hostname: '127.0.0.1', deployment_type: 'manual' },
-    })
-    try {
-      expect(created.status()).toBe(201)
-      const record = await created.json() as { id: number; enrollment: typeof enrollment }
-      serverID = record.id
-      enrollment = record.enrollment
-    } finally { await created.dispose() }
+    const record = await observerJSON<{ id: number; enrollment: typeof enrollment }>(context, headers, 'POST',
+      '/api/servers', { name, hostname: '127.0.0.1', deployment_type: 'manual' })
+    serverID = record.id
+    enrollment = record.enrollment
+    await setStanding(8100)
     await startAgent()
-    return { serverID: serverID!, serverName: 'soak-agent', acceptedConfig: fixture.acceptedConfig,
-      rejectNext: fixture.rejectNext, stopAgent, startAgent, close }
+    return { serverID: serverID!, serverName: name, standingDomain, acceptedConfig: fixture.acceptedConfig,
+      rejectNext: fixture.rejectNext, receivedDomains: fixture.receivedDomains, setStanding, stopAgent, startAgent, close }
   } catch (error) {
     await close()
     throw error

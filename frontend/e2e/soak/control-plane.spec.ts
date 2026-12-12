@@ -2,40 +2,29 @@ import { writeFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import { expect, test, type BrowserContext, type CDPSession, type Page } from '@playwright/test'
 import { ADMIN, apiHeaders, login } from '../helpers'
-import { observerRequest } from './observer'
-import { controllerResources, createTarget } from './target'
+import { observerJSON, observerRefreshes } from './observer'
+import { absoluteBudgets, budgetViolations, resourceGrowth, slopeBudgets, type Sample } from './resources'
+import { controllerResources, createTarget, restartController } from './target'
 
 type Target = Awaited<ReturnType<typeof createTarget>>
 type Headers = Record<string, string>
 type Host = { id: number; domain_names: string[]; forward_port: number; enabled: boolean; server_id: number }
 type State = { server_id: number; status: string; desired_revision: number; applied_revision: number }
-type Sample = { cycle: number; seconds: number; rssBytes: number; handles: number; heapBytes: number; domNodes: number }
-const observerRefreshes = new WeakMap<BrowserContext, number>()
+const agentCount = 4
+const accessTokenSeconds = 120
 
 const seconds = Number(process.env.POSTERNPROXY_SOAK_SECONDS ?? '1800')
 if (!Number.isInteger(seconds) || seconds < 180 || seconds > 86_400) {
   throw new Error('POSTERNPROXY_SOAK_SECONDS must be an integer from 180 to 86400')
 }
 
-async function getJSON<T>(context: BrowserContext, headers: Headers, path: string): Promise<T> {
-  const previousAuthorization = headers.Authorization
-  const response = await observerRequest(context, headers, 'GET', path)
-  if (headers.Authorization !== previousAuthorization) {
-    observerRefreshes.set(context, (observerRefreshes.get(context) ?? 0) + 1)
-  }
-  try {
-    expect(response.status(), `GET ${path}`).toBe(200)
-    return await response.json() as T
-  } finally { await response.dispose() }
-}
-
 async function hostFor(context: BrowserContext, headers: Headers, domain: string) {
-  const hosts = await getJSON<Host[]>(context, headers, '/api/proxy-hosts')
+  const hosts = await observerJSON<Host[]>(context, headers, 'GET', '/api/proxy-hosts')
   return hosts.find((host) => host.domain_names.includes(domain))
 }
 
 async function stateFor(context: BrowserContext, headers: Headers, serverID: number) {
-  const states = await getJSON<State[]>(context, headers, '/api/configuration')
+  const states = await observerJSON<State[]>(context, headers, 'GET', '/api/configuration')
   const state = states.find((entry) => entry.server_id === serverID)
   expect(state, 'target server configuration state exists').toBeDefined()
   return state!
@@ -115,8 +104,68 @@ async function offlineEdit(page: Page, context: BrowserContext, headers: Headers
   receivedHost(target, domain, 8083)
 }
 
+// Three is coprime to agentCount, so every agent takes the failure path in turn.
+function exercisesFailure(index: number) { return index % 3 === 0 }
+
+async function selectServer(page: Page, from: string, to: string) {
+  if (from !== to) {
+    await page.locator('aside').getByRole('button', { name: from, exact: true }).click()
+    await page.getByRole('button', { name: to, exact: true }).click()
+  }
+  await page.getByRole('link', { name: 'Proxy Hosts', exact: true }).click()
+}
+
+async function reconnected(context: BrowserContext, headers: Headers, target: Target, port: number) {
+  await converged(context, headers, target)
+  receivedHost(target, target.standingDomain, port)
+}
+
+async function churn(context: BrowserContext, headers: Headers, target: Target, kind: number, index: number) {
+  if (kind === 0) await target.stopAgent()
+  else if (kind === 1) await target.stopAgent('SIGKILL')
+  else {
+    for (let flap = 0; flap < 3; flap++) {
+      await target.stopAgent('SIGKILL')
+      await target.startAgent()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+    await target.stopAgent('SIGKILL')
+  }
+  const port = 8100 + index % 100
+  const previous = JSON.stringify(target.acceptedConfig())
+  await target.setStanding(port)
+  expect(JSON.stringify(target.acceptedConfig())).toBe(previous)
+  await target.startAgent()
+  await reconnected(context, headers, target, port)
+}
+
+function assertNoBleed(targets: Target[]) {
+  for (const target of targets) {
+    expect(target.receivedDomains()).toContain(target.standingDomain)
+    expect(target.receivedDomains().filter((domain) => !domain.endsWith(`.${target.serverName}.soak.test`)),
+      `${target.serverName} received another agent's host`).toEqual([])
+  }
+}
+
+// One agent is offline with an unsent edit when the controller goes down; the
+// others must reconnect by themselves with the credentials they already hold.
+async function controllerOutage(page: Page, context: BrowserContext, headers: Headers, targets: Target[]) {
+  const [offline, ...others] = targets as [Target, ...Target[]]
+  await offline.stopAgent()
+  await offline.setStanding(8300)
+  await restartController(6000)
+  await Promise.all(others.map(async (target, index) => {
+    await target.setStanding(8301 + index)
+    await reconnected(context, headers, target, 8301 + index)
+  }))
+  await offline.startAgent()
+  await reconnected(context, headers, offline, 8300)
+  await expect(page).toHaveURL(/\/proxy-hosts/)
+  await expect(page.getByRole('button', { name: 'Add Proxy Host' })).toBeVisible()
+}
+
 async function cycle(page: Page, context: BrowserContext, headers: Headers, target: Target, index: number) {
-  const domain = `soak-${index}.e2e.test`
+  const domain = `cycle${index}.${target.serverName}.soak.test`
   await create(page, domain)
   expect(await hostFor(context, headers, domain)).toMatchObject({ server_id: target.serverID, enabled: true, forward_port: 8080 })
   await converged(context, headers, target)
@@ -125,7 +174,7 @@ async function cycle(page: Page, context: BrowserContext, headers: Headers, targ
   expect((await hostFor(context, headers, domain))?.forward_port).toBe(8081)
   await converged(context, headers, target)
   receivedHost(target, domain, 8081)
-  if (index % 3 === 0) {
+  if (exercisesFailure(index)) {
     await failedApply(page, context, headers, target, domain)
     await offlineEdit(page, context, headers, target, domain)
   }
@@ -139,7 +188,7 @@ async function cycle(page: Page, context: BrowserContext, headers: Headers, targ
   await expect(row.getByRole('button', { name: 'Enabled', exact: true })).toBeVisible()
   expect((await hostFor(context, headers, domain))?.enabled).toBe(true)
   await converged(context, headers, target)
-  receivedHost(target, domain, index % 3 === 0 ? 8083 : 8081)
+  receivedHost(target, domain, exercisesFailure(index) ? 8083 : 8081)
   await row.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('heading', { name: 'Delete Proxy Host', exact: true }).locator('..')
     .getByRole('button', { name: 'Delete', exact: true }).click()
@@ -159,22 +208,8 @@ async function sample(cdp: CDPSession, index: number, started: number): Promise<
     ...await controllerResources(), heapBytes: heap.usedSize, domNodes: dom.nodes }
 }
 
-function median(samples: Sample[], key: keyof Sample) {
-  const values = samples.map((entry) => entry[key]).sort((a, b) => a - b)
-  return values[Math.floor(values.length / 2)]!
-}
-
-function resourceBudgets(samples: Sample[]) {
-  const baseline = samples.slice(0, 1)
-  const settled = samples.slice(-3)
-  const budgets = { rssBytes: 64 * 1024 * 1024, handles: 64, heapBytes: 32 * 1024 * 1024, domNodes: 2000 }
-  for (const key of Object.keys(budgets) as (keyof typeof budgets)[]) {
-    expect(median(settled, key) - median(baseline, key), `settled ${key} growth`).toBeLessThanOrEqual(budgets[key])
-  }
-}
-
 test('sustained UI configuration lifecycle converges without resource growth', async ({ page, context, browser }, testInfo) => {
-  test.setTimeout((seconds + 180) * 1000)
+  test.setTimeout((seconds + 360) * 1000)
   const started = performance.now()
   const samples: Sample[] = []
   const browserErrors: string[] = []
@@ -184,7 +219,10 @@ test('sustained UI configuration lifecycle converges without resource growth', a
   let completed = 0
   let passed = false
   let failure: 'assertion_or_setup' | 'cleanup' | null = 'assertion_or_setup'
-  let target: Target | undefined
+  const targets: Target[] = []
+  let outage: { startedSeconds: number; finishedSeconds: number; expectedFailures: number } | undefined
+  let inOutage = false
+  let expiryRefreshes = 0
   let observer: BrowserContext | undefined
   let refreshes = 0
   let authenticationChallenges = 0
@@ -194,19 +232,27 @@ test('sustained UI configuration lifecycle converges without resource growth', a
   page.on('pageerror', () => browserErrors.push('uncaught browser exception'))
   page.on('requestfailed', (request) => {
     const path = new URL(request.url()).pathname
-    if (monitorTransport && path.startsWith('/api/')) transportFailures.push(`${request.method()} ${path}`)
+    if (!monitorTransport || !path.startsWith('/api/')) return
+    if (inOutage) outage!.expectedFailures++
+    else transportFailures.push(`${request.method()} ${path}`)
   })
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname
     if (!path.startsWith('/api/')) return
-    if (path === '/api/auth/refresh' && response.ok()) refreshes++
+    if (path === '/api/auth/refresh' && response.ok()) {
+      refreshes++
+      if (monitorTransport) expiryRefreshes++
+    }
     const key = `${response.request().method()} ${path}`
     if (monitorAuthentication && response.status() === 401) {
       authenticationChallenges++
       unresolvedAuthentication.add(key)
     }
     if (response.ok()) unresolvedAuthentication.delete(key)
-    if (response.status() >= 400 && response.status() !== 401) httpFailures.push({ status: response.status(), path })
+    if (response.status() >= 400 && response.status() !== 401) {
+      if (inOutage) outage!.expectedFailures++
+      else httpFailures.push({ status: response.status(), path })
+    }
   })
   try {
     await login(page)
@@ -219,31 +265,58 @@ test('sustained UI configuration lifecycle converges without resource growth', a
     try { expect(authenticated.status()).toBe(201) }
     finally { await authenticated.dispose() }
     Object.assign(headers, await apiHeaders(observer))
-    target = await createTarget(observer, headers)
-    await converged(observer, headers, target)
+    for (let index = 1; index <= agentCount; index++) {
+      const target = await createTarget(observer, headers, `agent${index}`)
+      targets.push(target)
+      await reconnected(observer, headers, target, 8100)
+    }
     await page.reload()
     await page.getByRole('link', { name: 'Proxy Hosts', exact: true }).click()
     monitorTransport = true
-    const servers = await getJSON<{ name: string; is_local: boolean }[]>(observer, headers, '/api/servers')
+    const servers = await observerJSON<{ name: string; is_local: boolean }[]>(observer, headers, 'GET', '/api/servers')
     const local = servers.find((server) => server.is_local)
     expect(local).toBeDefined()
-    await page.locator('aside').getByRole('button', { name: local!.name, exact: true }).click()
-    await page.getByRole('button', { name: target.serverName, exact: true }).click()
-    await page.getByRole('link', { name: 'Proxy Hosts', exact: true }).click()
+    let selected = local!.name
+    let restartCycle = 0
     const cdp = await context.newCDPSession(page)
-    while (performance.now() - started < seconds * 1000 || completed < 6) {
+    while (performance.now() - started < seconds * 1000 || completed < 8) {
       const cycleStarted = performance.now()
-      await cycle(page, observer, headers, target, completed + 1)
+      const index = completed + 1
+      const active = targets[index % targets.length]!
+      await selectServer(page, selected, active.serverName)
+      selected = active.serverName
+      const session = observer
+      const idle = targets.filter((entry) => entry !== active)
+      await Promise.all([
+        cycle(page, session, headers, active, index),
+        ...idle.map((entry, position) => churn(session, headers, entry, (index + position) % 3, index)),
+      ])
       completed++
+      assertNoBleed(targets)
+      if (!outage && performance.now() - started >= seconds * 1000 / 3) {
+        outage = { startedSeconds: (performance.now() - started) / 1000, finishedSeconds: 0, expectedFailures: 0 }
+        inOutage = true
+        await controllerOutage(page, session, headers, targets)
+        // The page polls every five seconds; let a failed poll settle first.
+        await new Promise((resolve) => setTimeout(resolve, 6000))
+        inOutage = false
+        outage.finishedSeconds = (performance.now() - started) / 1000
+        restartCycle = completed
+        assertNoBleed(targets)
+      }
       expect(browserErrors).toEqual([])
       expect(httpFailures).toEqual([])
       expect(transportFailures).toEqual([])
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, 30_000 - (performance.now() - cycleStarted))))
-      if (completed >= 3) samples.push(await sample(cdp, completed, started))
+      if (completed >= 3 && (!restartCycle || completed >= restartCycle + 3)) samples.push(await sample(cdp, completed, started))
       console.info(`Soak cycle ${completed} settled after ${Math.round((performance.now() - started) / 1000)} seconds`)
     }
-    expect(samples.length).toBeGreaterThanOrEqual(4)
-    resourceBudgets(samples)
+    expect(outage?.finishedSeconds, 'the run included a controller restart').toBeGreaterThan(0)
+    expect(samples.length).toBeGreaterThanOrEqual(3)
+    expect(budgetViolations(resourceGrowth(samples))).toEqual([])
+    const elapsed = (performance.now() - started) / 1000
+    if (elapsed > 2 * accessTokenSeconds) expect(expiryRefreshes, 'the page refreshed an expired token').toBeGreaterThan(0)
+    expect(authenticationChallenges).toBeGreaterThanOrEqual(expiryRefreshes)
     expect(browserErrors).toEqual([])
     expect(httpFailures).toEqual([])
     expect(transportFailures).toEqual([])
@@ -252,16 +325,20 @@ test('sustained UI configuration lifecycle converges without resource growth', a
     failure = null
   } finally {
     let cleanupError: unknown
-    try { await target?.close() }
-    catch (error) { cleanupError = error }
+    for (const target of targets) {
+      try { await target.close() }
+      catch (error) { cleanupError ??= error }
+    }
     try { await observer?.close() }
     catch (error) { cleanupError ??= error }
     if (cleanupError) { passed = false; failure = 'cleanup' }
     await writeFile(testInfo.outputPath('soak-summary.json'), JSON.stringify({
       passed, failure, requestedSeconds: seconds, elapsedSeconds: (performance.now() - started) / 1000,
-      completedCycles: completed, refreshes, observerRefreshes: observer ? observerRefreshes.get(observer) ?? 0 : 0,
+      completedCycles: completed, agents: agentCount, outage, accessTokenSeconds, refreshes, expiryRefreshes,
+      observerRefreshes: observer ? observerRefreshes(observer) : 0,
       authenticationChallenges, unresolvedAuthentication: [...unresolvedAuthentication],
-      browserErrors, httpFailures, transportFailures, samples,
+      browserErrors, httpFailures, transportFailures, absoluteBudgets, slopeBudgets,
+      growth: resourceGrowth(samples), samples,
     }, null, 2))
     if (cleanupError) throw cleanupError
   }

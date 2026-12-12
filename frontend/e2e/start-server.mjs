@@ -1,9 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHTTPSServer } from 'node:https'
-import { request as httpRequest } from 'node:http'
+import { createServer as createHTTPServer, request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
+import { createInterface } from 'node:readline'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCaddyAdmin } from './soak/caddy-admin.mjs'
@@ -14,8 +16,10 @@ const tempRoot = resolve(tmpdir())
 const data = mkdtempSync(join(tempRoot, 'posternproxy-e2e-'))
 const binary = join(data, process.platform === 'win32' ? 'controller.exe' : 'controller')
 const agentBinary = join(data, process.platform === 'win32' ? 'agent.exe' : 'agent')
+const liveMemory = join(data, 'live-memory')
 const metadata = join(frontend, 'node_modules', '.tmp', 'posternproxy-e2e.json')
 const children = []
+const expectedExits = new Set()
 const servers = []
 let stopping = false
 let controllerCaddyAPI = 'http://127.0.0.1:1'
@@ -38,7 +42,23 @@ function stop(code = 0) {
   })
 }
 
-const build = spawnSync('go', ['build', '-o', binary, './cmd/posternproxy'], {
+const soak = process.env.POSTERNPROXY_E2E_SOAK === '1'
+
+// The soak must cross access-token expiry. A build overlay shortens the lifetime
+// in the disposable binary, so the product needs no test-only setting.
+function shortTokenOverlay() {
+  const source = join(root, 'internal', 'auth', 'jwt.go')
+  const original = readFileSync(source, 'utf8')
+  const pattern = /AccessTokenDuration(\s+)= 15 \* time\.Minute/
+  if (!pattern.test(original)) throw new Error('Access token lifetime declaration not found')
+  const replacement = join(data, 'jwt.go')
+  const overlay = join(data, 'overlay.json')
+  writeFileSync(replacement, original.replace(pattern, 'AccessTokenDuration$1= 2 * time.Minute'))
+  writeFileSync(overlay, JSON.stringify({ Replace: { [source]: replacement } }))
+  return ['-overlay', overlay]
+}
+
+const build = spawnSync('go', ['build', ...(soak ? shortTokenOverlay() : []), '-o', binary, './cmd/posternproxy'], {
   cwd: root,
   stdio: ['ignore', 'ignore', 'pipe'],
 })
@@ -62,11 +82,11 @@ function launch(command, args, options) {
   const child = spawn(command, args, { stdio: 'ignore', ...options })
   children.push(child)
   child.once('error', () => stop(1))
-  child.once('exit', (code) => { if (!stopping) stop(code || 1) })
+  child.once('exit', (code) => { if (!stopping && !expectedExits.delete(child)) stop(code || 1) })
   return child
 }
 
-if (process.env.POSTERNPROXY_E2E_SOAK === '1') {
+if (soak) {
   const { server } = createCaddyAdmin()
   servers.push(server)
   server.listen(0, '127.0.0.1')
@@ -74,7 +94,22 @@ if (process.env.POSTERNPROXY_E2E_SOAK === '1') {
   controllerCaddyAPI = `http://127.0.0.1:${server.address().port}`
 }
 
-const controller = launch(binary, [], {
+function launchController() {
+  rmSync(liveMemory, { force: true })
+  const child = launch(binary, [], controllerOptions)
+  if (soak) {
+    // Live memory after each collection separates retained memory from the
+    // collector's headroom, which dominates resident memory.
+    createInterface({ input: child.stderr }).on('line', (line) => {
+      const collection = /^gc \d+ .* \d+->\d+->(\d+) MB, .* (\d+) MB stacks,/.exec(line)
+      if (collection) writeFileSync(liveMemory, String(Number(collection[1]) + Number(collection[2])))
+    })
+  }
+  return child
+}
+
+const controllerOptions = {
+  ...(soak ? { stdio: ['ignore', 'ignore', 'pipe'] } : {}),
   cwd: root,
   env: {
     ...process.env,
@@ -94,9 +129,45 @@ const controller = launch(binary, [], {
     // so sequential scenarios are not rate-limited. Production keeps the defaults.
     POSTERNPROXY_LOGIN_RATE_LIMIT: '1000',
     POSTERNPROXY_API_RATE_LIMIT: '100000',
+    ...(soak ? { GODEBUG: 'gctrace=1' } : {}),
   },
-})
-writeFileSync(metadata, JSON.stringify({ agentBinary, controllerPid: controller.pid }), { mode: 0o600 })
+}
+let controller = launchController()
+
+const details = { agentBinary, liveMemory }
+function writeMetadata() {
+  writeFileSync(metadata, JSON.stringify({ ...details, controllerPid: controller.pid }), { mode: 0o600 })
+}
+
+async function controlController(action) {
+  if (action === 'stop') {
+    const closed = once(controller, 'exit')
+    expectedExits.add(controller)
+    controller.kill()
+    await closed
+  } else {
+    controller = launchController()
+    writeMetadata()
+  }
+}
+
+if (soak) {
+  details.controlToken = randomBytes(24).toString('hex')
+  const control = createHTTPServer((request, response) => {
+    const action = request.url?.slice(1)
+    if (request.method !== 'POST' || request.headers.authorization !== `Bearer ${details.controlToken}`
+      || !['stop', 'start'].includes(action)) {
+      response.writeHead(403).end()
+      return
+    }
+    controlController(action).then(() => response.writeHead(204).end(), () => response.writeHead(500).end())
+  })
+  servers.push(control)
+  control.listen(0, '127.0.0.1')
+  await once(control, 'listening')
+  details.controlURL = `http://127.0.0.1:${control.address().port}`
+}
+writeMetadata()
 
 const secureData = join(data, 'https')
 mkdirSync(secureData)

@@ -34,7 +34,22 @@ Both native Linux architectures have release bundles. Use
 `x86_64` means amd64; `aarch64` means arm64. The commands below use amd64.
 {{% /hint %}}
 
-Copy the matching bundle to your server.
+Releases are listed on the [GitHub releases page](https://github.com/PosternProxy/PosternProxy/releases). Each release
+publishes both bundles and a `checksums.txt` covering every asset. Pick a release
+tag, then download and verify the bundle on the server:
+
+```bash
+VERSION=vX.Y.Z   # the release tag you chose
+ARCH=amd64       # or arm64
+curl -fLO "https://github.com/PosternProxy/PosternProxy/releases/download/$VERSION/posternproxy-linux-$ARCH.tar.gz"
+curl -fLO "https://github.com/PosternProxy/PosternProxy/releases/download/$VERSION/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
+```
+
+Current releases are prereleases, so GitHub's `releases/latest` link does not
+resolve to them; use the tag. You can also download the bundle in a browser and
+copy it to the server.
+
 Extract it in a dedicated directory and install:
 
 ```bash
@@ -74,12 +89,16 @@ for building the binaries on Linux or Windows.
 ### Install an individual release binary
 
 If you downloaded an individual controller instead of an archive from the
-[GitHub releases page](https://github.com/PosternProxy/PosternProxy/releases/),
+[GitHub releases page](https://github.com/PosternProxy/PosternProxy/releases),
 choose `posternproxy-linux-amd64` or `posternproxy-linux-arm64` for your server.
 Verify against `checksums.txt`, then rename it to the
 same command name used in the examples:
 
 ```bash
+VERSION=vX.Y.Z
+curl -fLO "https://github.com/PosternProxy/PosternProxy/releases/download/$VERSION/posternproxy-linux-amd64"
+curl -fLO "https://github.com/PosternProxy/PosternProxy/releases/download/$VERSION/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
 mv posternproxy-linux-amd64 posternproxy
 chmod +x posternproxy
 sudo ./posternproxy install

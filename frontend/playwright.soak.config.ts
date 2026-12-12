@@ -14,7 +14,7 @@ export default defineConfig({
   testDir: './e2e/soak',
   testMatch: 'control-plane.spec.ts',
   outputDir: './soak-results',
-  timeout: (seconds + 180) * 1000,
+  timeout: (seconds + 360) * 1000,
   expect: { timeout: 15_000 },
   use: {
     ...base.use,

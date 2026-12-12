@@ -18,10 +18,16 @@ bundle; a local development run does not qualify untested release assets.
 
 ## Controller
 
-Download the Windows zip from the selected release and verify its hash against
-that release's `checksums.txt`, then extract and install:
+Pick a release on the [GitHub releases page](https://github.com/PosternProxy/PosternProxy/releases). Download its
+Windows zip and `checksums.txt`, verify the hash, then extract and install:
 
 ```powershell
+$Version = 'vX.Y.Z'   # the release tag you chose
+$Base = "https://github.com/PosternProxy/PosternProxy/releases/download/$Version"
+Invoke-WebRequest "$Base/posternproxy-windows-amd64.zip" -OutFile posternproxy-windows-amd64.zip
+Invoke-WebRequest "$Base/checksums.txt" -OutFile checksums.txt
+$Expected = (Select-String -Path checksums.txt -Pattern ' posternproxy-windows-amd64\.zip$').Line.Split(' ')[0]
+if ((Get-FileHash posternproxy-windows-amd64.zip -Algorithm SHA256).Hash -ne $Expected) { throw 'Checksum mismatch' }
 Expand-Archive .\posternproxy-windows-amd64.zip .\posternproxy-install
 Set-Location .\posternproxy-install
 .\posternproxy.exe install --assets-dir .

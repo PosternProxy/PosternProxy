@@ -105,14 +105,29 @@ management rate limit. Do not run this alongside the ordinary browser suite;
 both use the disposable harness ports listed above. Linux and Windows resource
 sampling is supported; an unavailable measurement fails the run.
 
-The test keeps a browser page alive, checks saved and applied revisions and
-configuration contents, and exercises rejection/retry and offline edits followed
-by agent reconnection. It samples controller RSS and handles/file descriptors,
-garbage-collected browser JS heap and DOM counts after warmup. Settled growth
-budgets are controller RSS +64 MiB, handles/FDs +64, browser heap +32 MiB and DOM
-nodes +2000. These budgets detect bounded regressions; they are not a capacity
-benchmark or proof that no slow leak exists. History and audit storage growth
-from mutations is intentional.
+The test keeps a browser page alive and drives four outbound agents, each with its
+own server row, domains and fixture. Each cycle edits a host on one agent through
+the UI while the other three are stopped, killed or made to flap; every agent must
+converge within 15 seconds of reconnecting, and no agent may receive another's
+host. One third of the way through, the controller is taken down and restarted
+while one agent is offline with an unsent edit. The disposable controller is built
+with a two-minute access-token lifetime, so the page must refresh its session
+repeatedly. On Windows every agent stop is a forced termination.
+
+The test samples controller RSS, live memory (Go heap and stacks left after the
+latest collection) and handles/file descriptors, garbage-collected browser JS heap
+and DOM counts after warmup. Settled growth budgets are controller RSS +64 MiB,
+live memory +32 MiB, handles/FDs +64, browser heap +32 MiB and DOM nodes +2000.
+With at least 20 samples, a least-squares slope must also stay below 128 KiB live
+memory, 0.5 handles, 32 KiB browser heap and 5 DOM nodes per cycle. RSS has the
+same 128 KiB limit but needs 60 samples, about an hour's run, because it keeps
+rising for roughly the first half hour after a restart before levelling off, and
+collector headroom moves it by megabytes between samples. Shorter runs report slopes without
+enforcing them, so memory leaked outside the Go heap shows up only against the
+absolute RSS budget until then. Controller figures cover the process started by the restart.
+These budgets detect bounded regressions; they are not a capacity benchmark or
+proof that no slow leak exists. History and audit storage growth from mutations is
+intentional.
 
 The result is written to `soak-results/**/soak-summary.json`, including failures
 and resource samples without credentials or full configuration. A smoke pass

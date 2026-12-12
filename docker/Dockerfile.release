@@ -1,0 +1,41 @@
+# Release images built from an extracted posternproxy-linux-<arch>.tar.gz, so
+# they contain the same checksummed binaries as the native bundle. Build from the
+# repository root on a host of the bundle's architecture:
+#
+#   docker build -f docker/Dockerfile.release --build-arg BUNDLE=release-bundle \
+#     --target controller -t posternproxy .
+#   docker build -f docker/Dockerfile.release --build-arg BUNDLE=release-bundle \
+#     --target agent -t posternproxy-agent .
+#
+# docker/Dockerfile and docker/Dockerfile.agent still build from source.
+
+FROM debian:bookworm-slim AS verified
+ARG BUNDLE=release-bundle
+COPY ${BUNDLE}/posternproxy ${BUNDLE}/posternproxy-agent ${BUNDLE}/caddy ${BUNDLE}/checksums.txt /bundle/
+RUN cd /bundle \
+    && sha256sum --check --strict checksums.txt \
+    && chmod 0755 posternproxy posternproxy-agent caddy
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates wget iptables \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=verified /bundle/caddy /usr/local/bin/caddy
+COPY docker/supervise.sh /usr/local/lib/posternproxy/supervise.sh
+RUN chmod +x /usr/local/lib/posternproxy/supervise.sh && mkdir -p /data/certs
+VOLUME /data
+
+FROM runtime AS agent
+COPY --from=verified /bundle/posternproxy-agent /usr/local/bin/posternproxy-agent
+COPY docker/entrypoint-agent.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+EXPOSE 80 443 443/udp
+ENTRYPOINT ["/entrypoint.sh"]
+
+FROM runtime AS controller
+COPY --from=verified /bundle/posternproxy /bundle/posternproxy-agent /usr/local/bin/
+ENV POSTERNPROXY_CADDY_BIN=/usr/local/bin/caddy
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+EXPOSE 80 443 81 443/udp
+ENTRYPOINT ["/entrypoint.sh"]
