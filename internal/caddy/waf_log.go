@@ -19,6 +19,7 @@ type Logging struct {
 type LogSink struct {
 	Include []string    `json:"include,omitempty"`
 	Exclude []string    `json:"exclude,omitempty"`
+	Level   string      `json:"level,omitempty"`
 	Encoder *LogEncoder `json:"encoder,omitempty"`
 	Writer  *LogWriter  `json:"writer,omitempty"`
 }

@@ -1,6 +1,7 @@
-# 0019. Security events are stored at the controller; access logs stay on each server
+# 0020. Security events are stored at the controller; access logs stay on each server
 
-- **Status:** Proposed
+- **Status:** Validated. The owner chose on 2026-12-12 to build slice 1 as evidence
+  before accepting or revising this record.
 - **Date:** 2026-12-11
 - **Deciders:** Michael (owner)
 - **Topics:** security, observability, agent-protocol, data-retention
@@ -75,7 +76,6 @@ inbound port would break ADR 0004.
 
 ## Evidence
 
-None yet; the design is in
+[../evidence/0020-security-events-and-node-access-logs.md](../evidence/0020-security-events-and-node-access-logs.md)
+records slice 1 (security events). The design is in
 [../specs/security-events-and-access-logs.md](../specs/security-events-and-access-logs.md).
-An evidence record under `../evidence/` will be created when the first slice is
-built.

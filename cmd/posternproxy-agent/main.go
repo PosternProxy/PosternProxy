@@ -176,6 +176,7 @@ func (a *agentClient) connect(ctx context.Context) error {
 	// Send initial status report.
 	a.sendAll(conn)
 	a.sendWAFReport(conn)
+	a.sendSecurityReport(conn)
 
 	// Heartbeat ticker.
 	ticker := time.NewTicker(30 * time.Second)
@@ -210,6 +211,7 @@ func (a *agentClient) connect(ctx context.Context) error {
 			a.sendAll(conn)
 		case <-wafTicker.C:
 			a.sendWAFReport(conn)
+			a.sendSecurityReport(conn)
 		case err := <-errCh:
 			return err
 		}

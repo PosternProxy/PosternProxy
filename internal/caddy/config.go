@@ -203,7 +203,7 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		apps["layer4"] = l4Raw
 	}
 
-	logging, err := wafLogging(in)
+	logging, err := buildLogging(in)
 	if err != nil {
 		return nil, err
 	}
@@ -443,6 +443,10 @@ type BuildInput struct {
 	// WAFLogPath is the file that receives http.handlers.waf when a host
 	// enables the WAF. Empty leaves logging unchanged.
 	WAFLogPath string
+	// SecurityLogPath is the file that receives access-list and rate-limit
+	// refusals and self-managed certificate attempts. Empty leaves logging
+	// unchanged.
+	SecurityLogPath string
 	// HTTP2Disabled, when true, restricts the HTTPS server to HTTP/1.1. Inverted
 	// (zero value = enabled) so callers that don't set it keep the Caddy default.
 	HTTP2Disabled bool

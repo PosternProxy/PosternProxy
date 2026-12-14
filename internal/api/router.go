@@ -42,6 +42,7 @@ type RouterConfig struct {
 	HealthService          *services.HealthService
 	TLSProbeService        *services.TLSProbeService
 	WAFEventService        *services.WAFEventService
+	SecurityEventService   *services.SecurityEventService
 	BackupService          *services.BackupService
 	ConfigHistoryService   *services.ConfigHistoryService
 	NginxImportService     *services.NginxImportService
@@ -93,6 +94,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	authHandler.SetMFA(mfaService)
 	oidcService := services.NewOIDCService(cfg.DB, cfg.EncryptionKey, cfg.SettingsService, cfg.UserService)
 	oidcHandler := handlers.NewOIDCHandler(oidcService, authHandler)
+	authHandler.SetSecurityEvents(cfg.SecurityEventService)
 	userHandler := handlers.NewUserHandler(cfg.UserService)
 	proxyHostHandler := handlers.NewProxyHostHandler(cfg.ProxyHostService)
 	redirectionHostHandler := handlers.NewRedirectionHostHandler(cfg.RedirectionHostService)
@@ -103,6 +105,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	certHandler.SetCertManager(cfg.CertManagerService)
 	auditHandler := handlers.NewAuditLogHandler(cfg.AuditService)
 	wafEventHandler := handlers.NewWAFEventHandler(cfg.WAFEventService)
+	securityEventHandler := handlers.NewSecurityEventHandler(cfg.SecurityEventService)
 	dashboardHandler := handlers.NewDashboardHandler(cfg.DB)
 	serverHandler := handlers.NewServerHandler(cfg.ServerService, cfg.Hub, cfg.CaddySyncService)
 	serverHandler.SetCertManager(cfg.CertManagerService)
@@ -259,6 +262,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 			r.With(auth.RequireAdmin).Get("/audit-log", auditHandler.List)
 			r.With(auth.RequireAdmin).Get("/waf-events", wafEventHandler.List)
+			r.With(auth.RequireAdmin).Get("/security-events", securityEventHandler.List)
 			r.Get("/configuration", func(w http.ResponseWriter, r *http.Request) {
 				if cfg.CaddySyncService == nil {
 					handlers.RespondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "configuration service unavailable"})

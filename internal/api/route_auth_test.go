@@ -131,6 +131,7 @@ func authRegistry() []routeAuth {
 
 		{"GET", "/api/audit-log", "/api/audit-log", classAdmin},
 		{"GET", "/api/waf-events", "/api/waf-events", classAdmin},
+		{"GET", "/api/security-events", "/api/security-events", classAdmin},
 		{"GET", "/api/configuration", "/api/configuration", classAuthenticated},
 
 		{"GET", "/api/health/upstreams", "/api/health/upstreams", classAuthenticated},

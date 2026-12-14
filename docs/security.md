@@ -230,6 +230,43 @@ the ADR or code that implements it), and the residual risk.
   controller-host compromise can alter it; off-host log shipping is a deployment
   choice.
 
+### 11. Security events and access logs
+
+Proposed in ADR 0020; specified in
+`specs/security-events-and-access-logs.md`. Slice 1 (security events) is being
+built; access logs are not.
+
+- **Threats:**
+  - a compromised agent submits forged events, for another server or crafted to
+    bait an admin into allowing an attacker's address;
+  - visitor addresses and paths become personal data at rest on every node and
+    at the controller;
+  - log volume is used as a denial-of-service lever against small nodes or the
+    controller;
+  - log viewing opens a new read path into the system.
+- **Mitigations:**
+  - events are attributed to the authenticated server only, every field is
+    re-validated at the controller, and a record naming another server's host
+    is dropped;
+  - events never act: an access-list change from an event is an ordinary,
+    audited admin action, and the review shows the source server;
+  - no request bodies, headers, query strings or secrets are recorded, and
+    secret-looking path segments are redacted before a record is written or
+    sent;
+  - per-host access logging is off by default, retention is bounded at the
+    controller and on each node, and masking access-log addresses is an
+    operator opt-in;
+  - fixed batch sizes and queues behind configuration messages, per-node quotas,
+    per-minute summarization of repeated events, and drop counters;
+  - viewing is admin only, filters are constrained, and the API exposes no
+    filesystem path or journal access.
+- **Residual:**
+  - a compromised agent can still report misleading events about its own
+    server's traffic;
+  - full client addresses are kept by default, so a controller database or node
+    disk compromise exposes recent visitor addresses within the retention
+    limits.
+
 ## Security assumptions
 
 The design is sound only while these hold:

@@ -14,6 +14,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/seclog"
 	"github.com/posternproxy/posternproxy/internal/waf"
 )
 
@@ -185,6 +186,7 @@ func (s *CaddySyncService) pushRemote(ctx context.Context, serverID, revision in
 func (s *CaddySyncService) stageRuleset(serverID int64, input *caddy.BuildInput) error {
 	input.CorazaDir = s.rulesetDir(serverID)
 	input.WAFLogPath = s.wafLogPath(serverID)
+	input.SecurityLogPath = s.securityLogPath(serverID)
 	// Lay the local ruleset down only when a host actually enables the WAF, so a
 	// server with no WAF in use never creates the directory or writes the rules.
 	if serverID != 1 || input.CorazaDir == "" || !inputUsesWAF(input) {
@@ -213,6 +215,13 @@ func (s *CaddySyncService) wafLogPath(serverID int64) string {
 		return waf.RemoteLogPath
 	}
 	return waf.ControllerLogPath(s.dataDir)
+}
+
+func (s *CaddySyncService) securityLogPath(serverID int64) string {
+	if serverID != 1 {
+		return seclog.RemoteLogPath
+	}
+	return seclog.ControllerLogPath(s.dataDir)
 }
 
 func (s *CaddySyncService) rulesetDir(serverID int64) string {

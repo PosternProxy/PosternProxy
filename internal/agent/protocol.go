@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/posternproxy/posternproxy/internal/probe"
+	"github.com/posternproxy/posternproxy/internal/secevent"
 )
 
 // ── Message types ─────────────────────────────────────────────────────────────
@@ -111,6 +112,7 @@ const (
 	KindTLSReport      = "tls_report"
 	KindUpstreamReport = "upstream_report"
 	KindWAFReport      = "waf_report"
+	KindSecurityReport = "security_report"
 	KindCSRResult      = "csr_result"
 )
 
@@ -152,6 +154,13 @@ type WAFEventReport struct {
 // WAFReportPayload is a batch of rule matches from one agent.
 type WAFReportPayload struct {
 	Events []WAFEventReport `json:"events"`
+}
+
+// SecurityReportPayload is a batch of security events read from the agent's
+// own security log. The hub attributes it to the authenticated connection,
+// and the controller sanitizes every event again.
+type SecurityReportPayload struct {
+	Events []secevent.Event `json:"events"`
 }
 
 // StatusPayload is the periodic heartbeat from the agent. AgentVersion is the

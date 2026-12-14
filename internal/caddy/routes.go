@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/seclog"
 )
 
 // BuildProxyHostRoute generates a Caddy HTTP route for a proxy host.
@@ -312,12 +314,13 @@ func buildIPRestrictionRoutes(al *models.AccessList) []*Route {
 	}
 
 	var routes []*Route
+	refuse := accessListRefusal(al)
 
 	// Explicit deny rules run first — block these IPs regardless of allow list.
 	if len(denyRanges) > 0 {
 		routes = append(routes, &Route{
 			Match:    []Matcher{accessIPMatcher(al.MatchMode, denyRanges)},
-			Handle:   []Handler{{Handler: "static_response", StatusCode: 403}},
+			Handle:   []Handler{refuse},
 			Terminal: true,
 		})
 	}
@@ -328,12 +331,19 @@ func buildIPRestrictionRoutes(al *models.AccessList) []*Route {
 			Match: []Matcher{{
 				Not: []Matcher{accessIPMatcher(al.MatchMode, allowRanges)},
 			}},
-			Handle:   []Handler{{Handler: "static_response", StatusCode: 403}},
+			Handle:   []Handler{refuse},
 			Terminal: true,
 		})
 	}
 
 	return routes
+}
+
+// accessListRefusal returns an empty 403 through Caddy's error handler, so
+// the refusal is written to http.log.error naming the list, where an upstream's
+// own 403 is not.
+func accessListRefusal(al *models.AccessList) Handler {
+	return Handler{Handler: "error", StatusCode: 403, Error: seclog.AccessListErrorPrefix + strconv.FormatInt(al.ID, 10)}
 }
 
 // accessIPMatcher selects the socket peer for origin lockdown. Client mode
@@ -439,7 +449,7 @@ func BuildErrorRoutes(hosts []models.ProxyHost, version string) []*Route {
 			routes = append(routes, &Route{
 				Match: []Matcher{{
 					Host:       domains,
-					Expression: fmt.Sprintf("{http.error.status_code} == %d", statusCode),
+					Expression: errorPageExpression(statusCode),
 				}},
 				Handle: []Handler{{
 					Handler:    "static_response",
@@ -568,4 +578,15 @@ func restrictRoute(route *Route, al *models.AccessList) {
 	}
 	routes = append(routes, &Route{Handle: route.Handle, Terminal: true})
 	route.Handle = []Handler{{Handler: "subroute", Routes: routes}}
+}
+
+// errorPageExpression matches one error status. A 403 page leaves access-list
+// refusals out so they stay empty 403s, as they were before refusals moved to
+// the error handler.
+func errorPageExpression(status int) string {
+	expr := fmt.Sprintf("{http.error.status_code} == %d", status)
+	if status == 403 {
+		expr += fmt.Sprintf(" && !{http.error.message}.startsWith('%s')", seclog.AccessListErrorPrefix)
+	}
+	return expr
 }

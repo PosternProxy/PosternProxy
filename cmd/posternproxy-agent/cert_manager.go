@@ -15,6 +15,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
+	"github.com/posternproxy/posternproxy/internal/seclog"
 	"github.com/posternproxy/posternproxy/internal/waf"
 	"github.com/rs/zerolog/log"
 )
@@ -109,6 +110,7 @@ func (a *agentClient) applyConfigFullSync(p agent.ConfigFullSyncPayload) (succes
 		config = waf.AlignConfig(config, dir)
 	}
 	config = waf.AlignLogPath(config, waf.AgentLogPath())
+	config = seclog.AlignLogPath(config, seclog.AgentLogPath())
 	if err := a.caddyLoad(config); err != nil {
 		return false, "", err.Error(), nil
 	}

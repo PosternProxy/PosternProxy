@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/posternproxy/posternproxy/internal/probe"
+	"github.com/posternproxy/posternproxy/internal/secevent"
 )
 
 // ErrAgentOffline is returned by SendAndWait when the target agent is not
@@ -61,6 +62,8 @@ type Hub struct {
 	onTLSReport      func(serverID int64, statuses []probe.TLSStatus)
 	onUpstreamReport func(serverID int64, upstreams []probe.UpstreamHealth)
 	onWAFReport      func(serverID int64, events []WAFEventReport)
+	onSecurity       func(serverID int64, events []secevent.Event)
+	onDisconnect     func(serverID int64)
 }
 
 func (h *Hub) SetCommandResultHandler(handler func(int64, CommandResultPayload)) {
@@ -85,6 +88,20 @@ func (h *Hub) SetWAFReportHandler(handler func(int64, []WAFEventReport)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.onWAFReport = handler
+}
+
+func (h *Hub) SetSecurityReportHandler(handler func(int64, []secevent.Event)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onSecurity = handler
+}
+
+// SetDisconnectHandler is called when a server's current connection closes.
+// A connection replaced by a newer one for the same server is not reported.
+func (h *Hub) SetDisconnectHandler(handler func(int64)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onDisconnect = handler
 }
 
 // NewHub creates an empty Hub.
@@ -290,13 +307,18 @@ func (ac *AgentConn) writePump() {
 func (ac *AgentConn) readPump(h *Hub) {
 	defer func() {
 		h.mu.Lock()
-		if h.agents[ac.serverID] == ac {
+		current := h.agents[ac.serverID] == ac
+		if current {
 			delete(h.agents, ac.serverID)
 			h.failWaitersLocked(ac.serverID)
 		}
+		onDisconnect := h.onDisconnect
 		h.mu.Unlock()
 		ac.conn.Close()
 		log.Info().Int64("server_id", ac.serverID).Msg("agent disconnected")
+		if current && onDisconnect != nil {
+			onDisconnect(ac.serverID)
+		}
 	}()
 
 	ac.conn.SetReadLimit(maxMessageSize)
@@ -380,6 +402,26 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 				handler(ac.serverID, p.Events)
 			}
 		}
+	case KindSecurityReport:
+		h.handleSecurityReport(ac.serverID, msg.Payload)
+	}
+}
+
+// handleSecurityReport passes at most one batch of reported events to the
+// handler under the authenticated server id.
+func (h *Hub) handleSecurityReport(serverID int64, payload json.RawMessage) {
+	var p SecurityReportPayload
+	if err := json.Unmarshal(payload, &p); err != nil || len(p.Events) == 0 {
+		return
+	}
+	if len(p.Events) > secevent.BatchLimit {
+		p.Events = p.Events[:secevent.BatchLimit]
+	}
+	h.mu.RLock()
+	handler := h.onSecurity
+	h.mu.RUnlock()
+	if handler != nil {
+		handler(serverID, p.Events)
 	}
 }
 

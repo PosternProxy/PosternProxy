@@ -370,23 +370,26 @@ func windowsDefinition(role, bin, appData, definitions string, port int) platfor
 			"POSTERNPROXY_DB_PATH": filepath.Join(appData, "posternproxy.db"), "POSTERNPROXY_CERT_DIR": filepath.Join(appData, "certs"),
 			"POSTERNPROXY_CERT_RUNTIME_DIR": filepath.Join(appData, "runtime"), "POSTERNPROXY_CADDY_API": "http://127.0.0.1:2019",
 			"POSTERNPROXY_AGENT_BIN": filepath.Join(bin, "posternproxy-agent.exe"), "POSTERNPROXY_CADDY_BIN": filepath.Join(bin, "caddy.exe"),
-			"POSTERNPROXY_BEHIND_TLS_PROXY": "false", "POSTERNPROXY_WAF_LOG": windowsWAFLogPath(appData)}}
+			"POSTERNPROXY_BEHIND_TLS_PROXY": "false"}}
 }
 
-// withWindowsWAFLog points an existing service at the shared log directory.
-// Caddy can create the file there and the controller or agent can read it.
+// withWindowsWAFLog points a new or existing service at the shared log
+// directory for the WAF and security logs. Caddy can create the files there
+// and the controller or agent can read them. A path already set is kept.
 func withWindowsWAFLog(definition platformservice.Definition, appData string) platformservice.Definition {
 	if definition.Environment == nil {
 		definition.Environment = map[string]string{}
 	}
-	if strings.TrimSpace(definition.Environment["POSTERNPROXY_WAF_LOG"]) == "" {
-		definition.Environment["POSTERNPROXY_WAF_LOG"] = windowsWAFLogPath(appData)
+	for name, file := range map[string]string{"POSTERNPROXY_WAF_LOG": "matches.log", "POSTERNPROXY_SECURITY_LOG": "security.log"} {
+		if strings.TrimSpace(definition.Environment[name]) == "" {
+			definition.Environment[name] = windowsLogPath(appData, file)
+		}
 	}
 	return definition
 }
 
-func windowsWAFLogPath(appData string) string {
-	return filepath.Clean(filepath.Join(appData, "..", "waf", "matches.log"))
+func windowsLogPath(appData, file string) string {
+	return filepath.Clean(filepath.Join(appData, "..", "waf", file))
 }
 
 func writeWindowsDefinition(path string, definition platformservice.Definition, sid string) error {

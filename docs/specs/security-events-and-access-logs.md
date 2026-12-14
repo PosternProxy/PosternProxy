@@ -7,15 +7,15 @@
   `docs/risk-zones.md` exists yet; classified by the rule that auth and access
   control are red.
 - **ADRs:** applies 0001, 0004, 0007, 0008, 0015, 0016, 0017; proposes
-  [0019](../adr/0019-security-events-and-node-access-logs.md).
+  [0020](../adr/0020-security-events-and-node-access-logs.md).
 - **Security requirements:** `docs/security.md` gains a log surface: visitor
   data at rest on every node, agent-supplied records crossing into the
   controller, and a log-driven access-list action. Update its threats before
   implementation (see Security).
-- **Status:** Agreed
+- **Status:** Agreed; slice 1 (security events) built, not deployed
 - **Agreed by:** the owner, in conversation on 2026-12-11: scope is issue #2
   without syslog forwarding; full client addresses by default; controller and
-  edge parity; and the remaining defaults ("Accept defaults"). ADR 0019 is
+  edge parity; and the remaining defaults ("Accept defaults"). ADR 0020 is
   still Proposed.
 - **Tracks:** GitHub issue #2.
 
@@ -247,12 +247,14 @@ Threats to add to `docs/security.md`:
 
 | Requirement | Criterion | Tests | Implementation revision | Verification evidence |
 |---|---|---|---|---|
-| #2 TLS events | AC 6, 8 | not written yet | not built yet | pending |
-| #2 access logs | AC 11–17 | not written yet | not built yet | pending |
-| #2 denials | AC 1–3, 18–21 | not written yet | not built yet | pending |
-| #2 safeguards | AC 9, 10, 22, 23 | not written yet | not built yet | pending |
-| Owner: controller and edge parity | AC 24, 25 | not written yet | not built yet | pending |
-| Owner: security events from agents | AC 1, 4, 5, 7–10 | not written yet | not built yet | pending |
+| #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 on `ed77645` + working tree | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 access logs | AC 11–17 | not written yet | not built yet | pending (slice 2) |
+| #2 denials | AC 1–3 | `internal/caddy/security_log_*acceptance_test.go` (integration), `internal/caddy/security_log_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 denials | AC 18–21 | not written yet | not built yet | pending (slice 3; AC 21 query filters done in slice 1) |
+| #2 safeguards | AC 9, 10, 23 | `internal/secevent/event_test.go`, `internal/services/security_events_test.go`, `internal/agent/security_report_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 safeguards | AC 22 | not written yet | not built yet | pending (slice 2 masking) |
+| Owner: controller and edge parity | AC 24, 25 | `internal/services/security_event_sources_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 (security events only) | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| Owner: security events from agents | AC 1, 4, 5, 7–10 | `internal/services/*security*_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 
 ## Resolved questions
 
@@ -282,4 +284,4 @@ Accepted by the owner as proposed ("Accept defaults").
 - ADR 0016 (Coraza WAF): WAF events reuse its log pipeline.
 - ADR 0017 (distributed certificate issuance): controller-run orders are a
   certificate event source.
-- Proposed ADR 0019: where events and access logs live, and their limits.
+- Proposed ADR 0020: where events and access logs live, and their limits.

@@ -1,12 +1,15 @@
 package handlers
 
 import (
+	"net"
 	"net/http"
 	"time"
 
 	"github.com/posternproxy/posternproxy/internal/auth"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/secevent"
 	"github.com/posternproxy/posternproxy/internal/services"
+	"github.com/rs/zerolog/log"
 )
 
 // dummyPasswordHash is a pre-computed bcrypt hash used when the requested user
@@ -21,6 +24,12 @@ type AuthHandler struct {
 	secureCookies bool
 	sessions      *services.SessionService
 	mfa           *services.MFAService
+	security      *services.SecurityEventService
+}
+
+// SetSecurityEvents records failed sign-ins as security events.
+func (h *AuthHandler) SetSecurityEvents(events *services.SecurityEventService) {
+	h.security = events
 }
 
 // NewAuthHandler creates an AuthHandler backed by the given services and JWT secret.
@@ -59,6 +68,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		// is indistinguishable from a real user with a wrong password.
 		auth.CheckPassword(dummyPasswordHash, req.Password)
 		h.audit.Log(r.Context(), nil, "failed_login", "auth", nil, map[string]string{"email": req.Email}, r.RemoteAddr)
+		h.recordFailedSignIn(r, "Unknown account", "")
 		respondError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -70,6 +80,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !auth.CheckPassword(user.PasswordHash, req.Password) {
 		h.audit.Log(r.Context(), nil, "failed_login", "auth", nil, map[string]string{"email": req.Email}, r.RemoteAddr)
+		h.recordFailedSignIn(r, "Wrong password", "account "+user.Email)
 		respondError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -185,5 +196,28 @@ func (h *AuthHandler) setRefreshCookie(w http.ResponseWriter, token string) {
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(auth.RefreshTokenDuration / time.Second),
 	})
+}
 
+// recordFailedSignIn stores a failed sign-in for the controller's own server
+// with the client address the sign-in log line carries. detail names the
+// account only when the submitted email matched one.
+func (h *AuthHandler) recordFailedSignIn(r *http.Request, reason, detail string) {
+	if h.security == nil {
+		return
+	}
+	client := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(client); err == nil {
+		client = host
+	}
+	event := secevent.Event{
+		ObservedAt: time.Now().UTC(),
+		Category:   secevent.CategorySignIn,
+		Outcome:    secevent.OutcomeFailed,
+		ClientIP:   client,
+		Reason:     reason,
+		Detail:     detail,
+	}
+	if err := h.security.Record(r.Context(), 1, []secevent.Event{event}); err != nil {
+		log.Warn().Err(err).Msg("store failed sign-in event")
+	}
 }

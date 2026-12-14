@@ -1,0 +1,67 @@
+# Evidence: ADR 0020 — security events and node access logs
+
+- **ADR:** [../adr/0020-security-events-and-node-access-logs.md](../adr/0020-security-events-and-node-access-logs.md)
+- **Spec:** [../specs/security-events-and-access-logs.md](../specs/security-events-and-access-logs.md)
+- **Plan:** [../specs/security-events-slice-1-plan.md](../specs/security-events-slice-1-plan.md)
+
+## 2026-12-12: slice 1 built (security event pipeline and page)
+
+- **ADR status:** Validated. The owner chose to build slice 1 as evidence before
+  accepting or revising the record. The decision text is unchanged.
+- **Scope exercised:** decisions 1, 3, 4, 5 and 6 for security events. Access
+  logs (slice 2) and add-to-access-list (slice 3) are not built.
+- **Base revision:** `ed77645` plus uncommitted working-tree changes on
+  `feature/security-events-and-access-logs`. Not deployed.
+- **Tests:** acceptance tests were written in a separate context from the spec
+  before implementation and seen to fail on missing planned interfaces or the
+  missing page. One browser test had self-contradictory fixture data (its own
+  domain and server names contained the word it asserted was absent); its
+  author renamed the data, leaving the criterion unchanged.
+
+### Refusal logging on the pinned Caddy (decision 3)
+
+- `go test -tags integration -count=1 ./internal/caddy/` with
+  `POSTERNPROXY_TEST_CADDY` set to the pinned build: `ok`.
+  - `TestPinnedCaddySecurityLog` (hand-written config) and
+    `TestPinnedCaddyGeneratedSecurityLog` (the real generator): an access-list
+    refusal and a rate-limit rejection each produce one `http.log.error` record
+    with distinguishable messages and the trusted `client_ip`; an upstream 403
+    produces none; the client receives an empty 403.
+  - An access-list refusal stays an empty 403 on a host with a custom 403 error
+    page.
+- No custom Caddy module was needed: Caddy's `error` handler with a fixed
+  message carries the access-list id.
+
+### Pipeline, parity and validation (decisions 1, 4, 5, 6)
+
+- Controller and edge produce identical events from identical log lines
+  (`TestControllerSecurityLogUsesTheAgentPath`), and the generated security
+  sink differs only in file path (`TestSecuritySinkParityBetweenControllerAndEdge`).
+- The hub attributes reports to the authenticated server and truncates batches
+  to 100; foreign hosts are dropped (`internal/agent`, `internal/services`).
+- Validation, redaction, retention, cursor paging: `internal/secevent`,
+  `internal/services/security_events_test.go`.
+- Sources: WAF matches on both paths, sign-in failures, per-minute agent
+  connection summaries, one certificate event per controller-run attempt and
+  none per backoff poll.
+- API: admin only; 401 without credentials; 403 for a viewer session and a
+  viewer's token; invalid filters return 400 without internals; no write route.
+
+### Results
+
+- `go run ./scripts/check`: `All checks passed in 1m14s.`
+- `go test ./... -count=1`: 385 top-level tests passed, 0 failed, 5 skipped.
+- `npm run test:e2e`: 47 passed, including the 8 Security Events journeys, each
+  run against the controller's own server and a real agent edge.
+
+### Open points for acceptance
+
+- A failed `self`-mode certificate attempt may be recorded once per issuer that
+  Caddy tried.
+- Whether failures before the ACME order (for example an offline validator)
+  should count as certificate attempts; they currently do.
+- API tokens have no admin scope, so an admin's read-only token can read this
+  admin-only route, as it can other admin GET routes.
+- Whether `security_events` belongs in backups.
+- Default retention caps access-list, rate-limit and WAF events at 15,000 rows
+  each within the 50,000-row limit.

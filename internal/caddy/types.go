@@ -144,6 +144,10 @@ type Handler struct {
 	// reverse_proxy load balancing
 	LoadBalancing *LoadBalancing `json:"load_balancing,omitempty"`
 
+	// error: Error is the message Caddy logs and exposes as
+	// {http.error.message}; StatusCode is the response status.
+	Error string `json:"error,omitempty"`
+
 	// rate_limit (github.com/mholt/caddy-ratelimit)
 	RateLimits map[string]*RateLimitZone `json:"rate_limits,omitempty"`
 
