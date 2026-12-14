@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import OIDCSettings from '@/components/OIDCSettings.vue'
 import { getSystemEnvironment, type EnvSetting } from '@/api/settings'
 import { errorMessage } from '@/utils/errors'
 
@@ -58,6 +59,8 @@ onMounted(fetchEnvironment)
     <p class="text-sm text-slate-500 mb-6">
       Effective configuration for this controller. Secrets are never shown.
     </p>
+
+    <OIDCSettings />
 
     <!-- Loading skeleton -->
     <div

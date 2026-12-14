@@ -22,7 +22,11 @@ func NewSessionService(db *sql.DB, secret string) *SessionService {
 	return &SessionService{db: db, secret: secret}
 }
 
-func (s *SessionService) Issue(ctx context.Context, user *models.User) (*auth.TokenPair, error) {
+func (s *SessionService) Issue(ctx context.Context, user *models.User, methods ...string) (*auth.TokenPair, error) {
+	method := "password"
+	if len(methods) > 0 {
+		method = methods[0]
+	}
 	var id [32]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, fmt.Errorf("generate session: %w", err)
@@ -32,9 +36,11 @@ func (s *SessionService) Issue(ctx context.Context, user *models.User) (*auth.To
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO auth_sessions (id, user_id, refresh_hash, expires_at)
-	 SELECT ?, id, ?, datetime('now', '+7 days') FROM users WHERE id=? AND is_active=1 AND password_hash=? AND role=?`,
-		sessionID, sessionHash(pair.RefreshToken), user.ID, user.PasswordHash, user.Role)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO auth_sessions (id, user_id, refresh_hash, expires_at, auth_method)
+	 SELECT ?, id, ?, datetime('now', '+7 days'), ? FROM users WHERE id=? AND is_active=1 AND password_hash=? AND role=? AND coalesce(totp_enabled_at,'')=?
+ AND (?<>'oidc' OR EXISTS(SELECT 1 FROM user_identities WHERE id=? AND user_id=users.id))
+ AND (?='' OR totp_secret_encrypted=?)`,
+		sessionID, sessionHash(pair.RefreshToken), method, user.ID, user.PasswordHash, user.Role, mfaEnabledAt(user), method, user.OIDCIdentityID, user.MFAVerifiedSecret, user.MFAVerifiedSecret)
 	if err != nil {
 		return nil, fmt.Errorf("persist session: %w", err)
 	}
@@ -100,4 +106,11 @@ func (s *SessionService) Revoke(ctx context.Context, claims *auth.Claims) error 
 func sessionHash(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
+}
+
+func mfaEnabledAt(user *models.User) string {
+	if user.TOTPEnabledAt == nil {
+		return ""
+	}
+	return *user.TOTPEnabledAt
 }

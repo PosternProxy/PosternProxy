@@ -64,12 +64,10 @@ test('manual enrollment exposes credentials once and settings reflect runtime', 
   await expect(page.getByText('manual-browser-node')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Agent enrollment' })).toHaveCount(0)
   await page.goto('/settings')
-  // Settings is a read-only view of the effective environment: the Caddy admin
-  // API URL from the runtime config is shown, and the page has no editable
-  // controls.
+  // Runtime configuration remains read-only alongside the SSO editor.
   await expect(page.getByText('POSTERNPROXY_CADDY_API')).toBeVisible()
   await expect(page.getByText('http://127.0.0.1:1', { exact: true })).toBeVisible()
-  await expect(page.locator('input, textarea, select')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Single sign-on' })).toBeVisible()
 })
 
 test('parked domains expose HTTP-only mode and TLS diagnostics', async ({ page, context }) => {

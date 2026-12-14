@@ -232,3 +232,19 @@ curl -s http://localhost:2019/config/ | jq .
 Remove credentials, generated setup passwords, private keys and other secrets
 before sharing logs or Caddy configuration. Use the private reporting process
 for suspected vulnerabilities.
+
+## Lost authenticator or unavailable SSO
+
+On the second local sign-in step choose **Use a recovery code**. Each recovery
+code works once. Another administrator can reset your MFA from Users, or a
+shell operator can run `posternproxy reset-mfa --email operator@example.com`
+with the controller's normal configuration. See [MFA recovery]({{< relref
+"/authentication/mfa" >}}).
+
+An IdP outage does not disable local login. Use the local recovery account and
+its authenticator or recovery code. `sso_error=denied` indicates a mapping,
+provisioning or account refusal; `provider_unavailable` indicates discovery
+failure; `invalid_response` indicates an unverifiable or expired flow/token.
+Retry from the login page, synchronize clocks, and check the administrator audit
+log. Never share tokens or secrets in troubleshooting output. See the [OIDC
+troubleshooting table]({{< relref "/authentication/oidc" >}}).

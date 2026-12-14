@@ -52,6 +52,23 @@ func hostRouteAuth(prefix string) []routeAuth {
 
 func authRegistry() []routeAuth {
 	reg := []routeAuth{
+		{"GET", "/api/auth/oidc/config", "/api/auth/oidc/config", classPublic},
+		{"GET", "/api/auth/oidc/login", "/api/auth/oidc/login", classPublic},
+		{"GET", "/api/auth/oidc/callback", "/api/auth/oidc/callback", classPublic},
+		{"GET", "/api/settings/oidc", "/api/settings/oidc", classAdmin},
+		{"PUT", "/api/settings/oidc", "/api/settings/oidc", classAdmin},
+		{"PUT", "/api/settings/oidc/mappings", "/api/settings/oidc/mappings", classAdmin},
+		{"POST", "/api/settings/oidc/test", "/api/settings/oidc/test", classAdmin},
+		{"GET", "/api/users/{id}/identities", "/api/users/1/identities", classAdmin},
+		{"POST", "/api/users/{id}/identities", "/api/users/1/identities", classAdmin},
+		{"DELETE", "/api/users/{id}/identities/{identityId}", "/api/users/1/identities/1", classAdmin},
+		{"POST", "/api/auth/mfa/verify", "/api/auth/mfa/verify", classPublic},
+		{"GET", "/api/account/mfa/", "/api/account/mfa/", classSession},
+		{"DELETE", "/api/account/mfa/", "/api/account/mfa/", classSession},
+		{"POST", "/api/account/mfa/enroll", "/api/account/mfa/enroll", classSession},
+		{"POST", "/api/account/mfa/confirm", "/api/account/mfa/confirm", classSession},
+		{"POST", "/api/account/mfa/recovery-codes", "/api/account/mfa/recovery-codes", classSession},
+		{"POST", "/api/users/{id}/mfa/reset", "/api/users/1/mfa/reset", classAdmin},
 		{"GET", "/api/version", "/api/version", classPublic},
 		{"POST", "/api/auth/login", "/api/auth/login", classPublic},
 		{"POST", "/api/auth/refresh", "/api/auth/refresh", classPublic},

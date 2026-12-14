@@ -22,6 +22,7 @@ import (
 // application router.
 type RouterConfig struct {
 	TrustedProxies         []netip.Prefix
+	EncryptionKey          [32]byte
 	JWTSecret              string
 	AllowedOrigins         []string
 	DB                     *sql.DB
@@ -86,7 +87,12 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		MaxAge:           300,
 	}))
 
+	mfaService := services.NewMFAService(cfg.DB, cfg.EncryptionKey, cfg.UserService)
+	mfaHandler := handlers.NewMFAHandler(mfaService, cfg.AuditService)
 	authHandler := handlers.NewAuthHandler(cfg.UserService, cfg.AuditService, cfg.JWTSecret, cfg.SecureCookies, cfg.SessionService)
+	authHandler.SetMFA(mfaService)
+	oidcService := services.NewOIDCService(cfg.DB, cfg.EncryptionKey, cfg.SettingsService, cfg.UserService)
+	oidcHandler := handlers.NewOIDCHandler(oidcService, authHandler)
 	userHandler := handlers.NewUserHandler(cfg.UserService)
 	proxyHostHandler := handlers.NewProxyHostHandler(cfg.ProxyHostService)
 	redirectionHostHandler := handlers.NewRedirectionHostHandler(cfg.RedirectionHostService)
@@ -147,6 +153,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		// protected by the JWT bearer token.
 		r.Route("/auth", func(r chi.Router) {
 			r.With(loginLimiter.Middleware).Post("/login", authHandler.Login)
+			r.With(loginLimiter.Middleware).Post("/mfa/verify", authHandler.VerifyMFA)
+			r.With(loginLimiter.Middleware).Get("/oidc/config", oidcHandler.PublicConfig)
+			r.With(loginLimiter.Middleware).Get("/oidc/login", oidcHandler.Login)
+			r.With(loginLimiter.Middleware).Get("/oidc/callback", oidcHandler.Callback)
 			r.Post("/refresh", authHandler.Refresh)
 			r.With(auth.Middleware(cfg.JWTSecret, nil, cfg.SessionService)).Post("/logout", authHandler.Logout)
 			r.With(auth.Middleware(cfg.JWTSecret, nil, cfg.SessionService)).Get("/me", authHandler.Me)
@@ -159,6 +169,14 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			r.Use(auth.RequireManagementScope)
 			r.Use(apiLimiter.Middleware)
 
+			r.Route("/account/mfa", func(r chi.Router) {
+				r.Use(auth.RequireSession)
+				r.Get("/", mfaHandler.Status)
+				r.Post("/enroll", mfaHandler.Enroll)
+				r.Post("/confirm", mfaHandler.Manage("confirm"))
+				r.Post("/recovery-codes", mfaHandler.Manage("regenerate"))
+				r.Delete("/", mfaHandler.Manage("disable"))
+			})
 			r.Route("/users", func(r chi.Router) {
 				r.Use(auth.RequireAdmin)
 				r.Get("/", userHandler.List)
@@ -167,6 +185,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Put("/{id}", userHandler.Update)
 				r.Delete("/{id}", userHandler.Delete)
 				r.Put("/{id}/password", userHandler.ChangePassword)
+				r.Post("/{id}/mfa/reset", mfaHandler.Reset)
+				r.Get("/{id}/identities", oidcHandler.Identities)
+				r.Post("/{id}/identities", oidcHandler.Link)
+				r.Delete("/{id}/identities/{identityId}", oidcHandler.Unlink)
 			})
 
 			// Standard 7-endpoint host routes (read/get/create/update/delete +
@@ -263,6 +285,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Use(auth.RequireAdmin)
 				r.Get("/", settingsHandler.List)
 				r.Put("/", settingsHandler.Update)
+				r.Get("/oidc", oidcHandler.Config)
+				r.Put("/oidc", oidcHandler.SaveConfig)
+				r.Put("/oidc/mappings", oidcHandler.SaveMappings)
+				r.Post("/oidc/test", oidcHandler.Test)
 			})
 
 			r.With(auth.RequireAdmin).Get("/system/environment", systemHandler.Environment)
