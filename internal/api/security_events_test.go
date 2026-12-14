@@ -312,6 +312,37 @@ func (f *securityFixture) loginFrom(t *testing.T, email, password string) int {
 	return rr.Code
 }
 
+// forwardedRequest sends a request as if through the trusted proxy at
+// 192.0.2.10 forwarding for 203.0.113.50.
+func (f *securityFixture) forwardedRequest(method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.RemoteAddr = "192.0.2.10:44321"
+	req.Header.Set("X-Forwarded-For", "203.0.113.50")
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	f.router.ServeHTTP(rr, req)
+	return rr
+}
+
+// assertOneFailedSignIn checks that exactly one failed sign-in was recorded
+// for the controller's own server from the forwarded client address, with a
+// reason containing want, and returns it.
+func (f *securityFixture) assertOneFailedSignIn(t *testing.T, want string) services.SecurityEvent {
+	t.Helper()
+	events := f.signInEvents(t)
+	if len(events) != 1 {
+		t.Fatalf("sign-in events = %+v, want one", events)
+	}
+	event := events[0]
+	if event.ServerID != 1 || event.Outcome != secevent.OutcomeFailed || event.ClientIP != "203.0.113.50" {
+		t.Fatalf("event = %+v, want server 1, failed, the forwarded client address", event)
+	}
+	if !strings.Contains(strings.ToLower(event.Reason), strings.ToLower(want)) {
+		t.Fatalf("reason = %q, want it to mention %q", event.Reason, want)
+	}
+	return event
+}
+
 func (f *securityFixture) signInEvents(t *testing.T) []services.SecurityEvent {
 	t.Helper()
 	page, err := f.events.List(context.Background(), services.SecurityEventFilter{Category: secevent.CategorySignIn, Limit: 100})
@@ -387,4 +418,56 @@ func assertNoPassword(t *testing.T, event services.SecurityEvent, password strin
 	if strings.Contains(strings.ToLower(string(raw)), strings.ToLower(password)) {
 		t.Fatalf("event stores the password: %s", raw)
 	}
+}
+
+func TestFailedManagementSignInStepsAreSecurityEvents(t *testing.T) {
+	const password = "Wrong-Password-Value-917"
+	t.Run("password sign-in to an OIDC account", func(t *testing.T) {
+		f := newSecurityFixture(t)
+		if _, err := f.db.Exec(`UPDATE users SET auth_source = 'oidc' WHERE id = ?`, f.admin.ID); err != nil {
+			t.Fatal(err)
+		}
+		if code := f.loginFrom(t, "admin@test.invalid", password); code != http.StatusUnauthorized {
+			t.Fatalf("login status %d", code)
+		}
+		event := f.assertOneFailedSignIn(t, "OIDC account")
+		if !strings.Contains(event.Detail, "admin@test.invalid") {
+			t.Fatalf("event does not name the existing account: %+v", event)
+		}
+		assertNoPassword(t, event, password)
+	})
+	t.Run("wrong MFA code", func(t *testing.T) {
+		f := newSecurityFixture(t)
+		const code = "000000"
+		body := `{"mfa_token":"` + strings.Repeat("a", 64) + `","code":"` + code + `"}`
+		if rr := f.forwardedRequest("POST", "/api/auth/mfa/verify", body); rr.Code != http.StatusUnauthorized {
+			t.Fatalf("verify status %d: %s", rr.Code, rr.Body)
+		}
+		event := f.assertOneFailedSignIn(t, "MFA")
+		raw, _ := json.Marshal(event)
+		if strings.Contains(string(raw), strings.Repeat("a", 64)) {
+			t.Fatalf("event stores the MFA challenge token: %s", raw)
+		}
+	})
+	t.Run("rejected OIDC callback", func(t *testing.T) {
+		f := newSecurityFixture(t)
+		rr := f.forwardedRequest("GET", "/api/auth/oidc/callback?state=invalid&code=authorization-secret", "")
+		if rr.Code != http.StatusFound {
+			t.Fatalf("callback status %d", rr.Code)
+		}
+		event := f.assertOneFailedSignIn(t, "OIDC")
+		raw, _ := json.Marshal(event)
+		if strings.Contains(string(raw), "authorization-secret") {
+			t.Fatalf("event stores the authorization code: %s", raw)
+		}
+	})
+	t.Run("malformed MFA request records nothing", func(t *testing.T) {
+		f := newSecurityFixture(t)
+		if rr := f.forwardedRequest("POST", "/api/auth/mfa/verify", "not json"); rr.Code != http.StatusBadRequest {
+			t.Fatalf("verify status %d", rr.Code)
+		}
+		if events := f.signInEvents(t); len(events) != 0 {
+			t.Fatalf("malformed request recorded events: %+v", events)
+		}
+	})
 }

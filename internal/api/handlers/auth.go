@@ -75,6 +75,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if user.AuthSource == "oidc" {
 		auth.CheckPassword(dummyPasswordHash, req.Password)
 		h.audit.Log(r.Context(), nil, "failed_login", "auth", nil, nil, r.RemoteAddr)
+		h.recordFailedSignIn(r, "Password sign-in to an OIDC account", "account "+user.Email)
 		respondError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}

@@ -27,6 +27,9 @@ client, even on a host with a custom 403 error page.
 A failed sign-in records the client address that the sign-in log line (and
 fail2ban) uses. It names the account only when the email matches an existing
 account, and records "Unknown account" otherwise. The password is never stored.
+A wrong MFA or recovery code, a password attempt on an account that signs in
+with OIDC, and a rejected OIDC sign-in are also failed sign-ins. An OIDC
+provider that cannot be reached is not.
 Successful sign-ins stay in the [Audit Log]({{< relref "/audit-log" >}}).
 
 An agent that reconnects repeatedly records its first connect or disconnect in

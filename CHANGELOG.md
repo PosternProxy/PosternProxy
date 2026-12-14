@@ -23,8 +23,9 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   WAF log; agents report it to the controller, and the controller reads its own
   copy the same way. Events are kept for 30 days or 50,000 rows, with
   access-list, rate-limit and WAF events capped at 15,000 each. Repeated agent
-  reconnects within a minute are summarized into one event. Failed sign-ins
-  name the account only when it exists, and never store the password. Paths are
+  reconnects within a minute are summarized into one event. Failed sign-ins,
+  including wrong MFA codes and rejected OIDC sign-ins, name the account only
+  when it exists, and never store the password. Paths are
   stored without the query string, and segments that look like secrets are
   redacted. An access-list refusal still returns an empty 403, including on
   hosts with a custom 403 error page. `GET /api/security-events` is admin only.

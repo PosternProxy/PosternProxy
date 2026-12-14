@@ -121,6 +121,10 @@ Proposed experience:
    event records time, the client address used by fail2ban, the submitted email
    only if it matches an existing account (otherwise "unknown account"), and
    never the password. Successful sign-ins stay in the audit log only.
+   Sign-in failing at any step counts, including management MFA and OIDC added
+   after this spec was agreed: a password attempt on an OIDC-only account, a
+   wrong MFA or recovery code, and a rejected OIDC callback. An unreachable
+   OIDC provider is not recorded.
 5. **Given** a remote agent disconnects or reconnects **then** an event records
    it with the server and time; a flapping agent does not produce more than one
    event per server per minute (counts are summarized).
@@ -247,7 +251,7 @@ Threats to add to `docs/security.md`:
 
 | Requirement | Criterion | Tests | Implementation revision | Verification evidence |
 |---|---|---|---|---|
-| #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 on `ed77645` + working tree | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1, rebased on `86f2a49` (MFA/OIDC) | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 access logs | AC 11–17 | not written yet | not built yet | pending (slice 2) |
 | #2 denials | AC 1–3 | `internal/caddy/security_log_*acceptance_test.go` (integration), `internal/caddy/security_log_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 denials | AC 18–21 | not written yet | not built yet | pending (slice 3; AC 21 query filters done in slice 1) |

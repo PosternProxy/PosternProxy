@@ -129,6 +129,9 @@ func (h *OIDCHandler) failure(w http.ResponseWriter, r *http.Request, err error)
 	}
 	h.auth.audit.Log(r.Context(), nil, "oidc_login_denied", "auth", nil, details, r.RemoteAddr)
 	log.Warn().Str("reason", code).Msg("OIDC sign-in failed")
+	if reason := oidcSignInFailureReason(details["reason"], code); reason != "" {
+		h.auth.recordFailedSignIn(r, reason, "")
+	}
 	http.Redirect(w, r, "/login?sso_error="+code, http.StatusFound)
 }
 
@@ -217,4 +220,20 @@ func (h *OIDCHandler) Identities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondJSON(w, http.StatusOK, identities)
+}
+
+// oidcSignInFailureReason names a failed OIDC sign-in for the security events
+// page. An unreachable provider is an availability problem, not an attempt
+// against the controller, so it records nothing.
+func oidcSignInFailureReason(detail, code string) string {
+	switch {
+	case code == "provider_unavailable":
+		return ""
+	case detail == "email_in_use":
+		return "OIDC identity email belongs to another account"
+	case code == "denied":
+		return "OIDC sign-in denied"
+	default:
+		return "Invalid OIDC sign-in response"
+	}
 }

@@ -33,6 +33,9 @@ func (h *AuthHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) {
 	user, method, err := h.mfa.Verify(r.Context(), input.Token, input.Code, input.Recovery)
 	if err != nil {
 		h.audit.Log(r.Context(), nil, "failed_mfa", "auth", nil, nil, r.RemoteAddr)
+		if errors.Is(err, services.ErrMFAInvalid) {
+			h.recordFailedSignIn(r, "Wrong MFA code", "")
+		}
 		mfaError(w, err)
 		return
 	}

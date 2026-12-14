@@ -65,3 +65,21 @@
 - Whether `security_events` belongs in backups.
 - Default retention caps access-list, rate-limit and WAF events at 15,000 rows
   each within the 50,000-row limit.
+
+## 2026-12-14: rebased onto management MFA and OIDC
+
+- **Base revision:** `feature/security-events-and-access-logs` rebased onto
+  `86f2a49` (management MFA and OIDC sign-in). ADR index conflicts resolved:
+  0019 is management authentication, this record stays 0020.
+- **New failure paths recorded as failed sign-ins:** a password attempt on an
+  OIDC-only account (names the existing account), a wrong MFA or recovery code,
+  and a rejected OIDC callback. An unreachable OIDC provider records nothing.
+  Malformed requests record nothing.
+- **Tests:** `TestFailedManagementSignInStepsAreSecurityEvents` in
+  `internal/api/security_events_test.go`, seen to fail against the handlers
+  before the change and pass after.
+- **Results on the rebased branch:** `go run ./scripts/check`: all checks
+  passed in 1m26s. `go test ./... -count=1`: all 26 packages ok.
+  `npm run test:e2e`: 51 passed. A test fixture JWT in
+  `internal/secevent/event_test.go` is now built from its parts so gitleaks,
+  which scans commit history, does not flag it.
