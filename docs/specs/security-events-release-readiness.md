@@ -12,6 +12,8 @@
 1. Separate bounded low-priority log transport from control messages; queued
    configuration wins over queued log work on controller and agent. Provide
    counters for refused or dropped log work and direct saturation tests.
+   Apply protocol array caps during JSON decoding, before a compromised agent
+   can cause allocations proportional to an oversized record count.
 2. Prevent external certificate error text from becoming stored security-event
    reasons; test controller and edge sanitization at their boundaries.
 3. Confirm and correct the HTTPS test's session-restoration race without
@@ -58,3 +60,12 @@ record the actual tested duration without implying longer evidence.
   branch. No rebase or conflict resolution was needed.
 - Final full gate, including connection-scoped cancellation: passed in 1m2s;
   530 tests, 525 passed, 0 failed, 5 skipped. Candidate soak is next.
+- Additional overload regression on `6081a4f`: a 300 KiB JSON array with
+  100,000 empty records allocated about 60 MiB for access pages and 68 MiB for
+  security reports before post-decode caps. The first soak was deliberately
+  stopped after 20 successful cycles to bound decoding before release. Its
+  partial result is not a completed soak. A fresh candidate and full soak
+  are required after the decoder fix.
+- Bounded decoding regression passed three repeats, and the full gate passed
+  in 1m10s: 531 tests, 526 passed, 5 skipped. Native integration packages all
+  passed again (Caddy 8.972s, services 31.204s, agent 0.868s).

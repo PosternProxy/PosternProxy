@@ -11,6 +11,8 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 - Log requests use separate bounded transport capacity and yield to queued
   configuration; Access Logs shows request refusals and dropped responses.
 - Pending access-log work is canceled when an agent connection ends.
+- Agent log arrays are capped during decoding, preventing oversized reports
+  from allocating more records than the protocol permits before validation.
 - Certificate security events use fixed reasons and omit provider text and
   issuer details, including records received from agents.
 - HTTPS browser verification waits for restored authentication before rotating

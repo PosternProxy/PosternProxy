@@ -271,6 +271,9 @@ list from an event (slice 3) is not built.
   - at most two log requests per server are outstanding, further ones are
     refused as busy rather than queued, and a page is capped at 500 rows and
     1 MiB, so log viewing cannot crowd configuration out of the agent channel;
+  - access-page and security-report arrays are bounded during JSON decoding,
+    before oversized record counts can allocate controller memory; the hub
+    reads only correlation metadata before handing a page to its waiter;
   - access logs record only time, host, method, path without query string,
     status, duration, bytes and the trusted client address; when masking is on
     the address is masked as Caddy writes the row, so the node never stores the

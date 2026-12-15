@@ -6,8 +6,8 @@
 - **Zone:** red (authentication, access-list changes, client addresses). No
   `docs/risk-zones.md` exists yet; classified by the rule that auth and access
   control are red.
-- **ADRs:** applies 0001, 0004, 0007, 0008, 0015, 0016, 0017; proposes
-  [0020](../adr/0020-security-events-and-node-access-logs.md), now accepted.
+- **ADRs:** applies 0001, 0004, 0007, 0008, 0015, 0016, 0017 and accepted
+  [0020](../adr/0020-security-events-and-node-access-logs.md).
 - **Security requirements:** `docs/security.md` gains a log surface: visitor
   data at rest on every node, agent-supplied records crossing into the
   controller, and a log-driven access-list action. Update its threats before
@@ -279,7 +279,8 @@ Accepted by the owner as proposed ("Accept defaults").
 - **Failed sign-in email:** recorded only when it matches an existing account,
   so typos and other people's addresses are not stored.
 - **Delivery order:** (1) security event pipeline and page, (2) access logs,
-  (3) add to access list. Each slice ships on its own.
+  (3) add to access list. The owner subsequently chose to ship slices 1 and 2
+  together; slice 3 remains separate.
 - **Client addresses:** full trusted addresses by default; masking of access
   logs is an operator opt-in (owner: client IPs are critical for incident
   investigation).

@@ -415,7 +415,9 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 	case KindAccessLogPage:
 		// Delivered only to a waiter for this authenticated server; a reply
 		// carrying another server's command id matches nothing.
-		var p AccessLogPagePayload
+		var p struct {
+			CommandID string `json:"command_id"`
+		}
 		if err := json.Unmarshal(msg.Payload, &p); err == nil {
 			h.deliverWaiter(ac.serverID, p.CommandID, msg)
 		}
