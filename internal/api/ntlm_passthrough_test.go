@@ -5,23 +5,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/posternproxy/posternproxy/internal/api"
 	"github.com/posternproxy/posternproxy/internal/caddy"
-	"github.com/posternproxy/posternproxy/internal/database"
+	"github.com/posternproxy/posternproxy/internal/database/dbtest"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/services"
 )
 
 func TestNTLMCreateReportsSavedWhenModuleIsMissing(t *testing.T) {
-	db, err := database.Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := dbtest.Open(t)
 	t.Cleanup(func() { db.Close() })
 	caddyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

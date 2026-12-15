@@ -5,7 +5,6 @@ import (
 	"github.com/posternproxy/posternproxy/internal/models"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,16 +13,13 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/api"
-	"github.com/posternproxy/posternproxy/internal/database"
+	"github.com/posternproxy/posternproxy/internal/database/dbtest"
 	"github.com/posternproxy/posternproxy/internal/security"
 	"github.com/posternproxy/posternproxy/internal/services"
 )
 
 func TestAgentHeaderAuthentication(t *testing.T) {
-	db, err := database.Open(filepath.Join(t.TempDir(), "transport.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := dbtest.Open(t)
 	defer db.Close()
 	hash, err := security.BcryptHash("transport-test-secret")
 	if err != nil {
@@ -111,10 +107,7 @@ func TestAgentRevocationThroughAPI(t *testing.T) {
 	for _, change := range []string{"revoke", "disable", "password", "role", "rotate"} {
 		t.Run(change, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := database.Open(filepath.Join(t.TempDir(), "revoke.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			db := dbtest.Open(t)
 			defer db.Close()
 			audit := services.NewAuditService(db)
 			users := services.NewUserService(db, audit)

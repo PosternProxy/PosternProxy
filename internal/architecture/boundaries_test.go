@@ -53,6 +53,7 @@ var forbidden = []forbid{
 var importers = []importersOnly{
 	{"internal/app", []string{"cmd/posternproxy", "internal/app"}, "the composition root may be imported only by the posternproxy binary"},
 	{"internal/api", []string{"internal/app", "internal/api"}, "the HTTP layer may be imported only by the composition root"},
+	{"internal/database/dbtest", []string{"internal/database/dbtest"}, "test support; only _test.go files may import it"},
 }
 
 const modulePath = "github.com/posternproxy/posternproxy"

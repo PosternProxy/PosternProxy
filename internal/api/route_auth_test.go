@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"sort"
 	"testing"
 	"testing/fstest"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/posternproxy/posternproxy/internal/api"
-	"github.com/posternproxy/posternproxy/internal/database"
+	"github.com/posternproxy/posternproxy/internal/database/dbtest"
 	"github.com/posternproxy/posternproxy/internal/models"
 )
 
@@ -172,10 +171,7 @@ func registryKey(method, pattern string) string { return method + " " + pattern 
 // registered route is declared in authRegistry, and that the registry has no
 // stale entries. A new route added without a declared auth class fails here.
 func TestRouteInventoryIsDeclared(t *testing.T) {
-	db, err := database.Open(filepath.Join(t.TempDir(), "inventory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := dbtest.Open(t)
 	t.Cleanup(func() { db.Close() })
 	router := api.NewRouter(api.RouterConfig{
 		DB:         db,
@@ -189,7 +185,7 @@ func TestRouteInventoryIsDeclared(t *testing.T) {
 	}
 
 	walked := map[string]bool{}
-	err = chi.Walk(router, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+	err := chi.Walk(router, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		walked[registryKey(method, route)] = true
 		return nil
 	})
