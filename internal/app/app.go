@@ -277,6 +277,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		TLSProbeService:        tlsProbeSvc,
 		WAFEventService:        wafEvents,
 		SecurityEventService:   securityEvents,
+		AccessLogService:       services.NewAccessLogService(db, hub, cfg.DataDir),
 		BackupService:          backupSvc,
 		ConfigHistoryService:   historySvc,
 		NginxImportService:     nginxImportSvc,

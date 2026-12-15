@@ -10,8 +10,8 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** in progress. I1–I5 verified on 2026-12-15; I6 (API and live
-  tail) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
+- **State:** in progress. I1–I6 verified on 2026-12-15; I7 (page) is
+  next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
   decision.
 
 ## Owner decisions
@@ -76,7 +76,7 @@ before its implementation.
 | I3 | **Host setting and configuration.** Migration adding access logging (off by default) to proxy, redirect and parked hosts, and per-server retention and masking settings: retention size and age configurable by an admin per D4 (defaults 100 MB and 7 days, sizes 10 MB–10 GB, ages 1–90 days), masking off by default; models, services, validation; Caddy generation of the access-log sink and host mapping, following configuration revisions. Portable backup and the populated-upgrade test carry the new columns. AC 11, 16, 22 (setting), 25 (settings exist for every server). | I2, D1, D3 | Byte-identical generated configuration with logging off for every host, on the controller and an edge; sink parity between the two differs only in file path; retention and masking values reach the generated sink; a changed size or age on one server changes only that server's sink; values outside the D4 ranges are refused with a 400 naming the range; upgrade from the v0.2.0-beta schema keeps logging off and gives every server the default limits. | verified |
 | I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | verified |
 | I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | verified |
-| I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | pending |
+| I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | verified |
 | I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | pending |
 | I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | pending |
 | I9 | **Evidence and docs.** Requirement trace rows for AC 11–17 and 22, ADR 0020 evidence entry, CHANGELOG (in Unreleased, beside slice 1), user docs for access logs, and a review of slices 1 and 2 together in a fresh context. | I1–I8 | Full check, full browser suite, and the soak result recorded with the revision they ran on. | pending |
@@ -106,11 +106,15 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** I6, API and live tail: admin-only `GET` routes for pages
-  per host and per server over `AccessLogService.Page`, filter validation,
-  and the polling tail (D2).
+- **Next action:** I7, page: access logs on each proxy, redirect and parked
+  host and a per-server view over the I6 routes, the host toggle, and the
+  per-server retention and masking settings. The current host forms do not
+  send `access_log_enabled`, so saving a host in the UI turns logging off;
+  I7 must fix that. The tail's 10-minute idle stop and stop on close are
+  the page's (no source session exists, D2). A 2-second tail uses 30 of the
+  default 120 API requests a minute per client address.
 - **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** I1–I5.
+- **Run so far:** I1–I6.
 
 ## Evidence
 
@@ -165,6 +169,13 @@ Record red and green results per increment here with the revision they ran on.
   and was pushed. The test now builds it at run time, and the finding is
   listed in `.gitleaksignore` as earlier placeholders are. From now on the
   scan runs again after committing and before pushing.
+- **I6, 2026-12-15:** acceptance tests written in a separate context
+  (`internal/services/access_log_view_test.go`,
+  `internal/api/access_logs_test.go`, `access_logs_refusal_test.go`, and four
+  routes declared admin-only in `route_auth_test.go`; 20 tests). Red: 19
+  failed against the stubs; the remaining one checks only that no write
+  route exists. Green: all 20, repeated 3 times. Full check: 520 tests, 515
+  passed, 0 failed, 5 skipped.
 
 ## Decisions made while building
 
@@ -247,6 +258,20 @@ Made in I5:
   domain on the server is asked for, and a domain that is not on the server
   is refused.
 
+Made in I6:
+
+- **Routes:** `GET /api/servers/{id}/access-logs` (optional `host`, one domain
+  on that server) and `GET /api/{proxy,redirection,dead}-hosts/{id}/access-logs`,
+  each with `before` or `after` and `limit` (1–500). All admin only; stream
+  hosts have none (D3). Live tail is the same route with `after=<newer>`.
+- **Answer:** `state` is `ok`, `offline`, `busy`, `agent_too_old` or
+  `unavailable` with HTTP 200; only `ok` carries rows. Bad input is 400 with
+  a fixed message (`invalid limit`, `invalid cursor`, `invalid query`,
+  `invalid host`); unknown ids are 404; a passthrough host is 400. The answer
+  carries the server's masking setting, and host views carry the host's
+  logging setting, so rows written before logging was turned off still show.
+- **Host views** ask only for that host's own domains on the server it is on.
+
 ## Progress notes
 
 - 2026-12-14: plan written from the agreed spec, ADR 0020 and the slice 1 code
@@ -260,3 +285,4 @@ Made in I5:
   check for the new columns lives in `internal/services`, beside the
   settings it reads.
 - 2026-12-15: I5 verified (evidence above).
+- 2026-12-15: I6 verified (evidence above).

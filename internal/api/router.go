@@ -43,6 +43,7 @@ type RouterConfig struct {
 	TLSProbeService        *services.TLSProbeService
 	WAFEventService        *services.WAFEventService
 	SecurityEventService   *services.SecurityEventService
+	AccessLogService       *services.AccessLogService
 	BackupService          *services.BackupService
 	ConfigHistoryService   *services.ConfigHistoryService
 	NginxImportService     *services.NginxImportService
@@ -106,6 +107,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	auditHandler := handlers.NewAuditLogHandler(cfg.AuditService)
 	wafEventHandler := handlers.NewWAFEventHandler(cfg.WAFEventService)
 	securityEventHandler := handlers.NewSecurityEventHandler(cfg.SecurityEventService)
+	accessLogHandler := handlers.NewAccessLogHandler(cfg.AccessLogService)
 	dashboardHandler := handlers.NewDashboardHandler(cfg.DB)
 	serverHandler := handlers.NewServerHandler(cfg.ServerService, cfg.Hub, cfg.CaddySyncService)
 	serverHandler.SetCertManager(cfg.CertManagerService)
@@ -196,10 +198,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 			// Standard 7-endpoint host routes (read/get/create/update/delete +
 			// enable/disable) are wired by mountHostRoutes; see router_helpers.go.
-			mountHostRoutes(r, "/proxy-hosts", proxyHostHandler)
-			mountHostRoutes(r, "/redirection-hosts", redirectionHostHandler)
-			mountHostRoutes(r, "/dead-hosts", deadHostHandler)
-			mountHostRoutes(r, "/stream-hosts", streamHostHandler)
+			mountHostRoutes(r, "/proxy-hosts", proxyHostHandler, accessLogHandler.ProxyHost)
+			mountHostRoutes(r, "/redirection-hosts", redirectionHostHandler, accessLogHandler.RedirectionHost)
+			mountHostRoutes(r, "/dead-hosts", deadHostHandler, accessLogHandler.DeadHost)
+			mountHostRoutes(r, "/stream-hosts", streamHostHandler, nil)
 
 			r.Route("/access-lists", func(r chi.Router) {
 				r.Get("/providers", accessListHandler.Providers)
@@ -246,6 +248,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Put("/{id}/trusted-proxies", serverHandler.SetTrustedProxies)
 				r.Get("/{id}/access-log-settings", serverHandler.GetAccessLogSettings)
 				r.Put("/{id}/access-log-settings", serverHandler.SetAccessLogSettings)
+				r.Get("/{id}/access-logs", accessLogHandler.Server)
 				r.Post("/{id}/provision", serverHandler.Reprovision)
 				r.Get("/{id}/provision-log", serverHandler.ProvisionLog)
 				r.Post("/{id}/join-token", joinTokenHandler.Issue)
