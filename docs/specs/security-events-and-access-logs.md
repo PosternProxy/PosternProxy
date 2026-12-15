@@ -12,7 +12,9 @@
   data at rest on every node, agent-supplied records crossing into the
   controller, and a log-driven access-list action. Update its threats before
   implementation (see Security).
-- **Status:** Agreed; slice 1 (security events) built, not deployed
+- **Status:** Agreed; slice 1 (security events) built, not merged. The owner
+  decided on 2026-12-14 to hold slice 1 until slice 2 (access logs) is built,
+  so both ship in one release.
 - **Agreed by:** the owner, in conversation on 2026-12-11: scope is issue #2
   without syslog forwarding; full client addresses by default; controller and
   edge parity; and the remaining defaults ("Accept defaults"). ADR 0020 is
