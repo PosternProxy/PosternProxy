@@ -1,6 +1,7 @@
 export type Sample = {
   cycle: number; seconds: number; controllerPid: number
-  rssBytes: number; handles: number; heapBytes: number; domNodes: number; liveBytes: number
+  rssBytes: number; handles: number; threadHandles: number; heapBytes: number; domNodes: number; liveBytes: number
+  handleTypes?: Record<string, number>
 }
 
 export const metrics = ['rssBytes', 'liveBytes', 'handles', 'heapBytes', 'domNodes'] as const
@@ -19,6 +20,17 @@ export const slopeBudgets: Record<Metric, number> = {
 // collector headroom, so it needs a longer series than live Go memory.
 export const minimumSlopeSamples: Record<Metric, number> = {
   rssBytes: 60, liveBytes: 20, handles: 20, heapBytes: 20, domNodes: 20,
+}
+
+// On Windows the Go runtime holds four handles for each of its threads (the
+// thread, two timers and a wait packet) and keeps idle threads, so handles step
+// up while the thread pool warms after a restart. The handle slope leaves those
+// out; the absolute budget still counts every handle. Elsewhere threads hold no
+// descriptors and threadHandles is 0.
+export const handlesPerThread = 4
+
+function slopeValue(sample: Sample, metric: Metric): number {
+  return metric === 'handles' ? sample.handles - handlesPerThread * sample.threadHandles : sample[metric]
 }
 
 const controllerMetrics: readonly Metric[] = ['rssBytes', 'liveBytes', 'handles']
@@ -50,7 +62,7 @@ export function resourceGrowth(samples: Sample[]): Growth[] {
       metric,
       samples: series.length,
       absolute: series.length ? median(series.slice(-3).map((entry) => entry[metric])) - series[0]![metric] : 0,
-      slopePerCycle: linearSlope(series.map((entry) => [entry.cycle, entry[metric]])),
+      slopePerCycle: linearSlope(series.map((entry) => [entry.cycle, slopeValue(entry, metric)])),
       slopeEnforced: series.length >= minimumSlopeSamples[metric],
     }
   })

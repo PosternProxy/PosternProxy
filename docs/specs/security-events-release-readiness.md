@@ -106,14 +106,13 @@ record the actual tested duration without implying longer evidence.
   is not sampled, so a leak is not ruled out.
 - Diagnostic soak on `4d715c9` with an external sampler recording the
   controller's handle and thread counts every 10 s:
-  - Handle growth follows OS thread creation. Every handle step of 8–9
-    coincides with one more thread, and handles stay flat while threads do.
-    Before the outage restart threads rose 15 → 26 (handles 189 → 281); after
-    it 19 → 26 (handles 218 → 284). Both processes levelled off at about 26
-    threads. The access-log reader and the security-log follower close every
-    file they open. This is Go runtime thread warm-up, not a handle leak; the
-    soak's handle slope is fitted only to samples after the restart, so it
-    measures that warm-up.
+  - Large handle steps came with new OS threads, which points to Go runtime
+    thread warm-up after a restart. Before the outage restart handles held at
+    281 for the last six minutes. After it they were still rising (218 → 284)
+    when the run stopped, so this run alone does not show that they level off.
+    The earlier 3600 s run does (277–278 for its last 68 samples, see
+    [beta-exit qualification](beta-exit-synthetic-qualification.md)). Several
+    thread increases cost no handles, so raw thread count is a poor measure.
   - The run itself stopped at 21.4 min on a different, pre-existing page
     defect: after a create, the proxy-hosts list showed host 47 twice. A list
     reload that finished while the create was in flight already held the new
@@ -123,3 +122,16 @@ record the actual tested duration without implying longer evidence.
     67/67 after the change.
   - A second `controller.exe` not started by this soak ran during it; its
     origin is unknown and it exited on its own.
+- Soak handle check changed with the owner's agreement: the per-cycle slope
+  leaves out handles that belong to runtime threads.
+  - A probe Go program showed each new runtime thread holding four handles: one
+    thread, two timers and one wait packet. The discount is therefore 4 per
+    thread handle the controller owns, not the 8 first estimated; Windows pool
+    threads, which the controller does not own handles to, get no discount.
+  - The 64-handle absolute budget still counts every handle, so unbounded thread
+    growth still fails. The 0.5 slope budget is unchanged, and Linux, where
+    threads hold no descriptors, is unaffected.
+  - Each sample now records handle counts by type in the soak summary, so a
+    later failure names what grew. `frontend/e2e/resource-growth.spec.ts` covers
+    thread growth alone, a leak hidden behind thread growth, and the absolute
+    budget.
