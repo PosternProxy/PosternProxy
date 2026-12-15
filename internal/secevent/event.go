@@ -110,13 +110,19 @@ func sanitizePath(path string) (string, bool) {
 	if len(path) > MaxPathLength || !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "?#\\\r\n") {
 		return "", false
 	}
+	return RedactPath(path), true
+}
+
+// RedactPath replaces every secret-looking segment of path with
+// RedactedSegment. The access-log reader shares it with events.
+func RedactPath(path string) string {
 	segments := strings.Split(path, "/")
 	for i, segment := range segments {
 		if secretLooking(segment) {
 			segments[i] = RedactedSegment
 		}
 	}
-	return strings.Join(segments, "/"), true
+	return strings.Join(segments, "/")
 }
 
 // secretLooking matches long hex strings, JWTs and long mixed tokens. A long

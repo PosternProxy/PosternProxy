@@ -8,21 +8,42 @@ import (
 	"github.com/posternproxy/posternproxy/internal/seclog"
 )
 
-// buildLogging adds the WAF and security sinks a config needs. A config with
-// neither source keeps Caddy's default logging untouched.
-func buildLogging(in *BuildInput) (*Logging, error) {
+// buildLogging adds the WAF, security and access-log sinks a config needs,
+// mapping opted-in hosts on servers. A config with none of them keeps Caddy's
+// default logging untouched.
+func buildLogging(in *BuildInput, servers map[string]*HTTPServer) (*Logging, error) {
 	logging, err := wafLogging(in)
 	if err != nil {
 		return nil, err
 	}
 	sink, err := securityLogSink(in)
-	if err != nil || sink == nil {
-		return logging, err
+	if err != nil {
+		return nil, err
+	}
+	access, err := applyAccessLog(in, servers)
+	if err != nil {
+		return nil, err
+	}
+	if sink == nil && access == nil {
+		return logging, nil
 	}
 	if logging == nil {
 		logging = &Logging{Logs: map[string]*LogSink{}}
 	}
-	logging.Logs["security"] = sink
+	if sink != nil {
+		logging.Logs["security"] = sink
+	}
+	if access != nil {
+		// Access records stay out of the default log, so they never reach the
+		// system journal.
+		logging.Logs["access"] = access
+		def := logging.Logs["default"]
+		if def == nil {
+			def = &LogSink{}
+			logging.Logs["default"] = def
+		}
+		def.Exclude = append(def.Exclude, access.Include...)
+	}
 	return logging, nil
 }
 

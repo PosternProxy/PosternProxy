@@ -10,8 +10,8 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** in progress. I1 and I2 verified on 2026-12-15; I3 and I4 are
-  next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
+- **State:** in progress. I1–I4 verified on 2026-12-15; I5 (protocol and
+  transports) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
   decision.
 
 ## Owner decisions
@@ -73,8 +73,8 @@ before its implementation.
 |---|---|---|---|---|
 | I1 | Security record: confirm the access-log threats in `docs/security.md` §11 cover the read path, log volume and visitor data at rest, and add anything slice 2 adds (the log request message, the busy refusal). | none | Review against the spec's Security section. | verified |
 | I2 | **Investigation: access-log encoder on the pinned Caddy** (`integration` tag). Question: can the pinned Caddy write one access log for opted-in hosts only, with only the AC 12 fields, no query string, the trusted `client_ip`, uncompressed size- and age-based rolling, and optional IP masking at write (for D1)? Exit: an integration test that passes, or a written finding with alternatives brought to the owner before I3. | none | `go test -tags integration ./internal/caddy/` with `POSTERNPROXY_TEST_CADDY` set: records hold exactly the AC 12 fields; a forged `X-Forwarded-For` from an untrusted peer is not the recorded address; a host without opt-in writes nothing; rolled files are plain text. | verified (findings below) |
-| I3 | **Host setting and configuration.** Migration adding access logging (off by default) to proxy, redirect and parked hosts, and per-server retention and masking settings: retention size and age configurable by an admin per D4 (defaults 100 MB and 7 days, sizes 10 MB–10 GB, ages 1–90 days), masking off by default; models, services, validation; Caddy generation of the access-log sink and host mapping, following configuration revisions. Portable backup and the populated-upgrade test carry the new columns. AC 11, 16, 22 (setting), 25 (settings exist for every server). | I2, D1, D3 | Byte-identical generated configuration with logging off for every host, on the controller and an edge; sink parity between the two differs only in file path; retention and masking values reach the generated sink; a changed size or age on one server changes only that server's sink; values outside the D4 ranges are refused with a 400 naming the range; upgrade from the v0.2.0-beta schema keeps logging off and gives every server the default limits. | pending |
-| I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | pending |
+| I3 | **Host setting and configuration.** Migration adding access logging (off by default) to proxy, redirect and parked hosts, and per-server retention and masking settings: retention size and age configurable by an admin per D4 (defaults 100 MB and 7 days, sizes 10 MB–10 GB, ages 1–90 days), masking off by default; models, services, validation; Caddy generation of the access-log sink and host mapping, following configuration revisions. Portable backup and the populated-upgrade test carry the new columns. AC 11, 16, 22 (setting), 25 (settings exist for every server). | I2, D1, D3 | Byte-identical generated configuration with logging off for every host, on the controller and an edge; sink parity between the two differs only in file path; retention and masking values reach the generated sink; a changed size or age on one server changes only that server's sink; values outside the D4 ranges are refused with a 400 naming the range; upgrade from the v0.2.0-beta schema keeps logging off and gives every server the default limits. | verified |
+| I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | verified |
 | I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | pending |
 | I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | pending |
 | I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | pending |
@@ -106,10 +106,11 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** I3 (host setting and configuration) and I4 (shared reader);
-  I4 can start now, I3 has no blocker left.
+- **Next action:** I5, protocol and transports: the agent's log request
+  handler over `accesslog.Read`, the controller's local and agent sources, and
+  the busy, offline and agent-too-old results.
 - **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** I1 (security record) and I2 (encoder investigation).
+- **Run so far:** I1–I4.
 
 ## Evidence
 
@@ -129,6 +130,29 @@ Record red and green results per increment here with the revision they ran on.
   after setting `roll_compression: none`. CI runs it on Linux with the other
   integration tests. A sample record:
   `{"level":"info","ts":…,"logger":"http.log.access.access","msg":"handled request","request":{"client_ip":"203.0.113.10","method":"GET","host":"logged.example.test","uri":"/page"},"duration":0,"size":9,"status":200}`.
+- **I4, 2026-12-15, on `da7cce4` plus the I3/I4 change set:** acceptance tests
+  written in a separate context from the implementation
+  (`internal/accesslog/read_test.go`, `read_fields_test.go`, 19 tests). Red:
+  19 of 19 failed against the stubbed `Read`. Green: 19 of 19, repeated 5
+  times on Windows. The race detector needs cgo, which is not available
+  locally; CI runs the suite with `-race` on Linux. The 40 MiB test keeps one
+  `Read` under 8 MiB of total allocation.
+- **I3, same revision:** acceptance tests written in a separate context
+  (`internal/caddy/access_log_config_test.go`,
+  `internal/services/access_log_{settings,sync,backup,upgrade}_test.go`,
+  `internal/api/access_log_settings_test.go`; two route entries added to
+  `route_auth_test.go`). Red: 28 failed against the stubs; the two guards for
+  "nothing changes while no host opts in" already passed. Green: all of them.
+  On the pinned Caddy (`integration` tag), `TestPinnedCaddyGeneratedAccessLog`
+  runs the generator's own configuration: exact and wildcard domains are
+  logged, an unmapped host is not, an IPv6 address is masked to /48, no header
+  or query reaches the file, and `accesslog.Read` parses what Caddy wrote.
+  `TestPinnedCaddyAccessLogRollsByAge` shows `roll_interval` rolling a quiet
+  log (`access-…-time.log`). The whole `internal/caddy` integration suite
+  passes.
+- **Full check, same revision:** `go run ./scripts/check` passed: 473 tests,
+  468 passed, 0 failed, 5 skipped. `BuildFullConfig` first failed gocyclo
+  (25); the access-log step moved into `buildLogging`.
 
 ## Decisions made while building
 
@@ -162,6 +186,29 @@ Findings from I2 that I3 and I4 must follow:
   interval in its integration test. The reader (I4) also skips rows older
   than the age limit.
 
+Made in I3 and I4:
+
+- **Logger name:** hosts map to `posternproxy`, so Caddy logs them as
+  `http.log.access.posternproxy` (`accesslog.LoggerName`).
+- **Limits to Caddy:** `roll_keep` 9 and `roll_size_mb` = size limit ÷ 10, so
+  the live file plus the rolled files stay within the limit; `roll_interval`
+  24h; `roll_keep_days` = the age limit. Masking is /24 for IPv4 and /48 for
+  IPv6. The settings route (`GET`/`PUT /api/servers/{id}/access-log-settings`,
+  admin only) was added in I3 so the range check has a caller; no page uses
+  it until I7.
+- **Passthrough:** a TLS-passthrough proxy host cannot turn on access
+  logging, through the API or a restored backup.
+- **Cursor:** a cursor names a file by a hash of its first line, so it
+  survives Caddy renaming the live file. It carries a byte offset, the time of
+  the boundary row (used only when the file is gone) and check digits;
+  anything else is refused as invalid. Rolled files are ordered by the time
+  in their names.
+- **Bounded work:** one 1 MiB read buffer per request, at most 32 MiB of log
+  examined per page (a page that stops early carries a cursor to continue),
+  lines over 256 KiB skipped, and a cheap byte match on logger and host
+  before decoding. Paths are kept up to 4 KiB after redaction; slice 1's
+  512-byte event limit is unchanged.
+
 ## Progress notes
 
 - 2026-12-14: plan written from the agreed spec, ADR 0020 and the slice 1 code
@@ -171,3 +218,6 @@ Findings from I2 that I3 and I4 must follow:
   size and age configurable per server); I3, I6 and I7 unblocked.
 - 2026-12-15: I1 and I2 verified; findings recorded under "Decisions made
   while building". No change to the approach.
+- 2026-12-15: I3 and I4 verified (evidence above). The populated-upgrade
+  check for the new columns lives in `internal/services`, beside the
+  settings it reads.

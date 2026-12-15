@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
@@ -217,6 +218,13 @@ func (s *CaddySyncService) wafLogPath(serverID int64) string {
 	return waf.ControllerLogPath(s.dataDir)
 }
 
+func (s *CaddySyncService) accessLogPath(serverID int64) string {
+	if serverID != 1 {
+		return accesslog.RemoteLogPath
+	}
+	return accesslog.ControllerLogPath(s.dataDir)
+}
+
 func (s *CaddySyncService) securityLogPath(serverID int64) string {
 	if serverID != 1 {
 		return seclog.RemoteLogPath
@@ -371,11 +379,14 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 		return nil, fmt.Errorf("load access lists: %w", err)
 	}
 
-	http2Enabled := 1
+	http2Enabled, accessMask := 1, 0
 	var trustedProxiesJSON, clientIPHeader, tlsValidationMode, handoverJSON string
+	access := caddy.AccessLogSettings{Path: s.accessLogPath(serverID)}
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT http2_enabled, trusted_proxies, client_ip_header, tls_validation_mode, tls_handover_domains FROM servers WHERE id = ?`, serverID,
-	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader, &tlsValidationMode, &handoverJSON); err != nil {
+		`SELECT http2_enabled, trusted_proxies, client_ip_header, tls_validation_mode, tls_handover_domains,
+		        access_log_max_mb, access_log_max_days, access_log_mask_ip FROM servers WHERE id = ?`, serverID,
+	).Scan(&http2Enabled, &trustedProxiesJSON, &clientIPHeader, &tlsValidationMode, &handoverJSON,
+		&access.MaxSizeMB, &access.MaxAgeDays, &accessMask); err != nil {
 		return nil, fmt.Errorf("load server settings: %w", err)
 	}
 	var trustedProxies []string
@@ -385,6 +396,7 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 		}
 	}
 
+	access.MaskClientIP = accessMask == 1
 	input := &caddy.BuildInput{
 		TrustedProxies:        trustedProxies,
 		ClientIPHeader:        clientIPHeader,
@@ -395,6 +407,7 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 		Certificates:          certificates,
 		AccessLists:           accessLists,
 		HTTP2Disabled:         http2Enabled == 0,
+		AccessLog:             &access,
 		DisableAutoHTTPSCerts: tlsValidationMode == models.TLSValidationModeRemote,
 		ControllerVersion:     s.version,
 	}

@@ -361,3 +361,70 @@ func withoutPath(paths []string, drop string) []string {
 	}
 	return out
 }
+
+// TestPinnedCaddyAccessLogRollsByAge proves roll_interval on the pinned Caddy:
+// a quiet log that never reaches its size still rolls, so roll_keep_days can
+// delete old rows. The generator rolls daily; this uses one second.
+func TestPinnedCaddyAccessLogRollsByAge(t *testing.T) {
+	binary := os.Getenv("POSTERNPROXY_TEST_CADDY")
+	if binary == "" {
+		t.Fatal("set POSTERNPROXY_TEST_CADDY to the pinned native Caddy binary")
+	}
+	if err := caddybuild.VerifyArtifact(binary); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	accessLog := filepath.Join(dir, "access.log")
+	port := freeTCPPort(t)
+	cfg := accessLogConfig(port, freeTCPPort(t), freeTCPPort(t), accessLog, filepath.Join(dir, "access-masked.log"))
+	sinks := cfg["logging"].(map[string]any)["logs"].(map[string]any)
+	sinks["access"].(map[string]any)["writer"].(map[string]any)["roll_interval"] = "1s"
+	body, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(dir, "caddy.json")
+	if err := os.WriteFile(configPath, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "run", "--config", configPath)
+	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cancel(); _ = cmd.Wait() })
+	base := "http://127.0.0.1:" + strconv.Itoa(port)
+	waitTCP(t, ctx, "127.0.0.1:"+strconv.Itoa(port))
+	client := &http.Client{Timeout: 2 * time.Second}
+	get := func(path string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = accessLoggedHost
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	get("/before")
+	waitAccessRecords(t, ctx, accessLog, "/before")
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(1200 * time.Millisecond)
+		get("/after")
+		rolled, err := filepath.Glob(filepath.Join(dir, "access-2*.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rolled) > 0 {
+			t.Logf("rolled by age: %v", rolled)
+			return
+		}
+	}
+	t.Fatal("the access log did not roll by age with roll_interval 1s")
+}

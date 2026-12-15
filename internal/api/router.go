@@ -244,6 +244,8 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Put("/{id}/tls-validation", serverHandler.SetTLSValidation)
 				r.Get("/{id}/trusted-proxies", serverHandler.GetTrustedProxies)
 				r.Put("/{id}/trusted-proxies", serverHandler.SetTrustedProxies)
+				r.Get("/{id}/access-log-settings", serverHandler.GetAccessLogSettings)
+				r.Put("/{id}/access-log-settings", serverHandler.SetAccessLogSettings)
 				r.Post("/{id}/provision", serverHandler.Reprovision)
 				r.Get("/{id}/provision-log", serverHandler.ProvisionLog)
 				r.Post("/{id}/join-token", joinTokenHandler.Issue)

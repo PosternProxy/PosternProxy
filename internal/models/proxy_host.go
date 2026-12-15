@@ -54,6 +54,10 @@ type ProxyHost struct {
 	// matched rule IDs without denying the request.
 	WAFMode string `json:"waf_mode"`
 
+	// AccessLogEnabled writes this host's requests to its server's access
+	// log. Off by default and unavailable with TLS passthrough.
+	AccessLogEnabled bool `json:"access_log_enabled"`
+
 	// Custom error pages: JSON map of status code string → HTML body.
 	// e.g. {"404":"<html>…</html>","502":"<html>…</html>"}
 	// Empty object {} means no custom pages configured.
@@ -144,6 +148,10 @@ type CreateProxyHostInput struct {
 	WAFEnabled bool `json:"waf_enabled"`
 	// WAFMode is detection or blocking. Empty means detection.
 	WAFMode string `json:"waf_mode"`
+
+	// AccessLogEnabled writes this host's requests to its server's access
+	// log. Refused with TLS passthrough.
+	AccessLogEnabled bool `json:"access_log_enabled"`
 
 	// Custom error pages: JSON map of status code string → HTML body.
 	ErrorPages json.RawMessage `json:"error_pages"`

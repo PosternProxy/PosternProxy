@@ -37,6 +37,8 @@ type HTTPServer struct {
 	// Protocols restricts the protocols the server offers, e.g. ["h1"] to disable
 	// HTTP/2 and HTTP/3. Omitted = Caddy default (h1, h2, h3).
 	Protocols []string `json:"protocols,omitempty"`
+	// Logs maps hosts that opted in to the access logger; nil when none did.
+	Logs *ServerLogs `json:"logs,omitempty"`
 }
 
 type TrustedProxySource struct {

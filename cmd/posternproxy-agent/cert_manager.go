@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
@@ -111,6 +112,7 @@ func (a *agentClient) applyConfigFullSync(p agent.ConfigFullSyncPayload) (succes
 	}
 	config = waf.AlignLogPath(config, waf.AgentLogPath())
 	config = seclog.AlignLogPath(config, seclog.AgentLogPath())
+	config = accesslog.AlignLogPath(config, accesslog.AgentLogPath())
 	if err := a.caddyLoad(config); err != nil {
 		return false, "", err.Error(), nil
 	}

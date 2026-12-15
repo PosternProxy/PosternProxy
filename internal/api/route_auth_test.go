@@ -118,6 +118,8 @@ func authRegistry() []routeAuth {
 		{"PUT", "/api/servers/{id}/tls-validation", "/api/servers/1/tls-validation", classAdmin},
 		{"GET", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
 		{"PUT", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
+		{"GET", "/api/servers/{id}/access-log-settings", "/api/servers/1/access-log-settings", classAdmin},
+		{"PUT", "/api/servers/{id}/access-log-settings", "/api/servers/1/access-log-settings", classAdmin},
 		{"POST", "/api/servers/{id}/provision", "/api/servers/1/provision", classAdmin},
 		{"GET", "/api/servers/{id}/provision-log", "/api/servers/1/provision-log", classAdmin},
 		{"POST", "/api/servers/{id}/join-token", "/api/servers/1/join-token", classAdmin},
