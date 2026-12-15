@@ -94,3 +94,13 @@ record the actual tested duration without implying longer evidence.
   residual in `docs/security.md`).
 - Full gate after these fixes: passed in 1m9s. The browser suite and the
   candidate soak were not re-run for these Go-only fixes.
+- Candidate soak on `4d715c9` (1800 s, logging on, 4 agents): **failed** on
+  one budget. 60 cycles in 1826 s, outage at 617 s, 15 expiry refreshes, no
+  browser, HTTP, transport or authentication failures. Live tail: 787 polls
+  (777 ok, 10 offline), 66,251 fresh rows, 12 restarts; about 70.4k lines per
+  agent. Controller live memory −1 MiB. Controller handles after the outage
+  restart rose 249 → 281 (+32, inside the 64 absolute budget) in four steps
+  of 8 with flat runs of 7–19 cycles; the fitted slope, 0.73 per cycle, is
+  over the 0.5 budget. I8 on `aa56bfc` showed +24 at 0.42. The cause is not
+  yet established: the steps fit Go runtime thread growth, but thread count
+  is not sampled, so a leak is not ruled out.
