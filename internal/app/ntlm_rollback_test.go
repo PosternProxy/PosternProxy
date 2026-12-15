@@ -2,20 +2,16 @@ package app
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/posternproxy/posternproxy/internal/database"
+	"github.com/posternproxy/posternproxy/internal/database/dbtest"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/services"
 )
 
 func TestNTLMRollbackRestoresFlagAndRefusesConflicts(t *testing.T) {
-	db, err := database.Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := dbtest.Open(t)
 	t.Cleanup(func() { db.Close() })
 	ctx := context.Background()
 	history := services.NewConfigHistoryService(db, [32]byte{9})

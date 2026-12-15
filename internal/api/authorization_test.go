@@ -5,13 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/posternproxy/posternproxy/internal/api"
 	"github.com/posternproxy/posternproxy/internal/auth"
-	"github.com/posternproxy/posternproxy/internal/database"
+	"github.com/posternproxy/posternproxy/internal/database/dbtest"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/services"
 )
@@ -26,10 +25,7 @@ type authFixture struct {
 
 func newAuthFixture(t *testing.T) *authFixture {
 	t.Helper()
-	db, err := database.Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := dbtest.Open(t)
 	t.Cleanup(func() { db.Close() })
 	audit := services.NewAuditService(db)
 	users := services.NewUserService(db, audit)
