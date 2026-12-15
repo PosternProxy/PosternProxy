@@ -261,8 +261,12 @@ list from an event (slice 3) is not built.
   - per-host access logging is off by default, retention is bounded at the
     controller and on each node, and masking access-log addresses is an
     operator opt-in;
-  - fixed batch sizes and queues behind configuration messages, per-node quotas,
-    per-minute summarization of repeated events, and drop counters;
+  - a server may report only the categories its own Caddy produces (access
+    list, rate limit, WAF, certificate); sign-in and agent-connection events
+    come only from the controller, and an event dated more than five minutes
+    ahead or with an outsized repeat count is refused;
+  - fixed batch sizes, and per-category limits on the categories visitor
+    traffic drives;
   - viewing is admin only, filters are constrained, and the API exposes no
     filesystem path or journal access;
   - an access-log request names a host and a cursor only, never a file; the
@@ -296,7 +300,8 @@ list from an event (slice 3) is not built.
   - an agent too old to answer log requests is never sent one.
 - **Residual:**
   - a compromised agent can still report misleading events about its own
-    server's traffic;
+    server's traffic, and can flood certificate events, which have no
+    per-category limit, so older events reach the 50,000-event limit sooner;
   - full client addresses are kept by default, so a controller database or node
     disk compromise exposes recent visitor addresses within the retention
     limits;

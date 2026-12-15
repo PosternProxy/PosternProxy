@@ -69,3 +69,28 @@ record the actual tested duration without implying longer evidence.
 - Bounded decoding regression passed three repeats, and the full gate passed
   in 1m10s: 531 tests, 526 passed, 5 skipped. Native integration packages all
   passed again (Caddy 8.972s, services 31.204s, agent 0.868s).
+- Second fresh-context review of slices 1 and 2 (2026-12-15), on top of
+  `01af31d`. Regression tests were written in a separate context and failed
+  before the fixes (nine tests). Findings fixed:
+  1. An edge's security report could carry controller-only categories
+     (`sign_in`, `agent_connection`), far-future times and unbounded counts.
+     Node-sourced events (agent reports and the controller's own Caddy log)
+     now go through `RecordNode`, which keeps only access list, rate limit,
+     WAF and certificate events; `Sanitize` refuses events dated more than
+     `MaxClockSkew` (5 minutes) ahead or counting above `MaxCount` (100,000).
+  2. Live tail replayed old rows after a roll left the live file empty or
+     holding a partial first line. Cursors now never name an unsigned file;
+     they name the end of the newest earlier signed file.
+  3. Configuration rollback dropped a proxy host's `access_log_enabled`.
+  4. A read failure on the controller's own server returned a 500; it is now
+     the `unavailable` state, as on an edge, with the cause logged.
+  5. The agent responder stops answering and queuing once its connection has
+     ended, even when the reply queue still has room.
+  The review's goroutine-leak claim did not hold: connections were already
+  cancelled per connection. One existing certificate test advanced a fake
+  clock past real time; it now starts an hour in the past.
+- Open for the owner: certificate events have no per-category limit, so a
+  compromised edge can still age older events out sooner (recorded as a
+  residual in `docs/security.md`).
+- Full gate after these fixes: passed in 1m9s. The browser suite and the
+  candidate soak were not re-run for these Go-only fixes.

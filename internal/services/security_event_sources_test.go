@@ -234,6 +234,9 @@ func assertAttempts(t *testing.T, events []secevent.Event, outcome string, at ti
 // event per attempt, none for a poll that the backoff skips.
 func TestControllerRunCertificateAttemptsAreEvents(t *testing.T) {
 	cm, acmeSrv, _, now, _ := setupRemoteLocalFixture(t, models.TLSCertGroupingPerDomain)
+	// The clock advances past wall time below; start it in the past so every
+	// event stays within secevent.MaxClockSkew of the real clock.
+	*now = now.Add(-time.Hour)
 	recorder := &fakeSecurityRecorder{}
 	cm.SetSecurityEvents(recorder)
 	var servingID int64

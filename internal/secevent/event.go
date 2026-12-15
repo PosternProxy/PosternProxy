@@ -35,6 +35,12 @@ const (
 	// RedactedSegment replaces a path segment that looks like a secret.
 	RedactedSegment          = "[redacted]"
 	CertificateFailureReason = "Certificate attempt failed"
+
+	// MaxClockSkew is how far ahead of the controller's clock an event may
+	// be dated; a later one is refused so it cannot outlive retention.
+	MaxClockSkew = 5 * time.Minute
+	// MaxCount bounds an event's repeat count.
+	MaxCount = 100_000
 )
 
 // Event is one security-relevant record. It never carries a query string,
@@ -69,6 +75,17 @@ var (
 // ValidCategory reports whether category is a known event category.
 func ValidCategory(category string) bool { return categories[category] }
 
+// NodeCategory reports whether a server's own Caddy can produce category.
+// Sign-in and agent-connection events come only from the controller.
+func NodeCategory(category string) bool {
+	switch category {
+	case CategoryAccessList, CategoryRateLimit, CategoryWAF, CategoryCertificate:
+		return true
+	default:
+		return false
+	}
+}
+
 // ValidOutcome reports whether outcome is a known event outcome.
 func ValidOutcome(outcome string) bool { return outcomes[outcome] }
 
@@ -76,7 +93,7 @@ func ValidOutcome(outcome string) bool { return outcomes[outcome] }
 // at all. A record that cannot be made safe is rejected whole rather than
 // trimmed, so a forged field never reaches the controller's table.
 func Sanitize(e Event) (Event, bool) {
-	if !categories[e.Category] || !outcomes[e.Outcome] || e.ObservedAt.IsZero() || e.Count < 0 {
+	if !categories[e.Category] || !outcomes[e.Outcome] || e.ObservedAt.IsZero() || e.Count < 0 || e.Count > MaxCount || e.ObservedAt.After(time.Now().Add(MaxClockSkew)) {
 		return Event{}, false
 	}
 	e.ObservedAt = e.ObservedAt.UTC()

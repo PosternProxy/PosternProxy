@@ -39,6 +39,9 @@ func newAccessLogResponder(path string, out chan<- agent.Message) *accessLogResp
 
 // Handle starts answering msg (KindAccessLogRequest) and returns at once.
 func (r *accessLogResponder) Handle(msg agent.Message) {
+	if r.ended() {
+		return
+	}
 	select {
 	case r.slots <- struct{}{}:
 	default:
@@ -71,6 +74,9 @@ func (r *accessLogResponder) answer(msg agent.Message) agent.AccessLogPagePayloa
 }
 
 func (r *accessLogResponder) send(id string, p agent.AccessLogPagePayload) {
+	if r.ended() {
+		return
+	}
 	p.CommandID = id
 	msg, err := agent.NewMessage(agent.KindAccessLogPage, p)
 	if err != nil {
@@ -98,4 +104,15 @@ func (r *accessLogResponder) queueStats() agent.LogQueueStats {
 		return agent.LogQueueStats{}
 	}
 	return agent.LogQueueStats{RequestsRefused: r.refused.Load(), ResponsesDropped: r.dropped.Load()}
+}
+
+// ended reports whether the connection this responder serves has closed, so
+// nothing more is answered or queued for it.
+func (r *accessLogResponder) ended() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
 }

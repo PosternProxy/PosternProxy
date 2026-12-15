@@ -154,6 +154,18 @@ func (s *SecurityEventService) Record(ctx context.Context, serverID int64, event
 	return tx.Commit()
 }
 
+// RecordNode accepts only events a node's Caddy can produce. Management
+// sign-ins and connection changes are attributed by controller-owned sources.
+func (s *SecurityEventService) RecordNode(ctx context.Context, serverID int64, events []secevent.Event) error {
+	filtered := make([]secevent.Event, 0, min(len(events), secevent.BatchLimit))
+	for _, event := range events[:min(len(events), secevent.BatchLimit)] {
+		if secevent.NodeCategory(event.Category) {
+			filtered = append(filtered, event)
+		}
+	}
+	return s.Record(ctx, serverID, filtered)
+}
+
 func (s *SecurityEventService) prune(ctx context.Context, tx *sql.Tx) error {
 	s.mu.RLock()
 	limits := s.limits

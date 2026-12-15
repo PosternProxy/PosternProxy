@@ -40,7 +40,7 @@ func (s *SecurityEventService) ConsumeLocalLog(ctx context.Context, path string)
 		return nil
 	}
 	if len(events) > 0 {
-		if err := s.Record(ctx, localServerID, events); err != nil {
+		if err := s.RecordNode(ctx, localServerID, events); err != nil {
 			return err
 		}
 	}

@@ -137,8 +137,20 @@ type reader struct {
 	p     *page
 }
 
+// cursorAt never names a file without a signature (an empty or partial live
+// file after a roll): the end of the newest earlier signed file names the
+// same boundary, so a tail resuming from it replays nothing.
 func (r *reader) cursorAt(pos position, ts int64) Cursor {
-	return cursorData{sig: r.files[pos.file].sig, off: pos.off, ts: ts}.encode()
+	for i := pos.file; i >= 0; i-- {
+		if r.files[i].sig != "" {
+			off := pos.off
+			if i != pos.file {
+				off = r.files[i].size
+			}
+			return cursorData{sig: r.files[i].sig, off: off, ts: ts}.encode()
+		}
+	}
+	return cursorData{ts: ts}.encode()
 }
 
 // end is the boundary after the newest complete line of any file, and that

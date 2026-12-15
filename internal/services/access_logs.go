@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 )
@@ -75,7 +77,14 @@ func (s *AccessLogService) Page(ctx context.Context, serverID int64, req accessl
 	}
 	defer s.release(serverID)
 	if isLocal {
-		return accesslog.Answer(accesslog.ControllerLogPath(s.dataDir), req, time.Now())
+		page, err := accesslog.Answer(accesslog.ControllerLogPath(s.dataDir), req, time.Now())
+		if err != nil && !errors.Is(err, accesslog.ErrInvalidCursor) && !errors.Is(err, accesslog.ErrInvalidQuery) {
+			// Reported as unavailable, as an edge's read_failed reply is;
+			// the cause stays in the controller's own log.
+			log.Warn().Err(err).Msg("read controller access log")
+			return accesslog.Page{}, fmt.Errorf("%w: read failed", accesslog.ErrUnavailable)
+		}
+		return page, err
 	}
 	return s.remote(ctx, serverID, req)
 }

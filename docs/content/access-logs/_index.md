@@ -77,7 +77,7 @@ messages remain bounded.
 | This server is offline. | The server's agent is not connected. Its log can be read when it reconnects. |
 | This server is answering other access-log requests. | Two requests for this server are already running. **Retry** in a moment. |
 | Update this server's agent to view access logs. | The server runs an agent from before access logs. |
-| This server did not answer in time. | The server took longer than 10 seconds. **Retry**. |
+| This server did not answer in time. | The server took longer than 10 seconds, or could not read its log. **Retry**. |
 
 ## Size, age and masking
 

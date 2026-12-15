@@ -159,7 +159,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	})
 	hub.SetSecurityReportHandler(func(serverID int64, events []secevent.Event) {
 		// Background work — the agent connection is not an HTTP request.
-		if err := securityEvents.Record(context.Background(), serverID, events); err != nil {
+		if err := securityEvents.RecordNode(context.Background(), serverID, events); err != nil {
 			log.Warn().Err(err).Int64("server_id", serverID).Msg("store remote security events")
 		}
 	})
@@ -350,7 +350,8 @@ func registerRollbackHandlers(historySvc *services.ConfigHistoryService, proxyHo
 			RateLimitEnabled:          h.RateLimitEnabled, RateLimitRequests: h.RateLimitRequests,
 			RateLimitWindow: h.RateLimitWindow, TLSPassthrough: h.TLSPassthrough,
 			HTTPOnly: h.HTTPOnly, NTLMEnabled: h.NTLMEnabled,
-			WAFEnabled: h.WAFEnabled, WAFMode: h.WAFMode,
+			AccessLogEnabled: h.AccessLogEnabled,
+			WAFEnabled:       h.WAFEnabled, WAFMode: h.WAFMode,
 			ErrorPages: h.ErrorPages, CustomHeaders: h.CustomHeaders,
 			ExtraUpstreams: h.ExtraUpstreams, LBPolicy: h.LBPolicy,
 		}
