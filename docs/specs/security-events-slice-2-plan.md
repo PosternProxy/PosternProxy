@@ -10,8 +10,8 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** in progress. I1–I6 verified on 2026-12-15; I7 (page) is
-  next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
+- **State:** in progress. I1–I7 verified on 2026-12-15; I8 (soak with
+  logging on) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
   decision.
 
 ## Owner decisions
@@ -77,13 +77,67 @@ before its implementation.
 | I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | verified |
 | I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | verified |
 | I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | verified |
-| I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | pending |
+| I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | verified |
 | I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | pending |
 | I9 | **Evidence and docs.** Requirement trace rows for AC 11–17 and 22, ADR 0020 evidence entry, CHANGELOG (in Unreleased, beside slice 1), user docs for access logs, and a review of slices 1 and 2 together in a fresh context. | I1–I8 | Full check, full browser suite, and the soak result recorded with the revision they ran on. | pending |
 
 Order: I1 and I2 first, in parallel; I4 can start once I2 confirms the file
 format; I3 waits on I2; I5, I6 and I7 follow in order; I8 and
 I9 close the slice. There are no cycles.
+
+## I7 page contract
+
+Agreed before I7's browser tests were written, so the tests and the page
+build to the same surface. Wording is identical for the controller's own
+server and edges (AC 24).
+
+- **Where:** an admin-only page, Access Logs, at `/access-logs`, listed in the
+  Security navigation beside Security Events. Viewers see no entry and are
+  sent away from the address as from other admin pages.
+  - `?server=<id>` shows a server's log; a Host filter (label "Host", first
+    option "All hosts", then that server's domains) narrows it.
+  - `?proxy_host=<id>`, `?redirection_host=<id>`, `?dead_host=<id>` show one
+    host's log; the heading area names the host's first domain.
+  - With no parameter the page shows the controller's own server. A Server
+    filter (label "Server") switches servers.
+  - Proxy, redirect and parked host lists have an "Access log" link per row
+    for admins, absent on TLS-passthrough hosts; stream hosts have none.
+- **Table:** columns Time, Host, Method, Path, Status, Duration, Bytes,
+  Client; newest first. "Load older" appears while there is an older cursor
+  and appends the next page.
+- **Live tail:** a "Live tail" toggle button (`aria-pressed`). On, the page
+  asks for rows after the newest one every 2 seconds and adds them at the
+  top. It stops when switched off, when the page is left, and after 10
+  minutes, with the notice "Live tail stopped after 10 minutes." It is
+  switched off by any state other than ok.
+- **States**, each a notice (`role="status"`) with no rows shown unless ok:
+  - loading: placeholder rows, `aria-busy`, text "Loading access log…";
+  - empty: "No access-log rows in this view.";
+  - offline: "This server is offline. Its access log can be read when its
+    agent reconnects.";
+  - busy: "This server is answering other access-log requests. Try again in a
+    moment." with a "Retry" button;
+  - agent too old: "Update this server's agent to view access logs.";
+  - unavailable: "This server did not answer in time." with "Retry";
+  - request failed (HTTP error): `role="alert"`, "Failed to load the access
+    log.";
+  - host logging off (host views, `logging_enabled` false): "Access logging is
+    off for this host. Rows written while it was on are still shown."
+- **Masking (AC 22):** the access-log page always says "Client addresses:
+  full" or "Client addresses: masked"; when masked it adds "Rows written
+  before masking was turned on keep full addresses until they age out." The
+  Security Events page, with a server chosen, says "Access logs on this
+  server: client addresses full" or "…masked", and "Security events keep full
+  client addresses."
+- **Host setting:** the proxy, redirect and parked host forms have a checkbox
+  "Keep an access log for this host". Saving a form keeps the current value
+  (the forms send `access_log_enabled`). The proxy form hides it while TLS
+  passthrough is on.
+- **Server settings:** each server row on the Servers page has an "Access log
+  settings" action opening a dialog with "Size limit (MB)" (hint "10–10240
+  MB"), "Age limit (days)" (hint "1–90 days") and "Mask client addresses",
+  and Save. An out-of-range value shows the server's message naming the
+  range and saves nothing.
 
 ## Integration and safe intermediate states
 
@@ -106,15 +160,13 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** I7, page: access logs on each proxy, redirect and parked
-  host and a per-server view over the I6 routes, the host toggle, and the
-  per-server retention and masking settings. The current host forms do not
-  send `access_log_enabled`, so saving a host in the UI turns logging off;
-  I7 must fix that. The tail's 10-minute idle stop and stop on close are
-  the page's (no source session exists, D2). A 2-second tail uses 30 of the
-  default 120 API requests a minute per client address.
+- **Next action:** I8, soak with logging on: extend the control-plane soak
+  with access logging on for the soak hosts and a live tail open, and run at
+  least 1800 s within every existing budget and the 15-second convergence.
+  A 2-second tail uses 30 of the default 120 API requests a minute per
+  client address; the soak shows whether that matters in practice.
 - **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** I1–I6.
+- **Run so far:** I1–I7.
 
 ## Evidence
 
@@ -176,6 +228,24 @@ Record red and green results per increment here with the revision they ran on.
   failed against the stubs; the remaining one checks only that no write
   route exists. Green: all 20, repeated 3 times. Full check: 520 tests, 515
   passed, 0 failed, 5 skipped.
+- **I7, 2026-12-15:** the page contract above was written first; browser
+  tests were then written in a separate context
+  (`frontend/e2e/access-logs.spec.ts`, `access-log-states.spec.ts`,
+  `access-log-settings.spec.ts`, helpers in `access-log-fixtures.ts`, and the
+  edge helpers moved to `servers.ts`; 16 tests, each journey on the
+  controller's own server and a real agent edge). Red: 15 failed on the
+  missing page and controls; the remaining one (viewer refused) passed
+  because there was no page to leak. First green run: 8 failed. Two were the
+  page (the loading notice lacked `role="status"`; the edge's server name had
+  no element of its own to find). Five were test mistakes fixed without
+  changing what they check (inexact "Retry" and "Access log" matches, a path
+  pattern running into the next cell, a path reused between the two steps,
+  a host named `offline-…` that matched the Security Events "offline"
+  check). The suite then passed, but the whole browser run failed two older
+  specs: edges with hosts could not be deleted, so offline edges piled up.
+  The shared edge cleanup now removes the edge's hosts and fails if the
+  server is not deleted. Final: whole browser suite 66 passed, HTTPS project
+  1 passed; full check 520 tests, 515 passed, 0 failed, 5 skipped.
 
 ## Decisions made while building
 
@@ -272,6 +342,19 @@ Made in I6:
   logging setting, so rows written before logging was turned off still show.
 - **Host views** ask only for that host's own domains on the server it is on.
 
+Made in I7:
+
+- **One page** at `/access-logs` for servers and hosts, as the contract above
+  says. Paging and live tail live in `useAccessLog`, so the page only picks
+  the source. Pages hold 100 rows.
+- **Live tail** shows nothing stale: any state other than ok switches it off
+  and clears the rows. Its 10-minute stop counts from when it was switched
+  on.
+- **Host forms** now send `access_log_enabled`, so saving a host keeps its
+  setting; a passthrough proxy host always sends false (D3).
+- **Security Events** shows the chosen server's access-log masking state;
+  it reads the admin-only settings route, as the page is admin only.
+
 ## Progress notes
 
 - 2026-12-14: plan written from the agreed spec, ADR 0020 and the slice 1 code
@@ -286,3 +369,4 @@ Made in I6:
   settings it reads.
 - 2026-12-15: I5 verified (evidence above).
 - 2026-12-15: I6 verified (evidence above).
+- 2026-12-15: I7 verified (evidence above).

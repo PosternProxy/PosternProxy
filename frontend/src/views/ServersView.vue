@@ -15,6 +15,7 @@ import {
 import { getCookie } from '@/api/client'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
 import ServerTLSValidationModal from '@/components/ServerTLSValidationModal.vue'
+import AccessLogSettingsModal from '@/components/AccessLogSettingsModal.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -76,6 +77,7 @@ const http2TogglingId = ref<number | null>(null)
 
 // TLS validation modal state
 const tlsValidationServer = ref<Server | null>(null)
+const accessLogServer = ref<Server | null>(null)
 
 function openTLSValidation(srv: Server) {
   tlsValidationServer.value = srv
@@ -577,7 +579,7 @@ function formatUptime(seconds: number): string {
         <tbody class="divide-y divide-slate-100">
           <tr v-for="srv in servers" :key="srv.id" class="transition-colors hover:bg-slate-50">
             <td class="px-4 py-3 font-medium text-slate-800">
-              {{ srv.name }}
+              <span>{{ srv.name }}</span>
               <span v-if="srv.is_local" class="ml-1.5 text-xs text-slate-400">(controller)</span>
               <div class="mt-0.5 font-mono text-xs font-normal text-slate-400">
                 {{ srv.hostname }}
@@ -657,6 +659,14 @@ function formatUptime(seconds: number): string {
                   @click="openTLSValidation(srv)"
                 >
                   TLS Validation
+                </button>
+
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
+                  @click="accessLogServer = srv"
+                >
+                  Access log settings
                 </button>
 
                 <button v-if="!srv.is_local" class="rounded px-2 py-1 text-xs text-indigo-600" @click="enroll(srv)">Rotate enrollment</button>
@@ -1130,6 +1140,8 @@ function formatUptime(seconds: number): string {
         <button class="rounded bg-indigo-600 px-4 py-2 text-white" @click="enrollmentJSON = ''">Close</button>
       </div>
     </div>
+
+    <AccessLogSettingsModal :server="accessLogServer" @close="accessLogServer = null" />
 
     <ServerTLSValidationModal
       :server="tlsValidationServer"

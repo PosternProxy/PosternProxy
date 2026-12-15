@@ -1,12 +1,7 @@
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer, type Server as HTTPServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { appendFile } from 'node:fs/promises'
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test'
 import { apiHeaders, login } from './helpers'
+import { forEachServer, localTarget, serverOnline, startEdge, type Target } from './servers'
 
 type SecurityEvent = {
   id: number
@@ -24,17 +19,6 @@ type SecurityEvent = {
   detail: string
   count: number
 }
-
-type Target = { id: number; name: string; securityLog: string }
-
-type Edge = Target & { stopAgent: () => Promise<void>; cleanup: () => Promise<void> }
-
-type Harness = { agentBinary: string; securityLog: string }
-
-const harness = async (): Promise<Harness> =>
-  JSON.parse(
-    await readFile(fileURLToPath(new URL('../node_modules/.tmp/posternproxy-e2e.json', import.meta.url)), 'utf8')
-  ) as Harness
 
 // One line in the shape the security sink of a server's Caddy writes for an
 // access-list refusal. The node's reader turns it into a denied event.
@@ -68,101 +52,6 @@ async function waitForDomain(context: BrowserContext, headers: Record<string, st
       timeout: 20_000,
     })
     .toBe(true)
-}
-
-async function localTarget(context: BrowserContext, headers: Record<string, string>): Promise<Target> {
-  const response = await context.request.get('/api/servers', { headers })
-  expect(response.status()).toBe(200)
-  const servers = (await response.json()) as { id: number; name: string }[]
-  const local = servers.find((server) => server.id === 1)
-  expect(local).toBeDefined()
-  return { id: 1, name: local!.name, securityLog: (await harness()).securityLog }
-}
-
-async function serverOnline(context: BrowserContext, headers: Record<string, string>, id: number): Promise<boolean> {
-  const response = await context.request.get('/api/servers', { headers })
-  if (!response.ok()) return false
-  const servers = (await response.json()) as { id: number; online: boolean }[]
-  return servers.find((server) => server.id === id)?.online ?? false
-}
-
-// Starts a real agent for a new edge server with its own security log. Its
-// Caddy admin API is a stub that accepts every configuration.
-async function startEdge(context: BrowserContext, headers: Record<string, string>, name: string): Promise<Edge> {
-  const created = await context.request.post('/api/servers', {
-    headers,
-    data: { name, hostname: '127.0.0.1', deployment_type: 'manual' },
-  })
-  expect(created.status()).toBe(201)
-  const server = (await created.json()) as { id: number; enrollment: { controller_url: string; agent_token: string } }
-  const caddy: HTTPServer = createServer((request, response) => {
-    request.resume()
-    response.writeHead(200, { 'Content-Type': 'application/json' })
-    response.end('{}')
-  })
-  caddy.listen(0, '127.0.0.1')
-  await once(caddy, 'listening')
-  const address = caddy.address()
-  if (!address || typeof address === 'string') throw new Error('Missing stub Caddy port')
-  const work = await mkdtemp(join(tmpdir(), 'posternproxy-browser-agent-'))
-  const securityLog = join(work, 'security.log')
-  await writeFile(securityLog, '')
-  const agent = spawn((await harness()).agentBinary, [], {
-    stdio: 'ignore',
-    env: {
-      ...process.env,
-      POSTERNPROXY_CONTROLLER_URL: server.enrollment.controller_url,
-      POSTERNPROXY_AGENT_TOKEN: server.enrollment.agent_token,
-      POSTERNPROXY_SERVER_ID: String(server.id),
-      POSTERNPROXY_CADDY_API: `http://127.0.0.1:${address.port}`,
-      POSTERNPROXY_CERT_RUNTIME_DIR: join(work, 'runtime'),
-      POSTERNPROXY_CERT_DIR: join(work, 'legacy'),
-      POSTERNPROXY_SECURITY_LOG: securityLog,
-      POSTERNPROXY_WAF_LOG: join(work, 'waf.log'),
-    },
-  })
-  const exited = once(agent, 'close')
-  let agentStopped = false
-  const stopAgent = async () => {
-    if (agentStopped) return
-    agentStopped = true
-    agent.kill()
-    await exited
-  }
-  const cleanup = async () => {
-    await stopAgent()
-    caddy.closeAllConnections()
-    await new Promise<void>((done) => caddy.close(() => done()))
-    await context.request.delete(`/api/servers/${server.id}`, { headers })
-    if (resolve(work).startsWith(resolve(tmpdir()) + sep + 'posternproxy-browser-agent-')) {
-      await rm(work, { recursive: true, force: true })
-    }
-  }
-  try {
-    await expect.poll(() => serverOnline(context, headers, server.id), { timeout: 20_000 }).toBe(true)
-  } catch (error) {
-    await cleanup()
-    throw error
-  }
-  return { id: server.id, name, securityLog, stopAgent, cleanup }
-}
-
-// Runs a journey once against the controller's own server and once against a
-// connected edge, with the same assertions.
-async function forEachServer(
-  context: BrowserContext,
-  headers: Record<string, string>,
-  edgeName: string,
-  journey: (target: Target, edge: Edge) => Promise<void>
-) {
-  const local = await localTarget(context, headers)
-  const edge = await startEdge(context, headers, edgeName)
-  try {
-    await test.step(`controller's own server (${local.name})`, () => journey(local, edge))
-    await test.step(`edge server (${edge.name})`, () => journey(edge, edge))
-  } finally {
-    await edge.cleanup()
-  }
 }
 
 async function openPage(page: Page) {

@@ -8,6 +8,7 @@ import {
 } from '@/api/securityEvents'
 import { listProxyHosts } from '@/api/proxyHosts'
 import { listServers } from '@/api/servers'
+import { getAccessLogSettings } from '@/api/accessLogs'
 import type { ProxyHost, Server } from '@/types'
 
 const categories: { value: SecurityEventCategory; label: string }[] = [
@@ -42,6 +43,19 @@ const hostID = ref(0)
 const category = ref<SecurityEventCategory | ''>('')
 const outcome = ref<SecurityEventOutcome | ''>('')
 let request = 0
+const accessLogMasked = ref<boolean | null>(null)
+
+async function loadMasking() {
+  const id = serverID.value
+  accessLogMasked.value = null
+  if (!id) return
+  try {
+    const settings = await getAccessLogSettings(id)
+    if (id === serverID.value) accessLogMasked.value = settings.mask_client_ip
+  } catch {
+    accessLogMasked.value = null
+  }
+}
 
 const hostOptions = computed(() => {
   if (!serverID.value) return hosts.value
@@ -133,11 +147,13 @@ function onServerChange() {
     hostID.value = 0
   }
   void loadServers()
+  void loadMasking()
   void fetchFirstPage()
 }
 
 function clearFilters() {
   serverID.value = 0
+  accessLogMasked.value = null
   hostID.value = 0
   category.value = ''
   outcome.value = ''
@@ -252,6 +268,10 @@ const selectClass =
       </div>
     </div>
 
+    <p v-if="accessLogMasked !== null" class="mb-4 text-xs text-slate-500" role="note">
+      Access logs on this server: client addresses {{ accessLogMasked ? 'masked' : 'full' }}.
+      Security events keep full client addresses.
+    </p>
     <div
       v-if="selectedServerOffline"
       class="mb-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800"

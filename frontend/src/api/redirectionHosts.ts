@@ -10,6 +10,7 @@ export interface CreateRedirectionHostInput {
   forward_path?: string
   preserve_path?: boolean
   status_code?: 301 | 302 | 307 | 308
+  access_log_enabled?: boolean
 }
 
 const api = createResourceClient<RedirectionHost, CreateRedirectionHostInput>('/redirection-hosts')
