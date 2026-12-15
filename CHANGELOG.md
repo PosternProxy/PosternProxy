@@ -7,6 +7,8 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0-beta] 2026-12-14
+
 - Added management TOTP MFA with single-use recovery codes, account enrollment,
   audited admin reset and `posternproxy reset-mfa --email` recovery.
 - Added OIDC sign-in with an administrator-configured provider, explicit role
@@ -560,7 +562,8 @@ See the [beta upgrade and recovery guide](https://docs.posternproxy.com/administ
 - Commercial licensing docs updated with real contact email.
 - Install script post-install message now correctly directs users to service logs for the generated password.
 
-[Unreleased]: https://github.com/PosternProxy/PosternProxy/compare/v0.1.5-beta...master
+[Unreleased]: https://github.com/PosternProxy/PosternProxy/compare/v0.2.0-beta...master
+[0.2.0-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.2.0-beta
 [0.1.5-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.1.5-beta
 [0.1.3-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.1.3-beta
 [0.1.0-beta.1]: https://github.com/posternproxy/posternproxy/releases/tag/v0.1.0-beta.1
