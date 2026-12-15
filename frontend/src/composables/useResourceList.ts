@@ -144,8 +144,10 @@ export function useResourceList<T extends HasID>(
     }
   }
 
+  // A reload that finished while the create was in flight may already hold
+  // the new item, so appending replaces it rather than listing it twice.
   function appendItem(item: T) {
-    items.value.push(item)
+    upsert(item)
   }
 
   return {

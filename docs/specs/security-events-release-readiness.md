@@ -104,3 +104,22 @@ record the actual tested duration without implying longer evidence.
   over the 0.5 budget. I8 on `aa56bfc` showed +24 at 0.42. The cause is not
   yet established: the steps fit Go runtime thread growth, but thread count
   is not sampled, so a leak is not ruled out.
+- Diagnostic soak on `4d715c9` with an external sampler recording the
+  controller's handle and thread counts every 10 s:
+  - Handle growth follows OS thread creation. Every handle step of 8–9
+    coincides with one more thread, and handles stay flat while threads do.
+    Before the outage restart threads rose 15 → 26 (handles 189 → 281); after
+    it 19 → 26 (handles 218 → 284). Both processes levelled off at about 26
+    threads. The access-log reader and the security-log follower close every
+    file they open. This is Go runtime thread warm-up, not a handle leak; the
+    soak's handle slope is fitted only to samples after the restart, so it
+    measures that warm-up.
+  - The run itself stopped at 21.4 min on a different, pre-existing page
+    defect: after a create, the proxy-hosts list showed host 47 twice. A list
+    reload that finished while the create was in flight already held the new
+    host, and `appendItem` pushed it again. `appendItem` now replaces an item
+    with the same id. Redirection, dead-host and certificate lists share the
+    helper. No automated test forces this race; the browser suite passed
+    67/67 after the change.
+  - A second `controller.exe` not started by this soak ran during it; its
+    origin is unknown and it exited on its own.
