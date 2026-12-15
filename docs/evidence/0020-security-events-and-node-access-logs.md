@@ -83,3 +83,13 @@
   `npm run test:e2e`: 51 passed. A test fixture JWT in
   `internal/secevent/event_test.go` is now built from its parts so gitleaks,
   which scans commit history, does not flag it.
+
+## 2026-12-14: rebased onto v0.2.0-beta
+
+- **Base revision:** rebased onto `2b85158` (`v0.2.0-beta`). The changelog entry
+  moved to Unreleased; slice 1 was not part of v0.2.0-beta.
+- **Results:** `go run ./scripts/check`: all checks passed (419 passed, 5
+  skipped). `npm run test:e2e`: 51 passed on the second run. The first run had
+  one failure in `https.spec.ts` (session refresh returned 401); it passed 3 of
+  3 alone on this branch and on master, and the full rerun passed, so it is
+  recorded as an ordering-dependent flake outside this slice.

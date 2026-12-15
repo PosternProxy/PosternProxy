@@ -251,7 +251,7 @@ Threats to add to `docs/security.md`:
 
 | Requirement | Criterion | Tests | Implementation revision | Verification evidence |
 |---|---|---|---|---|
-| #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1, rebased on `86f2a49` (MFA/OIDC) | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1, rebased on `v0.2.0-beta` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 access logs | AC 11–17 | not written yet | not built yet | pending (slice 2) |
 | #2 denials | AC 1–3 | `internal/caddy/security_log_*acceptance_test.go` (integration), `internal/caddy/security_log_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 denials | AC 18–21 | not written yet | not built yet | pending (slice 3; AC 21 query filters done in slice 1) |

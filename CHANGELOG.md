@@ -7,14 +7,6 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.2.0-beta] 2026-12-14
-
-- Added management TOTP MFA with single-use recovery codes, account enrollment,
-  audited admin reset and `posternproxy reset-mfa --email` recovery.
-- Added OIDC sign-in with an administrator-configured provider, explicit role
-  mappings, identity linking, and retained local recovery login. Includes Entra
-  ID, Okta and Auth0 setup guides; all features ship in the AGPL edition.
-  An OIDC sign-in that would demote the last active administrator is refused.
 - New **Security Events** page under Security, for administrators. It lists
   access-list and rate-limit refusals, WAF matches, failed sign-ins, agent
   disconnects and reconnects, and certificate issuance attempts from every
@@ -30,6 +22,14 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   redacted. An access-list refusal still returns an empty 403, including on
   hosts with a custom 403 error page. `GET /api/security-events` is admin only.
 
+## [0.2.0-beta] 2026-12-14
+
+- Added management TOTP MFA with single-use recovery codes, account enrollment,
+  audited admin reset and `posternproxy reset-mfa --email` recovery.
+- Added OIDC sign-in with an administrator-configured provider, explicit role
+  mappings, identity linking, and retained local recovery login. Includes Entra
+  ID, Okta and Auth0 setup guides; all features ship in the AGPL edition.
+  An OIDC sign-in that would demote the last active administrator is refused.
 - The synthetic soak no longer runs its own test worker out of memory on
   multi-hour runs, and it saves its summary every 20 cycles so an interrupted
   run keeps its resource samples. An 8-hour Linux soak now passes every
