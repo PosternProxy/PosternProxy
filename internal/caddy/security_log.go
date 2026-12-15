@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/posternproxy/posternproxy/internal/logtail"
+	"github.com/posternproxy/posternproxy/internal/secevent"
 	"github.com/posternproxy/posternproxy/internal/seclog"
 )
 
@@ -68,10 +69,13 @@ func securityLogSink(in *BuildInput) (*LogSink, error) {
 	if certificates {
 		include = seclog.Loggers
 	}
+	fields := requestLogFilters()
+	fields["error"] = LogFilter{Filter: "replace", Value: secevent.CertificateFailureReason}
+	fields["issuer"] = LogFilter{Filter: "delete"}
 	return &LogSink{
 		Include: include,
 		Level:   "DEBUG",
-		Encoder: &LogEncoder{Format: "json"},
+		Encoder: &LogEncoder{Format: "filter", Wrap: &LogEncoder{Format: "json"}, Fields: fields},
 		Writer: &LogWriter{
 			Output:          "file",
 			Filename:        path,

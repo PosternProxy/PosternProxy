@@ -142,6 +142,8 @@ func (a *agentClient) run(ctx context.Context) {
 
 // connect opens one WebSocket session and processes messages until the connection drops.
 func (a *agentClient) connect(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	u, err := url.Parse(a.controllerURL)
 	if err != nil {
 		return fmt.Errorf("invalid controller URL")
@@ -183,8 +185,6 @@ func (a *agentClient) connect(ctx context.Context) error {
 
 	// Send initial status report.
 	a.sendAll(conn)
-	a.sendWAFReport(conn)
-	a.sendSecurityReport(conn)
 
 	// Heartbeat ticker.
 	ticker := time.NewTicker(30 * time.Second)
@@ -216,11 +216,20 @@ func (a *agentClient) connect(ctx context.Context) error {
 		case msg := <-readCh:
 			a.handleMessage(conn, msg)
 		case reply := <-replies:
+			if !a.drainControl(conn, readCh) {
+				return nil
+			}
 			a.writeMessage(conn, reply)
 		case <-ticker.C:
 			a.sendAll(conn)
 		case <-wafTicker.C:
+			if !a.drainControl(conn, readCh) {
+				return nil
+			}
 			a.sendWAFReport(conn)
+			if !a.drainControl(conn, readCh) {
+				return nil
+			}
 			a.sendSecurityReport(conn)
 		case err := <-errCh:
 			return err
@@ -327,12 +336,13 @@ func (a *agentClient) sendStatus(conn *websocket.Conn) {
 	version := a.queryCaddyVersion()
 	routes := a.queryCaddyRouteCount()
 	msg, _ := agent.NewMessage(agent.KindStatus, agent.StatusPayload{
-		ServerID:     a.serverID,
-		Uptime:       int64(time.Since(a.startedAt).Seconds()),
-		CaddyVersion: version,
-		AgentVersion: Version,
-		ActiveRoutes: routes,
-		Capabilities: []string{agent.CapabilityAccessLog},
+		ServerID:      a.serverID,
+		Uptime:        int64(time.Since(a.startedAt).Seconds()),
+		CaddyVersion:  version,
+		AgentVersion:  Version,
+		ActiveRoutes:  routes,
+		Capabilities:  []string{agent.CapabilityAccessLog},
+		LogQueueStats: a.accessLog.queueStats(),
 	})
 	a.writeMessage(conn, msg)
 }

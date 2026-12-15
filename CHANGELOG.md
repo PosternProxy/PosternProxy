@@ -7,6 +7,23 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Log requests use separate bounded transport capacity and yield to queued
+  configuration; Access Logs shows request refusals and dropped responses.
+- Pending access-log work is canceled when an agent connection ends.
+- Certificate security events use fixed reasons and omit provider text and
+  issuer details, including records received from agents.
+- HTTPS browser verification waits for restored authentication before rotating
+  the session again, avoiding intermittent refresh failures during reload.
+- Access logs identify upstream 403 responses without labeling access-list
+  refusals as upstream responses. Security and access logs sanitize request
+  data before writing to disk, including long path segments; security logs
+  omit raw certificate error text.
+- Access-list and rate-limit security events remain visible when the host also
+  enables access logging.
+
+### Added
+
 - New **Security Events** page under Security, for administrators. It lists
   access-list and rate-limit refusals, WAF matches, failed sign-ins, agent
   disconnects and reconnects, and certificate issuance attempts from every

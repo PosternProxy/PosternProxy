@@ -46,7 +46,7 @@ func (s *CertManagerService) recordDegraded(ctx context.Context, mc *models.Mana
 		SET status = ?, last_error = ?, last_attempt_at = ?,
 		    consecutive_failures = ?, next_retry_at = ?, updated_at = datetime('now')
 		WHERE id = ?`, status, msg, nowStr, failures, nextRetry, mc.ID)
-	s.recordAttempt(ctx, mc, now, secevent.OutcomeFailed, msg)
+	s.recordAttempt(ctx, mc, now, secevent.OutcomeFailed)
 	return err
 }
 

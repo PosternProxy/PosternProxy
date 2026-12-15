@@ -191,7 +191,7 @@ func TestSecuritySinkForRefusalSources(t *testing.T) {
 				t.Fatalf("security sink level = %v, want DEBUG (Caddy logs 4xx handler errors at debug)", sink["level"])
 			}
 			encoder, _ := sink["encoder"].(map[string]any)
-			if encoder["format"] != "json" {
+			if encoder["format"] != "filter" {
 				t.Fatalf("security sink encoder = %v", sink["encoder"])
 			}
 			writer, _ := sink["writer"].(map[string]any)

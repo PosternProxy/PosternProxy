@@ -7,7 +7,7 @@
   `docs/risk-zones.md` exists yet; classified by the rule that auth and access
   control are red.
 - **ADRs:** applies 0001, 0004, 0007, 0008, 0015, 0016, 0017; proposes
-  [0020](../adr/0020-security-events-and-node-access-logs.md).
+  [0020](../adr/0020-security-events-and-node-access-logs.md), now accepted.
 - **Security requirements:** `docs/security.md` gains a log surface: visitor
   data at rest on every node, agent-supplied records crossing into the
   controller, and a log-driven access-list action. Update its threats before
@@ -19,7 +19,8 @@
 - **Agreed by:** the owner, in conversation on 2026-12-11: scope is issue #2
   without syslog forwarding; full client addresses by default; controller and
   edge parity; and the remaining defaults ("Accept defaults"). ADR 0020 is
-  still Proposed.
+  Accepted by the owner on 2026-12-15; release verification is recorded in
+  [security-events-release-readiness.md](security-events-release-readiness.md).
 - **Tracks:** GitHub issue #2.
 
 ## Why
@@ -260,10 +261,11 @@ Threats to add to `docs/security.md`:
 | #2 access logs: configuration | AC 11, 12, 16 | `internal/caddy/access_log_config_test.go`, `access_log_acceptance_test.go` and `access_log_generated_acceptance_test.go` (integration, pinned Caddy), `internal/services/access_log_sync_test.go` | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 access logs: reading and paging | AC 13, 23 | `internal/accesslog/read_test.go`, `read_fields_test.go`, `source_test.go` | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 access logs: transport, tail, offline | AC 13–15, 17 | `internal/agent/access_log_hub_test.go`, `cmd/posternproxy-agent/access_log_test.go`, `internal/services/access_logs_test.go`, `access_log_view_test.go`, `internal/api/access_logs_test.go`, `frontend/e2e/access-log*.spec.ts`, control-plane soak (I8) | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
-| #2 denials, access-log half | AC 2 ("shows 403 with reason 'Upstream'") | rows show status 403 only | not built: rows carry no reason | open: owner decision |
+| #2 denials, access-log half | AC 2 ("shows 403 with reason 'Upstream'") | `internal/caddy/access_log_generated_acceptance_test.go`, `security_log_generated_acceptance_test.go`, `internal/accesslog/reason_test.go`, `frontend/e2e/access-logs.spec.ts` | I9 review fixes after `afbffbd` | [combined review](security-events-slices-1-2-review.md) |
 | #2 denials | AC 1–3 | `internal/caddy/security_log_*acceptance_test.go` (integration), `internal/caddy/security_log_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 denials | AC 18–21 | not written yet | not built yet | pending (slice 3; AC 21 query filters done in slice 1) |
 | #2 safeguards | AC 9, 10, 23 | `internal/secevent/event_test.go`, `internal/services/security_events_test.go`, `internal/agent/security_report_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 safeguards: privacy before disk | AC 23 | `internal/caddy/access_log_generated_acceptance_test.go`, `security_log_generated_acceptance_test.go` inspect raw files | I9 review fixes after `afbffbd` | [combined review](security-events-slices-1-2-review.md) |
 | #2 safeguards | AC 21 (access logs), AC 22 | `internal/api/access_logs_refusal_test.go`, `route_auth_test.go`, `internal/caddy/access_log_*` (masking at write), `frontend/e2e/access-log-settings.spec.ts` | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | Owner: controller and edge parity | AC 24, 25 | `internal/services/security_event_sources_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts`; for access logs `internal/services/access_logs_parity_test.go`, `access_log_view_test.go`, `internal/caddy/access_log_config_test.go`, `frontend/e2e/access-log*.spec.ts` | slices 1 and 2 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | Owner: security events from agents | AC 1, 4, 5, 7–10 | `internal/services/*security*_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
@@ -296,4 +298,4 @@ Accepted by the owner as proposed ("Accept defaults").
 - ADR 0016 (Coraza WAF): WAF events reuse its log pipeline.
 - ADR 0017 (distributed certificate issuance): controller-run orders are a
   certificate event source.
-- Proposed ADR 0020: where events and access logs live, and their limits.
+- Accepted ADR 0020: where events and access logs live, and their limits.

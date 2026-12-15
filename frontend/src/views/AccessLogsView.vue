@@ -210,6 +210,14 @@ const buttonClass =
     >
       Access logging is off for this host. Rows written while it was on are still shown.
     </div>
+    <div
+      v-if="log.logQueueStats.value.requests_refused || log.logQueueStats.value.responses_dropped"
+      :class="[notice, 'bg-amber-50 text-amber-800']"
+      role="status"
+    >
+      Log requests refused: {{ log.logQueueStats.value.requests_refused }}.
+      Log responses dropped: {{ log.logQueueStats.value.responses_dropped }}.
+    </div>
     <div v-if="log.tailExpired.value" :class="[notice, 'bg-slate-50 text-slate-700']" role="status">
       Live tail stopped after 10 minutes.
     </div>
@@ -297,6 +305,7 @@ const buttonClass =
                 :class="statusClass(row.status)"
                 >{{ row.status }}</span
               >
+              <span v-if="row.reason" class="ml-2 text-xs text-slate-600">{{ row.reason }}</span>
             </td>
             <td class="whitespace-nowrap px-4 py-2 text-xs text-slate-600">
               {{ formatDuration(row.duration_ms) }}

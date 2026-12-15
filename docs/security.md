@@ -278,6 +278,15 @@ list from an event (slice 3) is not built.
     and the reader re-validates every field before a row leaves the node;
   - access records are kept out of Caddy's default log, so they do not reach
     the system journal;
+  - both request-log sinks remove headers and queries before writing to disk
+    and conservatively redact path segments of at least 20 characters,
+    including long word slugs; raw certificate error text is replaced with a
+    fixed reason, and issuer details are omitted; certificate events received
+    from agents are restricted to the same fixed reason before storage;
+  - queued control messages take priority over log operations on both ends of
+    the agent connection; log requests have separate bounded queue capacity,
+    saturation counters are visible in Access Logs, and disconnects cancel
+    pending log responders;
   - live tail is the browser repeating an ordinary page request every two
     seconds, so nothing keeps running on a node after the view closes, the
     connection drops or the 10-minute limit passes;
@@ -290,6 +299,9 @@ list from an event (slice 3) is not built.
     limits;
   - turning masking on does not rewrite rows already written; they keep full
     addresses until they age out of retention;
+  - upgrading does not sanitize existing log files; records written before
+    the write-time filters were added remain on disk until retention removes
+    them, although readers sanitize paths before returning rows;
   - an admin can raise a server's access-log retention (up to 10 GB and 90
     days), which raises that node's exposure accordingly.
 

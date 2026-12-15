@@ -33,7 +33,8 @@ const (
 	MaxDetailLength = 500
 
 	// RedactedSegment replaces a path segment that looks like a secret.
-	RedactedSegment = "[redacted]"
+	RedactedSegment          = "[redacted]"
+	CertificateFailureReason = "Certificate attempt failed"
 )
 
 // Event is one security-relevant record. It never carries a query string,
@@ -99,6 +100,12 @@ func Sanitize(e Event) (Event, bool) {
 	}
 	if !validText(e.Reason, MaxReasonLength) || !validText(e.Detail, MaxDetailLength) {
 		return Event{}, false
+	}
+	if e.Category == CategoryCertificate {
+		e.Reason, e.Detail = "", ""
+		if e.Outcome == OutcomeFailed {
+			e.Reason = CertificateFailureReason
+		}
 	}
 	return e, true
 }

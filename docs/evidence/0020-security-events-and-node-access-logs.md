@@ -150,9 +150,39 @@
 
 - "Agent too old" is decided by a capability the agent reports, not its
   version number.
-- AC 2 asks that an upstream's own 403 show in the access log with reason
-  "Upstream". Rows show the 403 status but carry no reason; this needs an
-  owner decision.
+- At the initial slice 2 revision, rows showed 403 without a reason. The owner
+  requested the Upstream label during I9; the follow-up below records its fix.
 - The 8-hour soak was not repeated with logging on.
 - A live tail uses 30 of the default 120 API requests a minute per client
   address.
+
+## 2026-12-15: I9 combined review and closure
+
+- **Revision:** `afbffbd` plus I9 review fixes in the feature worktree.
+  [Combined review](../specs/security-events-slices-1-2-review.md) records
+  findings, implementation and verification boundaries.
+- **Fixed:** the requested Upstream label on upstream 403 rows; request-data
+  sanitization before writing either generated log sink; and refusal events
+  silently ignored when access logging selected Caddy's named error logger.
+- **Pinned-Caddy integration:** `go test -tags integration -count=1
+  ./internal/caddy` passed in 7.742s. The artifact was built from the exact
+  `internal/caddybuild/build.sh` pins, including the patched Go toolchain.
+  Generated-config tests inspect raw files for secrets and distinguish
+  upstream 403 from access-list and rate-limit refusals with both sinks on.
+- **Browser suite:** `npm run test:e2e`: 67 passed (2.8m). The label journey
+  runs on the controller and a real outbound agent. The harness was built
+  before the final Go-only named-logger fix; real-Caddy integration covers it.
+  A final full rerun with that fix included had 66 passed and one failure in
+  `https.spec.ts`: refresh returned 401 rather than 201, the same pre-existing
+  flake recorded on the beta rebase. All feature journeys passed. The HTTPS
+  project then passed 3/3 in isolation (9.1s), using
+  `npm run test:e2e -- --project=chromium-https --repeat-each=3`.
+- **Soak:** I8's 1800-second result remains tied to `aa56bfc`. No new 8-hour
+  soak, deployment, push or pull request was performed during I9 resumption.
+- **Privacy tradeoff:** write-time redaction hides all path segments of at
+  least 20 characters, including long word slugs. Existing log files are not
+  rewritten. Raw Caddy certificate error text becomes a fixed failure reason.
+- **Final gate:** `go run ./scripts/check` passed in 1m10s on the complete
+  I9 code and test changes: 522 tests, 517 passed, 0 failed, 5 skipped;
+  frontend type-check, lint, build and audit passed. No affected Go
+  vulnerabilities or secret-scan findings.

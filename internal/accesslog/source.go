@@ -87,9 +87,13 @@ func ValidRow(r Row) (Row, bool) {
 		r.DurationMS < 0 || math.IsNaN(r.DurationMS) || math.IsInf(r.DurationMS, 0) {
 		return Row{}, false
 	}
+	reason := ""
+	if r.Status == 403 && r.Reason == "Upstream" {
+		reason = r.Reason
+	}
 	return Row{
 		Time: r.Time.UTC(), Host: host, Method: r.Method, Path: path, Status: r.Status,
-		DurationMS: r.DurationMS, Bytes: r.Bytes, ClientIP: addr.Unmap().String(),
+		DurationMS: r.DurationMS, Bytes: r.Bytes, ClientIP: addr.Unmap().String(), Reason: reason,
 	}, true
 }
 

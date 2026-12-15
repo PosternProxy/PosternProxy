@@ -25,6 +25,7 @@ function tag(serverID: number) {
 function answer(state: string, serverID: number): AccessLogAnswer {
   return {
     state,
+    log_queue_stats: { requests_refused: 3, responses_dropped: 2 },
     rows: [
       {
         time: new Date().toISOString(),
@@ -129,6 +130,7 @@ test('busy, agent-too-old and unavailable answers show their notice and no rows;
         try {
           await openAccessLogs(page, `?proxy_host=${host.id}`)
           await expect(notice(page, text)).toBeVisible()
+          await expect(page.getByText('Log requests refused: 3. Log responses dropped: 2.')).toBeVisible()
           await expect(rowFor(page, '/must-not-show')).toHaveCount(0)
           await expect(rowFor(page, '/real-row')).toHaveCount(0)
           const retryButton = page.getByRole('button', { name: 'Retry', exact: true })

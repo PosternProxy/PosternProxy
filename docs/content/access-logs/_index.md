@@ -33,6 +33,13 @@ replaced with `[redacted]`. The client address is the one the server's
 [trusted proxies]({{< relref "/trusted-proxies" >}}) setting trusts, the same
 address access lists match.
 
+An upstream's own 403 response shows **Upstream** beside its status. A refusal
+from an access list has no Upstream label.
+
+Before writing to disk, Caddy removes query strings and redacts every path
+segment of 20 or more characters. This conservative rule also hides long word
+slugs. The reader applies additional token detection before returning rows.
+
 ## Opening a log
 
 - From a host list, choose **Access log** on the host's row to see that host's
@@ -51,6 +58,19 @@ an ordinary API request, so an open tail uses 30 of a client address's API
 requests a minute (`POSTERNPROXY_API_RATE_LIMIT`, 120 by default).
 
 When the server cannot answer, the page shows no rows and says why:
+
+If log transport becomes saturated, the page also shows counts of refused
+requests and dropped responses. Refused requests can be retried; a dropped
+response requires a new page request. Requests refused by the controller's
+concurrency limit are counted until it restarts. Transport queue counts are
+for the current agent connection and reset on reconnect; the agent reports
+its counts with its heartbeat, so they can lag by up to 30 seconds. The
+controller's own server shows the same counters, with zero remote responses
+dropped. These counts describe queue saturation, not log-file retention.
+
+Queued configuration commands are handled before log requests or responses.
+A socket write already in progress cannot be interrupted; log reads and
+messages remain bounded.
 
 | Message | Meaning |
 |---|---|

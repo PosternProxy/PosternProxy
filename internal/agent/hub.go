@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -40,10 +41,13 @@ var upgrader = websocket.Upgrader{
 
 // AgentConn represents one connected agent.
 type AgentConn struct {
-	serverID  int64
-	conn      *websocket.Conn
-	send      chan Message
-	authorize func() bool
+	serverID    int64
+	conn        *websocket.Conn
+	send        chan Message
+	logRequests chan Message
+	logRefused  atomic.Uint64
+	logStats    LogQueueStats // guarded by Hub.mu
+	authorize   func() bool
 	// caps holds the capabilities in the latest status; guarded by Hub.mu.
 	caps map[string]bool
 }
@@ -134,10 +138,11 @@ func (h *Hub) ServeWS(serverID int64, w http.ResponseWriter, r *http.Request, au
 	}
 
 	ac := &AgentConn{
-		serverID:  serverID,
-		authorize: authorize,
-		conn:      conn,
-		send:      make(chan Message, 64),
+		serverID:    serverID,
+		authorize:   authorize,
+		conn:        conn,
+		send:        make(chan Message, 64),
+		logRequests: make(chan Message, 2),
 	}
 
 	h.mu.Lock()
@@ -159,19 +164,7 @@ func (h *Hub) ServeWS(serverID int64, w http.ResponseWriter, r *http.Request, au
 // Send dispatches a message to the agent for the given server.
 // The caller retains durable pending work when dispatch fails.
 func (h *Hub) Send(serverID int64, msg Message) bool {
-	h.mu.RLock()
-	ac, ok := h.agents[serverID]
-	h.mu.RUnlock()
-	if !ok {
-		return false
-	}
-	select {
-	case ac.send <- msg:
-		return true
-	default:
-		// The reconciliation worker retries a saturated connection.
-		return false
-	}
+	return h.dispatch(serverID, msg) == nil
 }
 
 // SendAndWait dispatches a command with a non-empty msg.ID to serverID and
@@ -195,8 +188,8 @@ func (h *Hub) SendAndWait(ctx context.Context, serverID int64, msg Message) (Mes
 		}
 		h.mu.Unlock()
 	}()
-	if !h.Send(serverID, msg) {
-		return Message{}, ErrAgentOffline
+	if err := h.dispatch(serverID, msg); err != nil {
+		return Message{}, err
 	}
 	select {
 	case reply, ok := <-ch:
@@ -295,15 +288,11 @@ func (ac *AgentConn) writePump() {
 				return
 			}
 		case msg, ok := <-ac.send:
-			if !ac.authorized() {
+			if !ok || !ac.writeMessage(msg) {
 				return
 			}
-			ac.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if !ok {
-				ac.conn.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
-			if err := ac.conn.WriteJSON(msg); err != nil {
+		case msg := <-ac.logRequests:
+			if !DrainControl(ac.send, ac.writeMessage) || !ac.writeMessage(msg) {
 				return
 			}
 		case <-ticker.C:
@@ -365,6 +354,7 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 			}
 			h.mu.Lock()
 			ac.caps = caps
+			ac.logStats = p.LogQueueStats
 			h.mu.Unlock()
 			h.onStatus(ac.serverID, p)
 		}

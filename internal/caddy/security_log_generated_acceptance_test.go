@@ -13,9 +13,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/caddybuild"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/secevent"
@@ -71,6 +73,7 @@ func TestPinnedCaddyGeneratedSecurityLog(t *testing.T) {
 			DomainNames:   json.RawMessage(`["` + generatedHost + `"]`),
 			ForwardScheme: "http", ForwardHost: u.Hostname(), ForwardPort: upstreamPort,
 			AccessListID:     &listID,
+			AccessLogEnabled: true,
 			RateLimitEnabled: true, RateLimitRequests: 1, RateLimitWindow: "1m",
 			ErrorPages: json.RawMessage(`{"403":"` + generatedForbidden + `"}`),
 		}},
@@ -79,6 +82,7 @@ func TestPinnedCaddyGeneratedSecurityLog(t *testing.T) {
 			Clients: []models.AccessListClient{{Address: generatedDenied + "/32", Directive: "deny"}},
 		}},
 		SecurityLogPath: logPath,
+		AccessLog:       &AccessLogSettings{Path: filepath.Join(dir, "access.log"), MaxSizeMB: 10, MaxAgeDays: 1},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +136,8 @@ func TestPinnedCaddyGeneratedSecurityLog(t *testing.T) {
 		}
 		req.Host = generatedHost
 		req.Header.Set("X-Forwarded-For", clientIP)
+		req.Header.Set("Authorization", "Bearer private-authorization")
+		req.Header.Set("Cookie", "session=private-cookie")
 		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -153,7 +159,8 @@ func TestPinnedCaddyGeneratedSecurityLog(t *testing.T) {
 	if status, _ := request("/limited?token=secret", generatedLimited); status != http.StatusTooManyRequests {
 		t.Fatalf("second rate-limited request = %d, want 429", status)
 	}
-	status, text := request("/denied?token=secret", generatedDenied)
+	secret := strings.Repeat("a1", 16)
+	status, text := request("/denied/"+secret+"?token=secret", generatedDenied)
 	if status != http.StatusForbidden {
 		t.Fatalf("access-list status = %d, want 403", status)
 	}
@@ -165,10 +172,29 @@ func TestPinnedCaddyGeneratedSecurityLog(t *testing.T) {
 	// record is in the file every earlier record is too.
 	accessMsg := "posternproxy access_list " + strconv.Itoa(testAccessListID)
 	waitSecurityLine(t, ctx, logPath, func(l securityLogLine) bool { return l.Msg == accessMsg })
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{secret, "token=secret", "private-authorization", "private-cookie", "remote_ip", "headers"} {
+		if strings.Contains(string(raw), leak) {
+			t.Fatalf("security log contains %q", leak)
+		}
+	}
+	page, err := accesslog.Read(filepath.Join(dir, "access.log"), accesslog.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range page.Rows {
+		if row.Status == 403 && ((row.Path == "/forbidden" && row.Reason != "Upstream") ||
+			(row.Path != "/forbidden" && row.Reason != "")) {
+			t.Fatalf("403 attribution = %+v", row)
+		}
+	}
 	var access, limited, other []securityLogLine
 	for _, line := range readSecurityLines(t, logPath) {
 		switch {
-		case line.Logger != "http.log.error":
+		case line.Logger != "http.log.error.posternproxy":
 			continue
 		case line.Msg == accessMsg:
 			access = append(access, line)
@@ -197,7 +223,7 @@ func TestPinnedCaddyGeneratedSecurityLog(t *testing.T) {
 		t.Fatalf("reader events = %+v", events)
 	}
 	denied := byCategory[secevent.CategoryAccessList][0]
-	if denied.ClientIP != generatedDenied || denied.Path != "/denied" || denied.Domain != generatedHost || denied.Reason != "Access list" {
+	if denied.ClientIP != generatedDenied || denied.Path != "/denied/[redacted]" || denied.Domain != generatedHost || denied.Reason != "Access list" {
 		t.Fatalf("access-list event = %+v", denied)
 	}
 	rate := byCategory[secevent.CategoryRateLimit][0]

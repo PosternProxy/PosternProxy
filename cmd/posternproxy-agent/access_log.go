@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -21,8 +22,10 @@ type accessLogResponder struct {
 	out   chan<- agent.Message
 	slots chan struct{}
 	// done stops pending answers once the connection they belong to ends.
-	done <-chan struct{}
-	now  func() time.Time
+	done    <-chan struct{}
+	now     func() time.Time
+	refused atomic.Uint64
+	dropped atomic.Uint64
 }
 
 func newAccessLogResponder(path string, out chan<- agent.Message) *accessLogResponder {
@@ -39,7 +42,8 @@ func (r *accessLogResponder) Handle(msg agent.Message) {
 	select {
 	case r.slots <- struct{}{}:
 	default:
-		go r.send(msg.ID, agent.AccessLogPagePayload{Error: agent.AccessLogErrBusy})
+		r.refused.Add(1)
+		r.send(msg.ID, agent.AccessLogPagePayload{Error: agent.AccessLogErrBusy})
 		return
 	}
 	go func() {
@@ -74,8 +78,24 @@ func (r *accessLogResponder) send(id string, p agent.AccessLogPagePayload) {
 		return
 	}
 	msg.ID = id
+	if p.Error != agent.AccessLogErrBusy {
+		select {
+		case r.out <- msg:
+		case <-r.done:
+		}
+		return
+	}
 	select {
 	case r.out <- msg:
 	case <-r.done:
+	default:
+		r.dropped.Add(1)
 	}
+}
+
+func (r *accessLogResponder) queueStats() agent.LogQueueStats {
+	if r == nil {
+		return agent.LogQueueStats{}
+	}
+	return agent.LogQueueStats{RequestsRefused: r.refused.Load(), ResponsesDropped: r.dropped.Load()}
 }

@@ -46,6 +46,7 @@ type Row struct {
 	Method     string    `json:"method"`
 	Path       string    `json:"path"`
 	Status     int       `json:"status"`
+	Reason     string    `json:"reason,omitempty"`
 	DurationMS float64   `json:"duration_ms"`
 	Bytes      int64     `json:"bytes"`
 	ClientIP   string    `json:"client_ip"`

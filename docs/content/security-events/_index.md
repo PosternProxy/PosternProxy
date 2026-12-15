@@ -42,6 +42,14 @@ check during the retry backoff. A server that obtains its own certificates
 reports its Caddy's attempts through the agent. A failed attempt may appear
 once per certificate issuer that Caddy tried.
 
+Caddy certificate failures use a fixed reason rather than retaining raw
+provider error text, and omit issuer details. The same restriction applies
+to controller-issued events and agent-supplied events. Request-log files remove headers and queries and redact
+path segments of 20 or more characters before writing, including long word
+slugs. Older files are not rewritten during an upgrade.
+
+Portable configuration exports do not include security-event history.
+
 ## Filters and paging
 
 Filter by server, proxy host, category and outcome. The list shows the newest

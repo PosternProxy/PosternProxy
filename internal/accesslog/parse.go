@@ -26,6 +26,7 @@ type logLine struct {
 	Duration float64 `json:"duration"`
 	Size     int64   `json:"size"`
 	Status   int     `json:"status"`
+	Reason   string  `json:"reason"`
 	Request  struct {
 		ClientIP string `json:"client_ip"`
 		Method   string `json:"method"`
@@ -51,6 +52,7 @@ func parseRow(line []byte) (Row, bool) {
 		Method:     e.Request.Method,
 		Path:       stripQuery(e.Request.URI),
 		Status:     e.Status,
+		Reason:     e.Reason,
 		DurationMS: math.Round(e.Duration*1e6) / 1e3,
 		Bytes:      e.Size,
 		ClientIP:   e.Request.ClientIP,

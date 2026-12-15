@@ -103,22 +103,25 @@ func applyAccessLog(in *BuildInput, servers map[string]*HTTPServer) (*LogSink, e
 	}
 	for _, server := range servers {
 		server.Logs = &ServerLogs{LoggerNames: names, SkipUnmappedHosts: true}
+		appendUpstreamReason(server.Routes)
 	}
 	return accessLogSink(path, in.AccessLog), nil
 }
 
-func accessLogSink(path string, s *AccessLogSettings) *LogSink {
-	fields := map[string]LogFilter{
-		"request>remote_ip":   {Filter: "delete"},
-		"request>remote_port": {Filter: "delete"},
-		"request>proto":       {Filter: "delete"},
-		"request>headers":     {Filter: "delete"},
-		"request>tls":         {Filter: "delete"},
-		"request>uri":         {Filter: "regexp", Regexp: `\?.*$`, Value: ""},
-		"bytes_read":          {Filter: "delete"},
-		"user_id":             {Filter: "delete"},
-		"resp_headers":        {Filter: "delete"},
+func appendUpstreamReason(routes []*Route) {
+	for _, route := range routes {
+		for _, handler := range route.Handle {
+			appendUpstreamReason(handler.Routes)
+			if handler.Handler == "reverse_proxy" {
+				route.Handle = append([]Handler{{Handler: "log_append", Key: "reason", Value: "Upstream"}}, route.Handle...)
+				break
+			}
+		}
 	}
+}
+
+func accessLogSink(path string, s *AccessLogSettings) *LogSink {
+	fields := requestLogFilters()
 	if s.MaskClientIP {
 		fields["request>client_ip"] = LogFilter{Filter: "ip_mask", IPv4CIDR: maskIPv4Prefix, IPv6CIDR: maskIPv6Prefix}
 	}
@@ -135,5 +138,24 @@ func accessLogSink(path string, s *AccessLogSettings) *LogSink {
 			RollCompression: "none",
 			RollInterval:    accessLogRollInterval,
 		},
+	}
+}
+
+func requestLogFilters() map[string]LogFilter {
+	return map[string]LogFilter{
+		"request>remote_ip":   {Filter: "delete"},
+		"request>remote_port": {Filter: "delete"},
+		"request>proto":       {Filter: "delete"},
+		"request>headers":     {Filter: "delete"},
+		"request>tls":         {Filter: "delete"},
+		// At write time, redact all long segments, including word slugs, so
+		// secrets never have to reach disk for the reader to classify them.
+		"request>uri": {Filter: "multi_regexp", Operations: []LogRegexp{
+			{Regexp: `[?#].*$`, Value: ""},
+			{Regexp: `/[^/]{20,}`, Value: "/[redacted]"},
+		}},
+		"bytes_read":   {Filter: "delete"},
+		"user_id":      {Filter: "delete"},
+		"resp_headers": {Filter: "delete"},
 	}
 }

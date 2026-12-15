@@ -10,9 +10,12 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** in progress. I1–I8 verified on 2026-12-15; I9 (evidence,
-  docs, changelog and a fresh review) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
-  decision.
+- **State:** I1–I9 delivered and verified on 2026-12-15, with the previously
+  documented HTTPS refresh flake reproduced on the final browser rerun (see
+  evidence). [Combined review](security-events-slices-1-2-review.md).
+  The owner answered D1–D4, requested the upstream 403 label and accepted ADR
+  0020. Follow-up work and final-candidate verification are tracked in
+  [release readiness](security-events-release-readiness.md).
 
 ## Owner decisions
 
@@ -40,10 +43,10 @@ configuration with logging off everywhere is unchanged (AC 11).
 
 **Only the listed fields are written.** Caddy's filter encoder deletes request
 headers and other fields, strips the query string from the URI, and records
-the trusted `client_ip`, not the connection peer (AC 12). Secret-looking path
-segments are redacted by the shared reader with slice 1's `secevent`
-redaction before any row leaves the server (AC 23). Increment 2 proves the
-encoder on the pinned Caddy before anything depends on it.
+the trusted `client_ip`, not the connection peer (AC 12). Write-time filters
+redact all path segments of at least 20 characters; the shared reader also
+applies slice 1's `secevent` redaction before rows leave the server (AC 23).
+The pinned-Caddy tests inspect raw files as well as parsed rows.
 
 **One request interface, two transports (AC 24–25).** A `LogSource` answers
 "newest page for this host before or after this cursor". The controller's own
@@ -52,16 +55,17 @@ over its agent connection with a new correlated request message, using the
 hub's existing `SendAndWait`. The API, the page and the tests call the
 interface and never branch on which server it is.
 
-**Logging yields to configuration (AC 17, ADR decision 6).** The hub's send
-queue to each agent is shared with configuration messages, so at most two log
-requests per server are outstanding at once and further requests are refused
-with a "busy" state instead of queued. A page is capped at 500 rows and 1 MiB,
-well under the hub's 4 MiB message limit. The agent reads with a fixed buffer,
-so its memory for logging stays bounded whatever the file size.
+**Logging yields to configuration (AC 17, ADR decision 6).** At most two log
+requests per server are outstanding. The hub gives them separate bounded
+queue capacity, preserving control-message capacity, and both connection ends
+handle queued control messages first. Saturation is refused or counted as a
+dropped response, with counters in Access Logs. A page is capped at 500 rows
+and 1 MiB, including when re-validating an edge's answer. The agent reads with
+a fixed buffer and cancels pending answers when its connection ends.
 
 **Older agents.** An agent too old to answer log requests is shown as
-"Update this server's agent to view access logs", decided from the agent
-version it already reports, not from a timeout.
+"Update this server's agent to view access logs", decided from the capability
+it reports, not from a timeout or version string.
 
 ## Increments
 
@@ -79,7 +83,7 @@ before its implementation.
 | I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | verified |
 | I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | verified |
 | I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | verified |
-| I9 | **Evidence and docs.** Requirement trace rows for AC 11–17 and 22, ADR 0020 evidence entry, CHANGELOG (in Unreleased, beside slice 1), user docs for access logs, and a review of slices 1 and 2 together in a fresh context. | I1–I8 | Full check, full browser suite, and the soak result recorded with the revision they ran on. | pending |
+| I9 | **Evidence and docs.** Requirement trace rows for AC 11–17 and 22, ADR 0020 evidence entry, CHANGELOG (in Unreleased, beside slice 1), user docs for access logs, and a review of slices 1 and 2 together in a fresh context. | I1–I8 | Full check, full browser suite, and the soak result recorded with the revision they ran on. | verified; known HTTPS flake recorded |
 
 Order: I1 and I2 first, in parallel; I4 can start once I2 confirms the file
 format; I3 waits on I2; I5, I6 and I7 follow in order; I8 and
@@ -160,15 +164,17 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** I9: check every acceptance criterion against its
-  evidence, update `docs/security.md` and user docs, add the CHANGELOG entry
-  for slices 1 and 2, and have the whole branch reviewed in a fresh context.
-  The owner decides whether to repeat the 8-hour soak with logging on.
-  Open point: a 2-second tail uses 30 of the default 120 API requests a
-  minute per client address (the soak raises the limit, so it does not
-  show this).
-- **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** I1–I8.
+- **Next action:** human review of slices 1 and 2 together. Agents do not open
+  the PR. Before merging, refresh
+  against master if it has advanced and keep the changelog under Unreleased.
+  ADR 0020 is accepted; final-candidate verification is tracked in the release
+  readiness spec. The agreed soak criterion is 1800 seconds.
+- **Working revision:** `afbffbd` plus the I9 review fixes documented in
+  [the combined review](security-events-slices-1-2-review.md).
+- **Run so far:** I1–I8 and I9 documentation, review, regression fixes,
+  pinned-Caddy integration suite and all 67 browser tests. A 2-second tail
+  uses 30 of the default 120 API requests per minute per client address;
+  this is documented in the user guide.
 
 ## Evidence
 
@@ -401,3 +407,18 @@ Made in I7:
 - 2026-12-15: I6 verified (evidence above).
 - 2026-12-15: I7 verified (evidence above).
 - 2026-12-15: I8 verified (evidence above).
+- 2026-12-15: resumed at `afbffbd`. I9 docs had been committed but the plan
+  still pointed at I9. Combined review found and fixed disk sanitization and
+  lost refusal events when access logging is on. Owner requested and received
+  the missing upstream 403 label. Pinned-Caddy integration suite passed
+  (7.742s); browser suite passed all 67 tests (2.8m), on `afbffbd` plus the
+  I9 review fixes. The browser harness was built before the final Go-only
+  named-logger fix; real-Caddy integration covers that combination.
+- Final `go run ./scripts/check` on the complete I9 code and test changes:
+  all checks passed in 1m10s; 522 tests, 517 passed, 0 failed, 5 skipped.
+- Final browser rerun on the complete I9 code and tests: 66 passed, one
+  failure in `https.spec.ts` (refresh returned 401 rather than 201), the same
+  flake documented on the beta rebase. All access-log and security-event
+  journeys passed. The HTTPS project then passed 3/3 in isolation (9.1s).
+  The earlier full run passed 67/67; the final full run is not reported as
+  green. No unrelated authentication change was made.

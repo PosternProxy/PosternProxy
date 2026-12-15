@@ -1,7 +1,8 @@
 # 0020. Security events are stored at the controller; access logs stay on each server
 
-- **Status:** Validated. The owner chose on 2026-12-12 to build slice 1 as evidence
-  before accepting or revising this record.
+- **Status:** Accepted by the owner on 2026-12-15 after reviewing the slice 1
+  and slice 2 evidence. Control-plane priority, bounded logging with loss
+  counters, and sanitization remain implementation requirements for release.
 - **Date:** 2026-12-11
 - **Deciders:** Michael (owner)
 - **Topics:** security, observability, agent-protocol, data-retention
@@ -40,6 +41,10 @@ inbound port would break ADR 0004.
    from that server: an edge answers over its agent connection, and the
    controller's own server answers through the same request interface. The
    controller stores no access-log rows.
+
+   This excludes persisted copies of an edge's records; the controller's own
+   Caddy keeps its local source log. Live tail polls every two seconds for at
+   most ten minutes, with no persistent agent-side tail session.
 3. **The controller's own server and edge servers are indistinguishable to an
    administrator.** Every log capability, API and page works the same for both;
    a mechanism an edge needs is the mechanism the controller's own server uses.
@@ -48,12 +53,22 @@ inbound port would break ADR 0004.
    headers, query strings or secrets, and secret-looking path segments are
    redacted. Full trusted client addresses are kept by default, for incident
    investigation; masking access-log addresses is an operator opt-in.
+
+   Sanitization uses an explicit field contract and tested redaction patterns,
+   rather than claiming recognition of every possible secret. Generated
+   request logs redact path segments of at least 20 characters, including
+   word slugs. Upgrades do not rewrite existing files.
 5. **Logs never act.** No event or log row changes configuration. Adding a client
    to an access list is an admin action through the existing access-list and
    revision workflow, audited with its source event.
 6. **Logging yields to the control plane.** Log batches and pages use bounded
    queues with drop counters, behind configuration messages, so logging cannot
    delay configuration delivery or proxied traffic.
+
+   Queued control messages take priority over queued log work. An already
+   started socket write cannot be interrupted; bounded messages and write
+   deadlines still apply. Queue refusals and dropped responses are counted
+   and exposed to administrators; retried records are not reported as lost.
 
 ## Consequences
 
@@ -75,6 +90,19 @@ inbound port would break ADR 0004.
   with logging on holding the existing resource and convergence budgets.
 
 ## Evidence
+
+### Owner acceptance choices
+
+The owner accepted the recommendations in the acceptance review on
+2026-12-15: certificate failures can be recorded per issuer attempted and
+include failures before order creation; appropriately scoped read-only API
+tokens belonging to administrators may read logs; security-event history is
+excluded from portable configuration exports; and traffic-driven categories
+are capped at 15,000 events each within the 50,000 total. Slice 3's explicit
+add-to-list action remains separate. Architectural acceptance does not waive
+release verification.
+
+[Acceptance review](../specs/adr-0020-acceptance-review.md).
 
 [../evidence/0020-security-events-and-node-access-logs.md](../evidence/0020-security-events-and-node-access-logs.md)
 records slice 1 (security events) and slice 2 (access logs). The design is in

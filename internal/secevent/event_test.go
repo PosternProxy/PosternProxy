@@ -73,6 +73,11 @@ func TestSanitizeKeepsValidEvents(t *testing.T) {
 			mutate: func(e *Event) {
 				e.Category, e.Outcome, e.Path, e.ClientIP = CategoryCertificate, OutcomeSucceeded, "", ""
 			},
+			want: func(e Event) Event {
+				e.Category, e.Outcome, e.Path, e.ClientIP = CategoryCertificate, OutcomeSucceeded, "", ""
+				e.Reason, e.Detail = "", ""
+				return e
+			},
 		},
 		{
 			name:   "WAF match logged",

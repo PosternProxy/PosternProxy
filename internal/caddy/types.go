@@ -129,6 +129,10 @@ type Handler struct {
 	// Common
 	Handler string `json:"handler"`
 
+	// log_append
+	Key   string `json:"key,omitempty"`
+	Value string `json:"value,omitempty"`
+
 	// subroute
 	Routes []*Route `json:"routes,omitempty"`
 

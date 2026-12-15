@@ -29,6 +29,7 @@ type AccessLogService struct {
 
 	mu       sync.Mutex
 	inFlight map[int64]int
+	refused  map[int64]uint64
 }
 
 // NewAccessLogService returns a service for the controller's own server
@@ -86,6 +87,10 @@ func (s *AccessLogService) acquire(serverID int64) bool {
 		s.inFlight = map[int64]int{}
 	}
 	if s.inFlight[serverID] >= accesslog.MaxOutstanding {
+		if s.refused == nil {
+			s.refused = map[int64]uint64{}
+		}
+		s.refused[serverID]++
 		return false
 	}
 	s.inFlight[serverID]++
@@ -171,6 +176,8 @@ func (s *AccessLogService) remote(ctx context.Context, serverID int64, req acces
 	switch {
 	case errors.Is(err, agent.ErrAgentOffline):
 		return accesslog.Page{}, accesslog.ErrServerOffline
+	case errors.Is(err, agent.ErrLogQueueFull):
+		return accesslog.Page{}, accesslog.ErrBusy
 	case err != nil:
 		return accesslog.Page{}, fmt.Errorf("%w: %v", accesslog.ErrUnavailable, err)
 	}
@@ -192,21 +199,6 @@ func (s *AccessLogService) remote(ctx context.Context, serverID int64, req acces
 	if !accesslog.SafeCursor(p.Older) || !accesslog.SafeCursor(p.Newer) {
 		return accesslog.Page{}, accesslog.ErrUnavailable
 	}
-	rows := make([]accesslog.Row, 0, len(p.Rows))
-	for _, r := range p.Rows {
-		row, ok := accesslog.ValidRow(r)
-		if ok && askedFor(req.Hosts, row.Host) && len(rows) < accesslog.PageRowLimit {
-			rows = append(rows, row)
-		}
-	}
+	rows := accesslog.ValidateRows(p.Rows, req.Hosts, req.Limit)
 	return accesslog.Page{Rows: rows, Older: p.Older, Newer: p.Newer}, nil
-}
-
-func askedFor(patterns []string, host string) bool {
-	for _, p := range patterns {
-		if accesslog.HostMatches(p, host) {
-			return true
-		}
-	}
-	return false
 }

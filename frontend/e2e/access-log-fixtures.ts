@@ -34,6 +34,7 @@ export type AccessLogRow = {
 }
 
 export type AccessLogAnswer = {
+  log_queue_stats?: { requests_refused: number; responses_dropped: number }
   state: string
   rows: AccessLogRow[]
   older?: string
@@ -53,6 +54,7 @@ export type AccessLogSettings = {
 type LineOptions = {
   method?: string
   status?: number
+  reason?: string
   clientIP?: string
   secondsAgo?: number
   size?: number
@@ -75,6 +77,7 @@ export function accessLine(host: string, uri: string, options: LineOptions = {})
       duration: 0.0012,
       size: options.size ?? 9,
       status: options.status ?? 200,
+      reason: options.reason,
     }) + '\n'
   )
 }

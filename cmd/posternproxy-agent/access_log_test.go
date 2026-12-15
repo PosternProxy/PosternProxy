@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,23 +165,39 @@ func TestAccessLogResponderReportsReadFailureWithoutTheReason(t *testing.T) {
 	assertNoPath(t, page, path)
 }
 
-// The answers below wait on an unread channel, so the first MaxOutstanding
-// requests stay in flight until the test reads them.
 func TestAccessLogResponderBoundsConcurrentRequests(t *testing.T) {
 	path := writeAccessLog(t, 3)
-	out := make(chan agent.Message)
+	out := make(chan agent.Message, accesslog.MaxOutstanding+1)
 	r := newAccessLogResponder(path, out)
+	entered := make(chan struct{}, accesslog.MaxOutstanding)
+	release := make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+	r.now = func() time.Time {
+		entered <- struct{}{}
+		<-release
+		return time.Now()
+	}
 
 	var accepted []string
 	for i := 0; i < accesslog.MaxOutstanding; i++ {
 		id := fmt.Sprintf("held-%d", i)
 		accepted = append(accepted, id)
 		handleNow(t, r, logRequest(t, id, accesslog.Request{Hosts: []string{loggedHost}}))
+		select {
+		case <-entered:
+		case <-time.After(time.Second):
+			t.Fatal("log read did not start")
+		}
 	}
 	handleNow(t, r, logRequest(t, "over-limit", accesslog.Request{Hosts: []string{loggedHost}}))
 
 	answers := map[string]agent.AccessLogPagePayload{}
-	for i := 0; i <= accesslog.MaxOutstanding; i++ {
+	page := receivePage(t, out)
+	answers[page.CommandID] = page
+	unblock()
+	for i := 0; i < accesslog.MaxOutstanding; i++ {
 		page := receivePage(t, out)
 		answers[page.CommandID] = page
 	}

@@ -220,22 +220,24 @@ func TestAccessLogSinkWritesOnlyTheListedFields(t *testing.T) {
 func assertQueryStripped(t *testing.T, raw any) {
 	t.Helper()
 	filter, _ := raw.(map[string]any)
-	if filter["filter"] != "regexp" {
-		t.Fatalf("request>uri filter = %v, want regexp", raw)
+	if filter["filter"] != "multi_regexp" {
+		t.Fatalf("request>uri filter = %v, want multi_regexp", raw)
 	}
-	pattern, _ := filter["regexp"].(string)
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		t.Fatalf("request>uri regexp %q: %v", pattern, err)
-	}
-	value, _ := filter["value"].(string)
+	operations, _ := filter["operations"].([]any)
 	for uri, want := range map[string]string{
 		"/page?token=secret": "/page",
 		"/a/b?x=1&y=2":       "/a/b",
 		"/plain":             "/plain",
 		"/?":                 "/",
+		"/abcdefghijklmnopqrstuvwxyz/01234567890123456789?secret": "/[redacted]/[redacted]",
 	} {
-		if got := re.ReplaceAllString(uri, value); got != want {
+		got := uri
+		for _, rawOperation := range operations {
+			op := rawOperation.(map[string]any)
+			re := regexp.MustCompile(op["regexp"].(string))
+			got = re.ReplaceAllString(got, op["value"].(string))
+		}
+		if got != want {
 			t.Fatalf("request>uri filter turns %q into %q, want %q", uri, got, want)
 		}
 	}

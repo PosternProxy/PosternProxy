@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,9 @@ func TestPinnedCaddyGeneratedAccessLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/exact" {
+			w.WriteHeader(http.StatusForbidden)
+		}
 		_, _ = io.WriteString(w, "upstream-ok")
 	}))
 	defer upstream.Close()
@@ -121,12 +125,13 @@ func TestPinnedCaddyGeneratedAccessLog(t *testing.T) {
 		}
 		defer resp.Body.Close()
 		_, _ = io.Copy(io.Discard, resp.Body)
-		if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("%s%s = %d", hostName, path, resp.StatusCode)
 		}
 	}
 	get("logged.example.test", "/exact?token=secret", "203.0.113.10")
-	get("a.wild.example.test", "/wild", "2001:db8:1:2::10")
+	secret := strings.Repeat("a1", 16)
+	get("a.wild.example.test", "/wild/"+secret+"/"+secret+"?private-query", "2001:db8:1:2::10")
 	get("quiet.example.test", "/quiet", "203.0.113.10")
 	get("logged.example.test", "/sentinel", "203.0.113.10")
 
@@ -149,17 +154,17 @@ func TestPinnedCaddyGeneratedAccessLog(t *testing.T) {
 	if len(page.Rows) != 3 {
 		t.Fatalf("rows = %+v, want /exact, /wild and /sentinel only", page.Rows)
 	}
-	if r := byPath["/exact"]; r.Host != "logged.example.test" || r.ClientIP != "203.0.113.0" || r.Status != 200 || r.Bytes != int64(len("upstream-ok")) {
+	if r := byPath["/exact"]; r.Host != "logged.example.test" || r.ClientIP != "203.0.113.0" || r.Status != 403 || r.Reason != "Upstream" || r.Bytes != int64(len("upstream-ok")) {
 		t.Fatalf("/exact row = %+v", r)
 	}
-	if r := byPath["/wild"]; r.Host != "a.wild.example.test" || r.ClientIP != "2001:db8:1::" {
+	if r := byPath["/wild/[redacted]/[redacted]"]; r.Host != "a.wild.example.test" || r.ClientIP != "2001:db8:1::" {
 		t.Fatalf("/wild row (wildcard domain, IPv6 masked to /48) = %+v", r)
 	}
 	raw, err := os.ReadFile(filepath.FromSlash(logPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{"secret-header-value", "token=secret", "quiet.example.test", "remote_ip"} {
+	for _, leak := range []string{"secret-header-value", "token=secret", "quiet.example.test", "remote_ip", secret, "private-query"} {
 		if bytes.Contains(raw, []byte(leak)) {
 			t.Fatalf("access log contains %q:\n%s", leak, raw)
 		}

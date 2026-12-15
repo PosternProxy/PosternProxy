@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/posternproxy/posternproxy/internal/accesslog"
+	"github.com/posternproxy/posternproxy/internal/agent"
 )
 
 // Access-log view states. Only "ok" carries fresh rows; every other state
@@ -46,7 +47,8 @@ type AccessLogView struct {
 	// LoggingEnabled is the host's own setting; nil on the per-server view.
 	LoggingEnabled *bool `json:"logging_enabled,omitempty"`
 	// MaskClientIP is the server's masking setting, shown with the rows (AC 22).
-	MaskClientIP bool `json:"mask_client_ip"`
+	MaskClientIP  bool                `json:"mask_client_ip"`
+	LogQueueStats agent.LogQueueStats `json:"log_queue_stats"`
 }
 
 // ServerView returns one page of a server's access log across its hosts, or
@@ -123,5 +125,11 @@ func (s *AccessLogService) view(ctx context.Context, serverID int64, req accessl
 	if err := s.db.QueryRowContext(ctx, `SELECT access_log_mask_ip FROM servers WHERE id = ?`, serverID).Scan(&v.MaskClientIP); err != nil {
 		return AccessLogView{}, err
 	}
+	if s.hub != nil {
+		v.LogQueueStats = s.hub.LogQueueStats(serverID)
+	}
+	s.mu.Lock()
+	v.LogQueueStats.RequestsRefused += s.refused[serverID]
+	s.mu.Unlock()
 	return v, nil
 }

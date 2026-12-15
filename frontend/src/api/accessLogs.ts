@@ -11,6 +11,7 @@ export interface AccessLogRow {
   method: string
   path: string
   status: number
+  reason?: 'Upstream'
   duration_ms: number
   bytes: number
   client_ip: string
@@ -24,6 +25,7 @@ export interface AccessLogView {
   server_id: number
   logging_enabled?: boolean
   mask_client_ip: boolean
+  log_queue_stats?: { requests_refused: number; responses_dropped: number }
 }
 
 export interface AccessLogQuery {

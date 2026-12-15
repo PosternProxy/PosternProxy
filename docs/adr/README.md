@@ -25,6 +25,6 @@ Status lifecycle: Proposed → Validated / Accepted / Rejected / Superseded by N
 | [0017](0017-distributed-cert-issuance-byo-csr.md) | Validator and serving roles decoupled via controller-orchestrated BYO-CSR issuance | Proposed |
 | [0018](0018-server-tls-validation-mode.md) | Per-server TLS validation mode uses an extensible enum defaulting to self | Proposed |
 | [0019](0019-management-authentication.md) | Management sign-in retains local recovery and maps OIDC identities explicitly | Accepted |
-| [0020](0020-security-events-and-node-access-logs.md) | Security events stored at the controller; access logs stay on each node and are fetched on demand, the same way for every server | Validated |
+| [0020](0020-security-events-and-node-access-logs.md) | Security events stored at the controller; access logs stay on each node and are fetched on demand, the same way for every server | Accepted |
 
 Records 0001–0014 were accepted by the owner on 2026-11-27. Record 0016 was accepted by the owner on 2026-12-05. Record 0015 remains Proposed. Only a person accepts an ADR. Each links an append-only evidence record under `../evidence/`.

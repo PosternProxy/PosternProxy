@@ -219,7 +219,7 @@ func TestParseSelfModeCertificateAttempts(t *testing.T) {
 	}
 	renewFailed := mustParse(t, tlsLine(t, "tls.renew", "error", "could not get certificate from issuer",
 		map[string]any{"identifier": "app.example.com", "issuer": issuer, "error": "HTTP 429 urn:ietf:params:acme:error:rateLimited - too many certificates"}))
-	if renewFailed.Outcome != secevent.OutcomeFailed || !strings.Contains(renewFailed.Reason, "rateLimited") {
+	if renewFailed.Outcome != secevent.OutcomeFailed || renewFailed.Reason != secevent.CertificateFailureReason {
 		t.Fatalf("renewal failure = %+v", renewFailed)
 	}
 

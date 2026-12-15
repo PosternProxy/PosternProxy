@@ -42,6 +42,7 @@ const (
 var accessLogAllowedKeys = map[string]bool{
 	"level": true, "ts": true, "logger": true, "msg": true,
 	"request": true, "duration": true, "size": true, "status": true,
+	"reason": true,
 }
 
 var accessLogAllowedRequestKeys = map[string]bool{

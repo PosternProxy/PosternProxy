@@ -116,7 +116,7 @@ test("each host list opens that host's own log, every column, newest first, on t
       const host = await createHost(context, headers, kind, target.id, own)
       await createHost(context, headers, kind, target.id, sibling)
       await appendLines(target.accessLog, [
-        accessLine(own, '/older-request?q=1', { secondsAgo: 120, clientIP: '203.0.113.31' }),
+        accessLine(own, '/older-request?q=1', { secondsAgo: 120, clientIP: '203.0.113.31', status: 403, reason: 'Upstream' }),
         accessLine(own, '/newer-request?q=1', {
           secondsAgo: 60,
           method: 'POST',
@@ -145,6 +145,8 @@ test("each host list opens that host's own log, every column, newest first, on t
       const older = rowFor(page, '/older-request')
       await expect(newer).toHaveCount(1)
       await expect(older).toHaveCount(1)
+      await expect(older).toContainText('Upstream')
+      await expect(newer).not.toContainText('Upstream')
       await expect(rowFor(page, '/sibling-request')).toHaveCount(0)
       await expect(rowFor(page, sibling)).toHaveCount(0)
       await expect(newer).toContainText(own)

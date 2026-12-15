@@ -44,8 +44,6 @@ type logLine struct {
 	Status     int     `json:"status"`
 	ErrTrace   string  `json:"err_trace"`
 	Identifier string  `json:"identifier"`
-	Issuer     string  `json:"issuer"`
-	Error      string  `json:"error"`
 	Request    struct {
 		ClientIP string `json:"client_ip"`
 		Host     string `json:"host"`
@@ -64,7 +62,7 @@ func ParseLine(line string, now time.Time) (secevent.Event, bool) {
 	observed := logtail.Timestamp(entry.TS, now)
 	var event secevent.Event
 	switch entry.Logger {
-	case "http.log.error":
+	case "http.log.error", "http.log.error.posternproxy":
 		var ok bool
 		if event, ok = refusal(entry); !ok {
 			return secevent.Event{}, false
@@ -112,14 +110,13 @@ func certificateAttempt(entry logLine) (secevent.Event, bool) {
 		event.Outcome = secevent.OutcomeSucceeded
 	case "could not get certificate from issuer":
 		event.Outcome = secevent.OutcomeFailed
-		event.Reason = OneLine(entry.Error, secevent.MaxReasonLength)
+		event.Reason = secevent.CertificateFailureReason
 	default:
 		return secevent.Event{}, false
 	}
 	if event.Domain == "" {
 		return secevent.Event{}, false
 	}
-	event.Detail = OneLine(entry.Issuer, secevent.MaxDetailLength)
 	return event, true
 }
 

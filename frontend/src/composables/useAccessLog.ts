@@ -16,6 +16,7 @@ export function useAccessLog() {
   const rows = ref<AccessLogRow[]>([])
   const state = ref<AccessLogState | ''>('')
   const maskClientIP = ref(false)
+  const logQueueStats = ref({ requests_refused: 0, responses_dropped: 0 })
   const loggingEnabled = ref<boolean | undefined>(undefined)
   const older = ref('')
   const loading = ref(false)
@@ -34,6 +35,7 @@ export function useAccessLog() {
   function apply(view: AccessLogView) {
     state.value = view.state
     maskClientIP.value = view.mask_client_ip
+    logQueueStats.value = view.log_queue_stats ?? { requests_refused: 0, responses_dropped: 0 }
     loggingEnabled.value = view.logging_enabled
     if (view.state !== 'ok') {
       rows.value = []
@@ -54,6 +56,7 @@ export function useAccessLog() {
     older.value = ''
     newer = ''
     state.value = ''
+    logQueueStats.value = { requests_refused: 0, responses_dropped: 0 }
     try {
       const view = await source({ limit: PAGE_SIZE })
       if (current !== generation) return
@@ -157,6 +160,7 @@ export function useAccessLog() {
     rows,
     state,
     maskClientIP,
+    logQueueStats,
     loggingEnabled,
     older,
     loading,

@@ -129,7 +129,7 @@ func (s *CertManagerService) issueDomain(ctx context.Context, srv, validator man
 	); err != nil {
 		return fmt.Errorf("persist issued managed certificate: %w", err)
 	}
-	s.recordAttempt(ctx, mc, now, secevent.OutcomeSucceeded, "")
+	s.recordAttempt(ctx, mc, now, secevent.OutcomeSucceeded)
 	if err := s.completeHandover(ctx, srv.id, string(issuedJSON)); err != nil {
 		return err
 	}

@@ -33,11 +33,17 @@ type LogEncoder struct {
 
 // LogFilter is one field filter of Caddy's filter encoder.
 type LogFilter struct {
-	Filter   string `json:"filter"`
-	Regexp   string `json:"regexp,omitempty"`
-	Value    string `json:"value,omitempty"`
-	IPv4CIDR int    `json:"ipv4_cidr,omitempty"`
-	IPv6CIDR int    `json:"ipv6_cidr,omitempty"`
+	Filter     string      `json:"filter"`
+	Regexp     string      `json:"regexp,omitempty"`
+	Value      string      `json:"value,omitempty"`
+	IPv4CIDR   int         `json:"ipv4_cidr,omitempty"`
+	IPv6CIDR   int         `json:"ipv6_cidr,omitempty"`
+	Operations []LogRegexp `json:"operations,omitempty"`
+}
+
+type LogRegexp struct {
+	Regexp string `json:"regexp"`
+	Value  string `json:"value"`
 }
 
 // LogWriter is a Caddy file writer. Mode 0644 is required because the

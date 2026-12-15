@@ -90,17 +90,21 @@ func (s *CertManagerService) SetSecurityEvents(events SecurityEventRecorder) {
 	s.security = events
 }
 
-func (s *CertManagerService) recordAttempt(ctx context.Context, mc *models.ManagedCertificate, at time.Time, outcome, reason string) {
+func (s *CertManagerService) recordAttempt(ctx context.Context, mc *models.ManagedCertificate, at time.Time, outcome string) {
 	if s.security == nil {
 		return
 	}
-	if err := s.security.Record(ctx, mc.ServerID, certificateAttemptEvents(mc, at, outcome, reason)); err != nil {
+	if err := s.security.Record(ctx, mc.ServerID, certificateAttemptEvents(mc, at, outcome)); err != nil {
 		log.Warn().Err(err).Int64("managed_certificate_id", mc.ID).Msg("store certificate security event")
 	}
 }
 
 // certificateAttemptEvents is one event per domain of a certificate attempt.
-func certificateAttemptEvents(mc *models.ManagedCertificate, at time.Time, outcome, reason string) []secevent.Event {
+func certificateAttemptEvents(mc *models.ManagedCertificate, at time.Time, outcome string) []secevent.Event {
+	reason := ""
+	if outcome == secevent.OutcomeFailed {
+		reason = secevent.CertificateFailureReason
+	}
 	domains := mc.DomainNames
 	if len(domains) == 0 && mc.Domain != "" {
 		domains = []string{mc.Domain}
@@ -112,7 +116,7 @@ func certificateAttemptEvents(mc *models.ManagedCertificate, at time.Time, outco
 			Category:   secevent.CategoryCertificate,
 			Outcome:    outcome,
 			Domain:     strings.ToLower(strings.TrimSpace(domain)),
-			Reason:     seclog.OneLine(reason, secevent.MaxReasonLength),
+			Reason:     reason,
 		})
 	}
 	return events
