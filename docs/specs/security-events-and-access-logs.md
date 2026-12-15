@@ -12,9 +12,10 @@
   data at rest on every node, agent-supplied records crossing into the
   controller, and a log-driven access-list action. Update its threats before
   implementation (see Security).
-- **Status:** Agreed; slice 1 (security events) built, not merged. The owner
-  decided on 2026-12-14 to hold slice 1 until slice 2 (access logs) is built,
-  so both ship in one release.
+- **Status:** Agreed; slices 1 (security events) and 2 (access logs) built,
+  not merged; slice 3 (add to access list) not built. The owner decided on
+  2026-12-14 to hold slice 1 until slice 2 was built, so both ship in one
+  release.
 - **Agreed by:** the owner, in conversation on 2026-12-11: scope is issue #2
   without syslog forwarding; full client addresses by default; controller and
   edge parity; and the remaining defaults ("Accept defaults"). ADR 0020 is
@@ -256,12 +257,15 @@ Threats to add to `docs/security.md`:
 | Requirement | Criterion | Tests | Implementation revision | Verification evidence |
 |---|---|---|---|---|
 | #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1, rebased on `v0.2.0-beta` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
-| #2 access logs | AC 11–17 | not written yet | not built yet | pending ([slice 2 plan](security-events-slice-2-plan.md)) |
+| #2 access logs: configuration | AC 11, 12, 16 | `internal/caddy/access_log_config_test.go`, `access_log_acceptance_test.go` and `access_log_generated_acceptance_test.go` (integration, pinned Caddy), `internal/services/access_log_sync_test.go` | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 access logs: reading and paging | AC 13, 23 | `internal/accesslog/read_test.go`, `read_fields_test.go`, `source_test.go` | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 access logs: transport, tail, offline | AC 13–15, 17 | `internal/agent/access_log_hub_test.go`, `cmd/posternproxy-agent/access_log_test.go`, `internal/services/access_logs_test.go`, `access_log_view_test.go`, `internal/api/access_logs_test.go`, `frontend/e2e/access-log*.spec.ts`, control-plane soak (I8) | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 denials, access-log half | AC 2 ("shows 403 with reason 'Upstream'") | rows show status 403 only | not built: rows carry no reason | open: owner decision |
 | #2 denials | AC 1–3 | `internal/caddy/security_log_*acceptance_test.go` (integration), `internal/caddy/security_log_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 denials | AC 18–21 | not written yet | not built yet | pending (slice 3; AC 21 query filters done in slice 1) |
 | #2 safeguards | AC 9, 10, 23 | `internal/secevent/event_test.go`, `internal/services/security_events_test.go`, `internal/agent/security_report_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
-| #2 safeguards | AC 22 | not written yet | not built yet | pending ([slice 2 plan](security-events-slice-2-plan.md), masking) |
-| Owner: controller and edge parity | AC 24, 25 | `internal/services/security_event_sources_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 (security events only) | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| #2 safeguards | AC 21 (access logs), AC 22 | `internal/api/access_logs_refusal_test.go`, `route_auth_test.go`, `internal/caddy/access_log_*` (masking at write), `frontend/e2e/access-log-settings.spec.ts` | slice 2, `aa56bfc` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
+| Owner: controller and edge parity | AC 24, 25 | `internal/services/security_event_sources_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts`; for access logs `internal/services/access_logs_parity_test.go`, `access_log_view_test.go`, `internal/caddy/access_log_config_test.go`, `frontend/e2e/access-log*.spec.ts` | slices 1 and 2 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | Owner: security events from agents | AC 1, 4, 5, 7–10 | `internal/services/*security*_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 
 ## Resolved questions

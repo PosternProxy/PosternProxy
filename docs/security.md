@@ -233,8 +233,9 @@ the ADR or code that implements it), and the residual risk.
 ### 11. Security events and access logs
 
 Proposed in ADR 0020; specified in
-`specs/security-events-and-access-logs.md`. Slice 1 (security events) is
-built; access logs (slice 2) are being built. Neither is released yet.
+`specs/security-events-and-access-logs.md`. Slices 1 (security events) and 2
+(access logs) are built and not yet released; adding a client to an access
+list from an event (slice 3) is not built.
 
 - **Threats:**
   - a compromised agent submits forged events, for another server or crafted to
@@ -276,7 +277,11 @@ built; access logs (slice 2) are being built. Neither is released yet.
     full address; the pinned-Caddy integration test fails on any other field,
     and the reader re-validates every field before a row leaves the node;
   - access records are kept out of Caddy's default log, so they do not reach
-    the system journal.
+    the system journal;
+  - live tail is the browser repeating an ordinary page request every two
+    seconds, so nothing keeps running on a node after the view closes, the
+    connection drops or the 10-minute limit passes;
+  - an agent too old to answer log requests is never sent one.
 - **Residual:**
   - a compromised agent can still report misleading events about its own
     server's traffic;

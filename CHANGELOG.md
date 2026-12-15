@@ -21,6 +21,23 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   stored without the query string, and segments that look like secrets are
   redacted. An access-list refusal still returns an empty 403, including on
   hosts with a custom 403 error page. `GET /api/security-events` is admin only.
+- New **Access Logs** page under Security, for administrators. Proxy,
+  redirect and parked hosts can each keep an access log ("Keep an access log
+  for this host", off by default); a host with logging off changes nothing in
+  the generated configuration. Rows hold time, host, method, path without
+  query string, status, duration, size and the trusted client address, and
+  nothing else. Logs stay on the server that handled the traffic: the
+  controller's own server reads its file and a remote server answers over its
+  agent connection, with paging back through rolled files and a live tail
+  that checks every two seconds and stops after 10 minutes. An offline,
+  busy or older agent is shown as such, never with stale rows. Each server
+  has its own size limit (10 MB–10 GB, default 100 MB), age limit (1–90
+  days, default 7) and an opt-in to mask client addresses as they are
+  written; the masking state is shown on the Access Logs and Security Events
+  pages, and security events keep full addresses. TLS-passthrough and stream
+  hosts have no access log. The access-log routes are admin only and read
+  only. Agents from earlier releases keep working; their servers show
+  "Update this server's agent to view access logs".
 
 ## [0.2.0-beta] 2026-12-14
 

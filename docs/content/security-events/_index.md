@@ -59,7 +59,9 @@ whichever comes first. Access-list, rate-limit and WAF events are each capped
 at 15,000 rows, so a flood of refused requests cannot push out sign-in, agent
 connection and certificate events. Paths are stored without the query string, and path
 segments that look like tokens or keys are replaced with `[redacted]`. Client
-addresses are kept in full for incident investigation.
+addresses are kept in full for incident investigation, even on a server that
+masks its [access logs]({{< relref "/access-logs" >}}); with a server chosen,
+the page says whether that server masks them.
 
 ## Where events come from
 

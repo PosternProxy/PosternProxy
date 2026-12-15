@@ -93,3 +93,66 @@
   one failure in `https.spec.ts` (session refresh returned 401); it passed 3 of
   3 alone on this branch and on master, and the full rerun passed, so it is
   recorded as an ordering-dependent flake outside this slice.
+
+## 2026-12-15: slice 2 built (access logs)
+
+- **ADR status:** Validated, unchanged. Decisions 2, 3, 4 and 6 are now
+  exercised for access logs; decision 5 (logs never act) is unchanged because
+  slice 3 is not built.
+- **Plan and full evidence:** [../specs/security-events-slice-2-plan.md](../specs/security-events-slice-2-plan.md),
+  increments I1–I8, each with its red and green runs.
+- **Revision:** `aa56bfc` on `feature/security-events-and-access-logs`. Not
+  deployed.
+- **Tests:** acceptance tests for I3–I7 were written in a separate context
+  and seen to fail before implementation. The I2 and I3 integration tests run
+  against the pinned Caddy build.
+
+### Decision 2: access logs stay on the server
+
+- Caddy writes only opted-in hosts' requests to one file per server, with
+  only the listed fields, and rolls it by size and age across all hosts; the
+  pinned build proves the field list, masking, the forged-header case and
+  both kinds of roll (`TestPinnedCaddyAccessLogEncoder`,
+  `TestPinnedCaddyGeneratedAccessLog`, `TestPinnedCaddyAccessLogRollsByAge`).
+  Rolled files had to be kept uncompressed: the pinned Caddy gzips them by
+  default.
+- With logging off for every host, the configuration is byte-identical to
+  before (`TestAccessLogOffLeavesConfigByteIdentical`).
+- No controller table holds access-log rows; pages are read from the server
+  on request.
+
+### Decision 3: controller and edge alike
+
+- The controller's own server and an edge answer through one service and the
+  same shared reader; identical files give identical pages
+  (`TestAccessLogPagesMatchOnControllerAndEdge`,
+  `TestAccessLogViewMatchesOnControllerAndEdge`). The generated sink differs
+  only in its path. Every browser journey runs against both.
+
+### Decision 4: sanitized, masking opt-in
+
+- Paths lose the query string and secret-looking segments; masking happens as
+  Caddy writes the row. The reader re-validates every field, and the
+  controller re-validates an edge's rows and drops rows for hosts it did not
+  ask for.
+
+### Decision 6: logging yields to the control plane
+
+- At most two log requests per server are outstanding; more are refused as
+  busy. The agent answers off its message loop, so configuration is never
+  queued behind a read (`TestConfigurationReachesEdgeWhileLogRequestsAreOutstanding`).
+  One page read stays under 8 MiB of allocation on a 40 MiB log.
+- The control-plane soak ran 1800 s on Windows with access logging on for
+  every soak host, about 40 log lines a second per agent and a live tail open
+  throughout. It passed every resource budget and the 15-second convergence.
+
+### Departures and open points
+
+- "Agent too old" is decided by a capability the agent reports, not its
+  version number.
+- AC 2 asks that an upstream's own 403 show in the access log with reason
+  "Upstream". Rows show the 403 status but carry no reason; this needs an
+  owner decision.
+- The 8-hour soak was not repeated with logging on.
+- A live tail uses 30 of the default 120 API requests a minute per client
+  address.

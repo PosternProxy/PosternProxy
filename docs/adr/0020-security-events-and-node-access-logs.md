@@ -77,5 +77,5 @@ inbound port would break ADR 0004.
 ## Evidence
 
 [../evidence/0020-security-events-and-node-access-logs.md](../evidence/0020-security-events-and-node-access-logs.md)
-records slice 1 (security events). The design is in
+records slice 1 (security events) and slice 2 (access logs). The design is in
 [../specs/security-events-and-access-logs.md](../specs/security-events-and-access-logs.md).
