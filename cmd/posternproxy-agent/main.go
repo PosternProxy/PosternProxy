@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/buildinfo"
@@ -104,8 +105,10 @@ type agentClient struct {
 	serverID       int64
 	caddyAPI       string
 	caddyHTTPSAddr string // local Caddy HTTPS listener probed for TLS status
-	caddyBinPath   string // optional; path to the local Caddy binary for version detection
-	startedAt      time.Time
+	// accessLog answers access-log requests for the current connection.
+	accessLog    *accessLogResponder
+	caddyBinPath string // optional; path to the local Caddy binary for version detection
+	startedAt    time.Time
 
 	// targets is the latest TLS-probe manifest from the controller. It is read
 	// and written only on the single connection goroutine (handleMessage and the
@@ -173,6 +176,11 @@ func (a *agentClient) connect(ctx context.Context) error {
 	conn.SetReadLimit(64 << 20)
 	log.Info().Msg("connected")
 
+	// Access-log answers are written by this loop, so writes stay serial.
+	replies := make(chan agent.Message, accesslog.MaxOutstanding)
+	a.accessLog = newAccessLogResponder(accesslog.AgentLogPath(), replies)
+	a.accessLog.done = ctx.Done()
+
 	// Send initial status report.
 	a.sendAll(conn)
 	a.sendWAFReport(conn)
@@ -207,6 +215,8 @@ func (a *agentClient) connect(ctx context.Context) error {
 			return nil
 		case msg := <-readCh:
 			a.handleMessage(conn, msg)
+		case reply := <-replies:
+			a.writeMessage(conn, reply)
 		case <-ticker.C:
 			a.sendAll(conn)
 		case <-wafTicker.C:
@@ -265,6 +275,12 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 		a.sendAll(conn)
 		return
 
+	case agent.KindAccessLogRequest:
+		if a.accessLog != nil {
+			a.accessLog.Handle(msg)
+		}
+		return
+
 	default:
 		log.Warn().Str("kind", msg.Kind).Msg("unknown message kind")
 		return
@@ -316,6 +332,7 @@ func (a *agentClient) sendStatus(conn *websocket.Conn) {
 		CaddyVersion: version,
 		AgentVersion: Version,
 		ActiveRoutes: routes,
+		Capabilities: []string{agent.CapabilityAccessLog},
 	})
 	a.writeMessage(conn, msg)
 }

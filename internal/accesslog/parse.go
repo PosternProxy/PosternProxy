@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"math"
 	"net"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -46,22 +45,16 @@ func parseRow(line []byte) (Row, bool) {
 		e.Duration < 0 || math.IsNaN(e.Duration) || math.IsInf(e.Duration, 0) {
 		return Row{}, false
 	}
-	host := normalizeHost(e.Request.Host)
-	path, ok := cleanPath(e.Request.URI)
-	addr, err := netip.ParseAddr(strings.TrimSpace(e.Request.ClientIP))
-	if host == "" || !ok || err != nil || !validMethod(e.Request.Method) {
-		return Row{}, false
-	}
-	return Row{
+	return ValidRow(Row{
 		Time:       secondsToTime(e.TS),
-		Host:       host,
+		Host:       e.Request.Host,
 		Method:     e.Request.Method,
-		Path:       path,
+		Path:       stripQuery(e.Request.URI),
 		Status:     e.Status,
 		DurationMS: math.Round(e.Duration*1e6) / 1e3,
 		Bytes:      e.Size,
-		ClientIP:   addr.Unmap().String(),
-	}, true
+		ClientIP:   e.Request.ClientIP,
+	})
 }
 
 func finitePositive(v float64) bool { return v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0) }
@@ -81,6 +74,14 @@ func normalizeHost(host string) string {
 		return ""
 	}
 	return host
+}
+
+// stripQuery drops the query string and fragment Caddy logs with the URI.
+func stripQuery(uri string) string {
+	if i := strings.IndexAny(uri, "?#"); i >= 0 {
+		return uri[:i]
+	}
+	return uri
 }
 
 // cleanPath drops the query string and fragment, redacts secret-looking

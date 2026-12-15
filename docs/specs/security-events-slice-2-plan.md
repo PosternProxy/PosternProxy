@@ -10,8 +10,8 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** in progress. I1–I4 verified on 2026-12-15; I5 (protocol and
-  transports) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
+- **State:** in progress. I1–I5 verified on 2026-12-15; I6 (API and live
+  tail) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
   decision.
 
 ## Owner decisions
@@ -75,7 +75,7 @@ before its implementation.
 | I2 | **Investigation: access-log encoder on the pinned Caddy** (`integration` tag). Question: can the pinned Caddy write one access log for opted-in hosts only, with only the AC 12 fields, no query string, the trusted `client_ip`, uncompressed size- and age-based rolling, and optional IP masking at write (for D1)? Exit: an integration test that passes, or a written finding with alternatives brought to the owner before I3. | none | `go test -tags integration ./internal/caddy/` with `POSTERNPROXY_TEST_CADDY` set: records hold exactly the AC 12 fields; a forged `X-Forwarded-For` from an untrusted peer is not the recorded address; a host without opt-in writes nothing; rolled files are plain text. | verified (findings below) |
 | I3 | **Host setting and configuration.** Migration adding access logging (off by default) to proxy, redirect and parked hosts, and per-server retention and masking settings: retention size and age configurable by an admin per D4 (defaults 100 MB and 7 days, sizes 10 MB–10 GB, ages 1–90 days), masking off by default; models, services, validation; Caddy generation of the access-log sink and host mapping, following configuration revisions. Portable backup and the populated-upgrade test carry the new columns. AC 11, 16, 22 (setting), 25 (settings exist for every server). | I2, D1, D3 | Byte-identical generated configuration with logging off for every host, on the controller and an edge; sink parity between the two differs only in file path; retention and masking values reach the generated sink; a changed size or age on one server changes only that server's sink; values outside the D4 ranges are refused with a 400 naming the range; upgrade from the v0.2.0-beta schema keeps logging off and gives every server the default limits. | verified |
 | I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | verified |
-| I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | pending |
+| I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | verified |
 | I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | pending |
 | I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | pending |
 | I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | pending |
@@ -106,11 +106,11 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** I5, protocol and transports: the agent's log request
-  handler over `accesslog.Read`, the controller's local and agent sources, and
-  the busy, offline and agent-too-old results.
+- **Next action:** I6, API and live tail: admin-only `GET` routes for pages
+  per host and per server over `AccessLogService.Page`, filter validation,
+  and the polling tail (D2).
 - **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** I1–I4.
+- **Run so far:** I1–I5.
 
 ## Evidence
 
@@ -153,6 +153,18 @@ Record red and green results per increment here with the revision they ran on.
 - **Full check, same revision:** `go run ./scripts/check` passed: 473 tests,
   468 passed, 0 failed, 5 skipped. `BuildFullConfig` first failed gocyclo
   (25); the access-log step moved into `buildLogging`.
+- **I5, 2026-12-15:** acceptance tests written in a separate context
+  (`internal/accesslog/source_test.go`, `internal/agent/access_log_hub_test.go`,
+  `cmd/posternproxy-agent/access_log_test.go`,
+  `internal/services/access_logs_test.go`, `access_logs_parity_test.go`; 27
+  tests). Red: 26 failed against the stubs; the remaining one checks only that
+  bad rows are refused. Green: all 27, repeated 5 times. Full check: 500
+  tests, 495 passed, 0 failed, 5 skipped.
+- **Secret scan, 2026-12-15:** gitleaks scans commits only, so a placeholder
+  token committed in `4c088de` (`read_fields_test.go`) passed the I3/I4 check
+  and was pushed. The test now builds it at run time, and the finding is
+  listed in `.gitleaksignore` as earlier placeholders are. From now on the
+  scan runs again after committing and before pushing.
 
 ## Decisions made while building
 
@@ -209,6 +221,32 @@ Made in I3 and I4:
   before decoding. Paths are kept up to 4 KiB after redaction; slice 1's
   512-byte event limit is unchanged.
 
+Made in I5:
+
+- **Agent too old is a capability, not a version.** The plan said to decide
+  from the reported agent version. Instead the agent's status lists
+  `access_log` in a new optional `capabilities` field, and the hub keeps the
+  latest list per connection. Older agents send none and are shown as too
+  old; development builds with no release version still work. Nothing is
+  ever sent to an agent without the capability, so an old agent never sees
+  an unknown message.
+- **Messages:** `access_log_request` (hosts, cursor, limit and the server's
+  age limit; never a path) and `access_log_page` (rows, cursors, a fixed
+  error code). A reply reaches only the waiter for the authenticated server
+  that was asked.
+- **Agent side:** requests are answered off the message loop, at most two at
+  once (more are answered busy), and the loop writes the answer, so writes
+  stay serial and configuration is never queued behind a read.
+- **Controller side:** at most two requests per server for both the
+  controller's own server and edges; offline and too-old are answered before
+  anything is sent. An edge's rows are re-validated and rows for hosts that
+  were not asked for are dropped. Its cursors are passed on as opaque values
+  (at most 128 characters from a fixed set) and checked by the edge when they
+  return.
+- **Hosts:** a request names exact domains or `*.` wildcards; with none, every
+  domain on the server is asked for, and a domain that is not on the server
+  is refused.
+
 ## Progress notes
 
 - 2026-12-14: plan written from the agreed spec, ADR 0020 and the slice 1 code
@@ -221,3 +259,4 @@ Made in I3 and I4:
 - 2026-12-15: I3 and I4 verified (evidence above). The populated-upgrade
   check for the new columns lives in `internal/services`, beside the
   settings it reads.
+- 2026-12-15: I5 verified (evidence above).

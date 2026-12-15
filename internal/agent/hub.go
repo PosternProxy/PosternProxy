@@ -44,6 +44,8 @@ type AgentConn struct {
 	conn      *websocket.Conn
 	send      chan Message
 	authorize func() bool
+	// caps holds the capabilities in the latest status; guarded by Hub.mu.
+	caps map[string]bool
 }
 
 // Hub is the controller-side registry of connected agents.
@@ -237,6 +239,15 @@ func (h *Hub) failWaitersLocked(serverID int64) {
 	}
 }
 
+// HasCapability reports whether the agent connected for serverID reported
+// capability in its latest status.
+func (h *Hub) HasCapability(serverID int64, capability string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	ac, ok := h.agents[serverID]
+	return ok && ac.caps[capability]
+}
+
 // IsOnline reports whether an agent with serverID is currently connected.
 func (h *Hub) IsOnline(serverID int64) bool {
 	h.mu.RLock()
@@ -348,6 +359,13 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 	case KindStatus:
 		var p StatusPayload
 		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			caps := make(map[string]bool, len(p.Capabilities))
+			for _, c := range p.Capabilities {
+				caps[c] = true
+			}
+			h.mu.Lock()
+			ac.caps = caps
+			h.mu.Unlock()
 			h.onStatus(ac.serverID, p)
 		}
 	case KindCommandResult:
@@ -404,6 +422,13 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 		}
 	case KindSecurityReport:
 		h.handleSecurityReport(ac.serverID, msg.Payload)
+	case KindAccessLogPage:
+		// Delivered only to a waiter for this authenticated server; a reply
+		// carrying another server's command id matches nothing.
+		var p AccessLogPagePayload
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			h.deliverWaiter(ac.serverID, p.CommandID, msg)
+		}
 	}
 }
 

@@ -8,12 +8,15 @@ import (
 
 // page collects rows within the row and byte caps.
 type page struct {
-	hosts  []string
-	want   map[string]bool
-	limit  int
-	cutoff int64 // Unix nanoseconds; 0 keeps every row
-	rows   []Row
-	bytes  int
+	hosts []string // exact names and "*." wildcards
+	// needles are cheap byte matches tried before decoding a line; nil when
+	// there are too many hosts for that to pay off.
+	needles []string
+	exact   map[string]bool
+	limit   int
+	cutoff  int64 // Unix nanoseconds; 0 keeps every row
+	rows    []Row
+	bytes   int
 }
 
 func newPage(q Query) *page {
@@ -21,17 +24,20 @@ func newPage(q Query) *page {
 	if p.limit < 1 || p.limit > PageRowLimit {
 		p.limit = PageRowLimit
 	}
+	p.exact = map[string]bool{}
 	for _, h := range q.Hosts {
-		if h = normalizeHost(h); h != "" && !contains(p.hosts, h) {
+		if h = hostPattern(h); h != "" && !contains(p.hosts, h) {
 			p.hosts = append(p.hosts, h)
+			p.exact[h] = true
 		}
 	}
 	if len(q.Hosts) > 0 && len(p.hosts) == 0 {
 		p.hosts = []string{"\x00"} // only invalid names asked for: match nothing
 	}
-	p.want = map[string]bool{}
-	for _, h := range p.hosts {
-		p.want[h] = true
+	if len(p.hosts) <= maxNeedles {
+		for _, h := range p.hosts {
+			p.needles = append(p.needles, strings.TrimPrefix(h, "*"))
+		}
 	}
 	if q.MaxAge > 0 {
 		now := q.Now
@@ -72,14 +78,30 @@ func (p *page) add(row Row) bool {
 }
 
 func (p *page) match(line []byte) (Row, bool) {
-	if !candidate(line, p.hosts) {
+	if !candidate(line, p.needles) {
 		return Row{}, false
 	}
 	row, ok := parseRow(line)
-	if !ok || (len(p.want) > 0 && !p.want[row.Host]) {
+	if !ok || !p.wanted(row.Host) {
 		return Row{}, false
 	}
 	return row, true
+}
+
+// maxNeedles bounds the byte pre-match; a per-server view with many domains
+// decodes every access line instead.
+const maxNeedles = 16
+
+func (p *page) wanted(host string) bool {
+	if len(p.hosts) == 0 || p.exact[host] {
+		return true
+	}
+	for _, h := range p.hosts {
+		if strings.HasPrefix(h, "*.") && HostMatches(h, host) {
+			return true
+		}
+	}
+	return false
 }
 
 // Read returns one page from the live log at path and its rolled files.
