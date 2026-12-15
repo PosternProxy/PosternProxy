@@ -233,8 +233,8 @@ the ADR or code that implements it), and the residual risk.
 ### 11. Security events and access logs
 
 Proposed in ADR 0020; specified in
-`specs/security-events-and-access-logs.md`. Slice 1 (security events) is being
-built; access logs are not.
+`specs/security-events-and-access-logs.md`. Slice 1 (security events) is
+built; access logs (slice 2) are being built. Neither is released yet.
 
 - **Threats:**
   - a compromised agent submits forged events, for another server or crafted to
@@ -243,7 +243,11 @@ built; access logs are not.
     at the controller;
   - log volume is used as a denial-of-service lever against small nodes or the
     controller;
-  - log viewing opens a new read path into the system.
+  - log viewing opens a new read path into the system, including a new
+    request the controller sends each agent for a page of its access log;
+  - Caddy's access-log filter removes named fields rather than keeping named
+    ones, so a field added by a future Caddy release would be written unless
+    something catches it.
 - **Mitigations:**
   - events are attributed to the authenticated server only, every field is
     re-validated at the controller, and a record naming another server's host
@@ -259,13 +263,30 @@ built; access logs are not.
   - fixed batch sizes and queues behind configuration messages, per-node quotas,
     per-minute summarization of repeated events, and drop counters;
   - viewing is admin only, filters are constrained, and the API exposes no
-    filesystem path or journal access.
+    filesystem path or journal access;
+  - an access-log request names a host and a cursor only, never a file; the
+    agent reads its own fixed log path, the reply is attributed to the server
+    asked, and a reply naming another server's host is dropped;
+  - at most two log requests per server are outstanding, further ones are
+    refused as busy rather than queued, and a page is capped at 500 rows and
+    1 MiB, so log viewing cannot crowd configuration out of the agent channel;
+  - access logs record only time, host, method, path without query string,
+    status, duration, bytes and the trusted client address; when masking is on
+    the address is masked as Caddy writes the row, so the node never stores the
+    full address; the pinned-Caddy integration test fails on any other field,
+    and the reader re-validates every field before a row leaves the node;
+  - access records are kept out of Caddy's default log, so they do not reach
+    the system journal.
 - **Residual:**
   - a compromised agent can still report misleading events about its own
     server's traffic;
   - full client addresses are kept by default, so a controller database or node
     disk compromise exposes recent visitor addresses within the retention
-    limits.
+    limits;
+  - turning masking on does not rewrite rows already written; they keep full
+    addresses until they age out of retention;
+  - an admin can raise a server's access-log retention (up to 10 GB and 90
+    days), which raises that node's exposure accordingly.
 
 ## Security assumptions
 

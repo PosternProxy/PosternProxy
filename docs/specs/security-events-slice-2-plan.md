@@ -10,8 +10,9 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** proposed. Not started. The owner answered D1–D4 on 2026-12-15;
-  nothing is blocked on a decision.
+- **State:** in progress. I1 and I2 verified on 2026-12-15; I3 and I4 are
+  next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
+  decision.
 
 ## Owner decisions
 
@@ -70,8 +71,8 @@ before its implementation.
 
 | ID | Outcome / criteria | Depends on | Verification / evidence | Status |
 |---|---|---|---|---|
-| I1 | Security record: confirm the access-log threats in `docs/security.md` §11 cover the read path, log volume and visitor data at rest, and add anything slice 2 adds (the log request message, the busy refusal). | none | Review against the spec's Security section. | pending |
-| I2 | **Investigation: access-log encoder on the pinned Caddy** (`integration` tag). Question: can the pinned Caddy write one access log for opted-in hosts only, with only the AC 12 fields, no query string, the trusted `client_ip`, uncompressed size- and age-based rolling, and optional IP masking at write (for D1)? Exit: an integration test that passes, or a written finding with alternatives brought to the owner before I3. | none | `go test -tags integration ./internal/caddy/` with `POSTERNPROXY_TEST_CADDY` set: records hold exactly the AC 12 fields; a forged `X-Forwarded-For` from an untrusted peer is not the recorded address; a host without opt-in writes nothing; rolled files are plain text. | pending |
+| I1 | Security record: confirm the access-log threats in `docs/security.md` §11 cover the read path, log volume and visitor data at rest, and add anything slice 2 adds (the log request message, the busy refusal). | none | Review against the spec's Security section. | verified |
+| I2 | **Investigation: access-log encoder on the pinned Caddy** (`integration` tag). Question: can the pinned Caddy write one access log for opted-in hosts only, with only the AC 12 fields, no query string, the trusted `client_ip`, uncompressed size- and age-based rolling, and optional IP masking at write (for D1)? Exit: an integration test that passes, or a written finding with alternatives brought to the owner before I3. | none | `go test -tags integration ./internal/caddy/` with `POSTERNPROXY_TEST_CADDY` set: records hold exactly the AC 12 fields; a forged `X-Forwarded-For` from an untrusted peer is not the recorded address; a host without opt-in writes nothing; rolled files are plain text. | verified (findings below) |
 | I3 | **Host setting and configuration.** Migration adding access logging (off by default) to proxy, redirect and parked hosts, and per-server retention and masking settings: retention size and age configurable by an admin per D4 (defaults 100 MB and 7 days, sizes 10 MB–10 GB, ages 1–90 days), masking off by default; models, services, validation; Caddy generation of the access-log sink and host mapping, following configuration revisions. Portable backup and the populated-upgrade test carry the new columns. AC 11, 16, 22 (setting), 25 (settings exist for every server). | I2, D1, D3 | Byte-identical generated configuration with logging off for every host, on the controller and an edge; sink parity between the two differs only in file path; retention and masking values reach the generated sink; a changed size or age on one server changes only that server's sink; values outside the D4 ranges are refused with a 400 naming the range; upgrade from the v0.2.0-beta schema keeps logging off and gives every server the default limits. | pending |
 | I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | pending |
 | I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | pending |
@@ -105,18 +106,61 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** start I1 and I2 (no decisions outstanding).
+- **Next action:** I3 (host setting and configuration) and I4 (shared reader);
+  I4 can start now, I3 has no blocker left.
 - **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** nothing for this slice.
+- **Run so far:** I1 (security record) and I2 (encoder investigation).
 
 ## Evidence
 
-None yet. Record red and green results per increment here with the revision
-they ran on.
+Record red and green results per increment here with the revision they ran on.
+
+- **I1, 2026-12-15, on `f2d916e`:** `docs/security.md` §11 checked against the
+  spec's Security section. Already covered: forged events, visitor data at
+  rest, log volume, the read path. Added: the agent log request and its
+  attribution, the busy refusal and page caps, the field list and masking at
+  write, keeping access records out of the journal, the denylist nature of
+  Caddy's filter, and two residuals (rows written before masking was turned
+  on; admin-raised retention).
+- **I2, 2026-12-15, on `f2d916e`:** `internal/caddy/access_log_acceptance_test.go`
+  (`TestPinnedCaddyAccessLogEncoder`, `integration` tag) against Caddy
+  v2.11.9 built from `internal/caddybuild/build.sh` on Windows. Red first on
+  the default writer: the rolled file was `access-…-size.log.gz`. Green 3/3
+  after setting `roll_compression: none`. CI runs it on Linux with the other
+  integration tests. A sample record:
+  `{"level":"info","ts":…,"logger":"http.log.access.access","msg":"handled request","request":{"client_ip":"203.0.113.10","method":"GET","host":"logged.example.test","uri":"/page"},"duration":0,"size":9,"status":200}`.
 
 ## Decisions made while building
 
-None yet.
+Findings from I2 that I3 and I4 must follow:
+
+- **Host mapping:** each HTTP server gets
+  `logs: {logger_names: {<host>: ["access"]}, skip_unmapped_hosts: true}` for
+  opted-in hosts only. A server with no opted-in host gets no `logs` block,
+  which keeps AC 11's byte-identical configuration. I3 must check wildcard
+  domain names in `logger_names`; the trial used exact hosts only.
+- **Fields:** the filter encoder deletes `request>remote_ip`,
+  `request>remote_port`, `request>proto`, `request>headers`, `request>tls`,
+  `bytes_read`, `user_id` and `resp_headers`, and strips the query with
+  `regexp` `\?.*$` on `request>uri`. That is a denylist, so I3's generated-config
+  integration test keeps the trial's allowlist assertion; a Caddy upgrade
+  that adds a field then fails CI instead of being written to disk.
+- **Trusted address:** `client_ip` follows the server's trusted-proxy policy;
+  a forged `X-Forwarded-For` from an untrusted peer is recorded as the peer.
+- **Masking at write (D1):** `ip_mask` on `request>client_ip` works
+  (`203.0.113.10` becomes `203.0.113.0` with `ipv4_cidr: 24`). The trial used
+  /24 for IPv4 and /48 for IPv6; I3 fixes those prefixes and tests IPv6.
+- **Journal:** `logging.logs.default.exclude: ["http.log.access"]` keeps
+  access records out of Caddy's default log. Only emitted when some host has
+  logging on.
+- **Rolling:** Caddy gzips rolled files unless `roll_compression: none`.
+  Size bounds the total at `roll_size_mb × (roll_keep + 1)`, so I3 derives
+  roll size and count from the server's size limit (D4). `roll_keep_days`
+  removes only rolled files, so a quiet host's live file could hold rows older
+  than the age limit; the pinned Caddy accepts `roll_interval`, and I3 should
+  set it (for example one day) and prove age-based rolling with a short
+  interval in its integration test. The reader (I4) also skips rows older
+  than the age limit.
 
 ## Progress notes
 
@@ -125,3 +169,5 @@ None yet.
   send queue and 4 MiB message limit, `internal/caddy/security_log.go`).
 - 2026-12-15: owner accepted D1–D3 as recommended and decided D4 (retention
   size and age configurable per server); I3, I6 and I7 unblocked.
+- 2026-12-15: I1 and I2 verified; findings recorded under "Decisions made
+  while building". No change to the approach.
