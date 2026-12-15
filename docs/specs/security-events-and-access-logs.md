@@ -254,11 +254,11 @@ Threats to add to `docs/security.md`:
 | Requirement | Criterion | Tests | Implementation revision | Verification evidence |
 |---|---|---|---|---|
 | #2 TLS events | AC 6, 8 | `internal/services/security_event_sources_test.go`, `internal/seclog/log_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1, rebased on `v0.2.0-beta` | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
-| #2 access logs | AC 11–17 | not written yet | not built yet | pending (slice 2) |
+| #2 access logs | AC 11–17 | not written yet | not built yet | pending ([slice 2 plan](security-events-slice-2-plan.md)) |
 | #2 denials | AC 1–3 | `internal/caddy/security_log_*acceptance_test.go` (integration), `internal/caddy/security_log_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | #2 denials | AC 18–21 | not written yet | not built yet | pending (slice 3; AC 21 query filters done in slice 1) |
 | #2 safeguards | AC 9, 10, 23 | `internal/secevent/event_test.go`, `internal/services/security_events_test.go`, `internal/agent/security_report_test.go` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
-| #2 safeguards | AC 22 | not written yet | not built yet | pending (slice 2 masking) |
+| #2 safeguards | AC 22 | not written yet | not built yet | pending ([slice 2 plan](security-events-slice-2-plan.md), masking) |
 | Owner: controller and edge parity | AC 24, 25 | `internal/services/security_event_sources_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 (security events only) | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 | Owner: security events from agents | AC 1, 4, 5, 7–10 | `internal/services/*security*_test.go`, `internal/api/security_events_test.go`, `frontend/e2e/security-events.spec.ts` | slice 1 | [evidence](../evidence/0020-security-events-and-node-access-logs.md) |
 

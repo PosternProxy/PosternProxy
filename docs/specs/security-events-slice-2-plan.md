@@ -1,0 +1,120 @@
+# Security events, slice 2: access logs
+
+- **Spec:** [security-events-and-access-logs.md](security-events-and-access-logs.md)
+  (Agreed). Slice 1 (security events) is built and held until this slice ships
+  with it (owner, 2026-12-14). Add-to-access-list (slice 3) is separate.
+- **ADR:** [0020](../adr/0020-security-events-and-node-access-logs.md), decisions
+  2, 3, 4 and 6. ADR 0004 (outbound-only agent) and 0008 (configuration
+  revisions) apply unchanged.
+- **Criteria covered:** AC 11–17, AC 22, AC 23 for access-log paths, AC 21 for
+  log queries and live tail, and AC 24–25 for access logs.
+- **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
+  `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
+- **State:** proposed. Not started. Increments 3, 6 and 7 wait on the decisions
+  below.
+
+## Decisions needed from the owner
+
+The spec and ADR leave these open. Each has a recommendation; nothing that
+depends on one starts until the owner answers.
+
+| # | Question | Recommendation | Blocks |
+|---|---|---|---|
+| D1 | When masking is turned on, is the client address masked as Caddy **writes** the row, or as the server **reads** it for a page? | Mask when written. Only then does the node stop storing full addresses, which is the point of the opt-in. Rows written before the switch keep full addresses until they age out (at most the retention period, 7 days by default); the page says so. | I3, I7 |
+| D2 | How does live tail reach the browser? | The browser polls the controller every two seconds with the cursor of the newest row it has, and each poll is an ordinary page query to the server. Nothing runs at the source between polls, so closing the view, losing the connection, or 10 minutes without a poll (AC 14) stops it with no agent-side session to clean up. The cost is up to two seconds of delay. The alternative, a streaming session held open on the agent, needs start/stop messages, idle timers and cleanup on both ends. | I6 |
+| D3 | Do stream (layer 4) and TLS-passthrough hosts get access logs in this slice? | No. The spec allows only connection metadata for them; leave them out of slice 2 and show no access-log control on them. | I3, I7 |
+
+## Approach
+
+**One log per server, filtered by host.** Each server's Caddy writes one
+access-log file for every host that has opted in, with Caddy's own size and age
+rolling. One file means one quota per node across all hosts (AC 16) and one
+reader. Hosts that have not opted in are not mapped to the logger, so a
+configuration with logging off everywhere is unchanged (AC 11).
+
+**Only the listed fields are written.** Caddy's filter encoder deletes request
+headers and other fields, strips the query string from the URI, and records
+the trusted `client_ip`, not the connection peer (AC 12). Secret-looking path
+segments are redacted by the shared reader with slice 1's `secevent`
+redaction before any row leaves the server (AC 23). Increment 2 proves the
+encoder on the pinned Caddy before anything depends on it.
+
+**One request interface, two transports (AC 24–25).** A `LogSource` answers
+"newest page for this host before or after this cursor". The controller's own
+server answers with an in-process reader over its local file; an edge answers
+over its agent connection with a new correlated request message, using the
+hub's existing `SendAndWait`. The API, the page and the tests call the
+interface and never branch on which server it is.
+
+**Logging yields to configuration (AC 17, ADR decision 6).** The hub's send
+queue to each agent is shared with configuration messages, so at most two log
+requests per server are outstanding at once and further requests are refused
+with a "busy" state instead of queued. A page is capped at 500 rows and 1 MiB,
+well under the hub's 4 MiB message limit. The agent reads with a fixed buffer,
+so its memory for logging stays bounded whatever the file size.
+
+**Older agents.** An agent too old to answer log requests is shown as
+"Update this server's agent to view access logs", decided from the agent
+version it already reports, not from a timeout.
+
+## Increments
+
+Each increment ends green on `go run ./scripts/check`. Acceptance tests for an
+increment are written in a separate context from the spec and seen to fail
+before its implementation.
+
+| ID | Outcome / criteria | Depends on | Verification / evidence | Status |
+|---|---|---|---|---|
+| I1 | Security record: confirm the access-log threats in `docs/security.md` §11 cover the read path, log volume and visitor data at rest, and add anything slice 2 adds (the log request message, the busy refusal). | none | Review against the spec's Security section. | pending |
+| I2 | **Investigation: access-log encoder on the pinned Caddy** (`integration` tag). Question: can the pinned Caddy write one access log for opted-in hosts only, with only the AC 12 fields, no query string, the trusted `client_ip`, uncompressed size- and age-based rolling, and optional IP masking at write (for D1)? Exit: an integration test that passes, or a written finding with alternatives brought to the owner before I3. | none | `go test -tags integration ./internal/caddy/` with `POSTERNPROXY_TEST_CADDY` set: records hold exactly the AC 12 fields; a forged `X-Forwarded-For` from an untrusted peer is not the recorded address; a host without opt-in writes nothing; rolled files are plain text. | pending |
+| I3 | **Host setting and configuration.** Migration adding access logging (off by default) to proxy, redirect and parked hosts, and per-server retention (100 MB, 7 days) and masking (off) settings; models, services, validation; Caddy generation of the access-log sink and host mapping, following configuration revisions. Portable backup and the populated-upgrade test carry the new columns. AC 11, 16, 22 (setting), 25 (settings exist for every server). | I2, D1, D3 | Byte-identical generated configuration with logging off for every host, on the controller and an edge; sink parity between the two differs only in file path; retention and masking values reach the generated sink; upgrade from the v0.2.0-beta schema keeps logging off. | blocked (D1, D3) |
+| I4 | **Shared reader.** Newest-first and oldest-first pages by host from the live file and rolled files, a cursor that survives rotation and truncation, fixed read buffer, row and byte caps, field re-validation, and path redaction. AC 13 (cursor across rotation), 17 (bounded memory), 23. | I2 | Unit tests over fixture files: paging across a roll, truncation mid-read, malformed and oversized lines skipped, other hosts' rows never returned, secret-looking segments redacted, memory bounded on a large file. | pending |
+| I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | pending |
+| I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | blocked (D2) |
+| I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention and masking settings, with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | blocked (D1, D3) |
+| I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | pending |
+| I9 | **Evidence and docs.** Requirement trace rows for AC 11–17 and 22, ADR 0020 evidence entry, CHANGELOG (in Unreleased, beside slice 1), user docs for access logs, and a review of slices 1 and 2 together in a fresh context. | I1–I8 | Full check, full browser suite, and the soak result recorded with the revision they ran on. | pending |
+
+Order: I1 and I2 first, in parallel; I4 can start once I2 confirms the file
+format; I3 waits on I2 and the decisions; I5, I6 and I7 follow in order; I8 and
+I9 close the slice. There are no cycles.
+
+## Integration and safe intermediate states
+
+- Until I7 lands, nothing in the UI exposes access logs, and the host setting
+  defaults off, so an intermediate commit never shows an unfinished control.
+- Persistent state changes only in I3's migration. It adds columns with safe
+  defaults (logging off, masking off); recovery from a bad migration is the
+  existing backup and restore path, and the populated-upgrade test covers it.
+- Combined check points: after I5 (reader, protocol and both transports against
+  real files), after I7 (every journey on the controller and an edge), and
+  after I8 (the soak). Individual green increments do not establish that the
+  combination works.
+- Slices 1 and 2 merge together in one PR after I9. Before opening it, rebase
+  on master and check that the changelog entries are still under Unreleased.
+
+## Not in this slice
+
+Add-to-access-list (slice 3), syslog, log export, text search, stream and
+passthrough hosts (subject to D3), and controller or agent runtime logs.
+
+## Resume here
+
+- **Next action:** the owner answers D1–D3. Meanwhile I1 and I2 can start.
+- **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
+- **Run so far:** nothing for this slice.
+
+## Evidence
+
+None yet. Record red and green results per increment here with the revision
+they ran on.
+
+## Decisions made while building
+
+None yet.
+
+## Progress notes
+
+- 2026-12-14: plan written from the agreed spec, ADR 0020 and the slice 1 code
+  (`internal/logtail`, `internal/agent/hub.go` `SendAndWait`, the shared 64-slot
+  send queue and 4 MiB message limit, `internal/caddy/security_log.go`).
