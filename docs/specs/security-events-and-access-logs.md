@@ -166,8 +166,10 @@ Proposed experience:
 15. **Given** an edge server is offline **then** its access-log view says the
     server is offline, as the Servers page does, and shows nothing stale as
     current.
-16. **Given** a node's access logs reach 100 MB or 7 days (defaults) **then** the
-    oldest data is removed across all hosts on that node, not per host.
+16. **Given** a node's access logs reach its size or age limit (defaults 100 MB
+    and 7 days; an admin can change both per server, owner decision
+    2026-12-15) **then** the oldest data is removed across all hosts on that
+    node, not per host.
 17. **Given** heavy logging or a slow controller **then** configuration pushes
     and proxied traffic are not delayed beyond today's 15-second convergence, and
     agent memory for logging stays within a fixed bound.
