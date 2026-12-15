@@ -156,6 +156,9 @@ test('the proxy form hides the access-log setting while TLS passthrough is on, o
     await expect(page.getByRole('heading', { name: 'Add Proxy Host' })).toBeVisible()
     const box = await revealProxyCheckbox(page)
     await expect(box).toBeVisible()
+    // Passthrough is an advanced setting; open the tabs if the basic view showed the box.
+    const advanced = page.getByRole('button', { name: 'Advanced Settings' })
+    if (await advanced.isVisible()) await advanced.click()
 
     await tabButton(page, 'security').click()
     const passthrough = page.getByRole('checkbox', { name: /TLS Passthrough/ })

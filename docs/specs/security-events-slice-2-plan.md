@@ -10,8 +10,8 @@
   log queries and live tail, and AC 24–25 for access logs.
 - **Branch and checkout:** `feature/security-events-and-access-logs`, worktree
   `PosternProxy-security-events`, on top of slice 1 (`ded2b69`).
-- **State:** in progress. I1–I7 verified on 2026-12-15; I8 (soak with
-  logging on) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
+- **State:** in progress. I1–I8 verified on 2026-12-15; I9 (evidence,
+  docs, changelog and a fresh review) is next. The owner answered D1–D4 on 2026-12-15; nothing is blocked on a
   decision.
 
 ## Owner decisions
@@ -78,7 +78,7 @@ before its implementation.
 | I5 | **Protocol and transports.** New correlated log request and page messages; agent handler over I4; controller `LogSource` with the local and agent implementations; at most two outstanding requests per server; offline, busy and agent-too-old results. AC 13, 15, 17, 25. | I4 | Hub tests: the reply is attributed to the server asked, a reply naming another server's host is dropped, a third concurrent request is refused as busy, an offline server returns offline at once, configuration messages are delivered while log requests are outstanding; the local and agent sources return identical pages from identical files. | verified |
 | I6 | **API and live tail.** `GET` access-log pages per host and per server, admin only; filters validated; the tail as defined by D2. AC 14, 15, 21, 24–25. | I5, D2 | Refused for a viewer session, a viewer's token and no session; invalid filters return 400 without internals; no write route; tail stops at the source on close, disconnect and 10 minutes idle; an offline edge returns the offline state, never stale rows as current. | verified |
 | I7 | **Page.** Access logs on each proxy, redirect and parked host and a per-server view: paging, live tail, "Access logging is off for this host", offline, busy, agent-too-old, loading, empty and error states; the host toggle and the per-server retention size, age and masking settings (an out-of-range value shows the allowed range), with masking shown on both the access-log and security-events pages (AC 22). AC 13–15, 22, 24–25. | I3, I6, D1, D3 | Browser tests run each journey against the controller's own server and a real agent edge from the e2e harness; no server-specific wording or missing controls. | verified |
-| I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | pending |
+| I8 | **Soak with logging on.** Extend the control-plane soak with access logging on for the soak hosts and a live tail open. AC 17. | I7 | At least an 1800 s run passing every existing resource budget and the 15-second convergence; the owner decides whether to repeat the 8-hour run. | verified |
 | I9 | **Evidence and docs.** Requirement trace rows for AC 11–17 and 22, ADR 0020 evidence entry, CHANGELOG (in Unreleased, beside slice 1), user docs for access logs, and a review of slices 1 and 2 together in a fresh context. | I1–I8 | Full check, full browser suite, and the soak result recorded with the revision they ran on. | pending |
 
 Order: I1 and I2 first, in parallel; I4 can start once I2 confirms the file
@@ -160,13 +160,15 @@ passthrough hosts (D3), and controller or agent runtime logs.
 
 ## Resume here
 
-- **Next action:** I8, soak with logging on: extend the control-plane soak
-  with access logging on for the soak hosts and a live tail open, and run at
-  least 1800 s within every existing budget and the 15-second convergence.
-  A 2-second tail uses 30 of the default 120 API requests a minute per
-  client address; the soak shows whether that matters in practice.
+- **Next action:** I9: check every acceptance criterion against its
+  evidence, update `docs/security.md` and user docs, add the CHANGELOG entry
+  for slices 1 and 2, and have the whole branch reviewed in a fresh context.
+  The owner decides whether to repeat the 8-hour soak with logging on.
+  Open point: a 2-second tail uses 30 of the default 120 API requests a
+  minute per client address (the soak raises the limit, so it does not
+  show this).
 - **Handed over at:** `ded2b69` on `feature/security-events-and-access-logs`.
-- **Run so far:** I1–I7.
+- **Run so far:** I1–I8.
 
 ## Evidence
 
@@ -246,6 +248,34 @@ Record red and green results per increment here with the revision they ran on.
   The shared edge cleanup now removes the edge's hosts and fails if the
   server is not deleted. Final: whole browser suite 66 passed, HTTPS project
   1 passed; full check 520 tests, 515 passed, 0 failed, 5 skipped.
+- **I8, 2026-12-15 (Windows, local):** the control-plane soak now runs with
+  access logging on. UI-created hosts tick the new checkbox, and the
+  standing hosts set it through the API. Each of the 4 agents reads its own
+  access log, which a writer fills at 40 lines a second for the whole run,
+  also while the agent is down. A separate browser session keeps live tail
+  open on the first agent and switches it back on after churn or the
+  10-minute stop. Its HTTP, transport and browser errors fail the run like
+  the main page's.
+  - The first short run found the proxy form's basic view had no access-log
+    checkbox, only its advanced Details tab. Both now have it, and one I7
+    test now opens advanced mode before using the tabs.
+  - 1800 s run: passed in 1826 s with 60 cycles, a controller restart at
+    617 s, and 15 expired-token refreshes. The main page had 0 browser, HTTP
+    and transport errors. Every cycle converged within 15 s, including those
+    with access-log reads in flight.
+  - Live tail made 735 requests: 724 ok and 11 offline (agent churn). It
+    showed 65,422 new rows and was switched back on 13 times. Each agent
+    wrote about 70,500 lines.
+  - Growth was within every budget: live memory −2.0 MiB (slope enforced,
+    negative); handles +24 (slope 0.42 per cycle against 0.5); page heap
+    +1.1 MiB; DOM −19. The RSS slope is reported only (37 samples of 60
+    needed).
+  - The run's summary also listed one 404 for server 2's access log. It
+    came from cleanup deleting the agent servers before the tail page
+    closed, after the checks had passed. The tail now closes first; a
+    180 s run confirmed a clean summary.
+  - After the change: the whole browser suite passed (66), and the full
+    check passed (515 passed, 0 failed, 5 skipped).
 
 ## Decisions made while building
 
@@ -370,3 +400,4 @@ Made in I7:
 - 2026-12-15: I5 verified (evidence above).
 - 2026-12-15: I6 verified (evidence above).
 - 2026-12-15: I7 verified (evidence above).
+- 2026-12-15: I8 verified (evidence above).

@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { expect, type BrowserContext } from '@playwright/test'
 import { observerJSON, observerRequest } from './observer'
 import { createCaddyAdmin } from './caddy-admin.mjs'
+import { startAccessWriter } from './access-log'
 
 const metadataPath = fileURLToPath(new URL('../../node_modules/.tmp/posternproxy-e2e.json', import.meta.url))
 const run = promisify(execFile)
@@ -84,6 +85,8 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
 
   const fixture = createCaddyAdmin()
   const admin = fixture.server
+  const accessLog = join(work, 'access.log')
+  let writer: Awaited<ReturnType<typeof startAccessWriter>> | undefined
 
   async function stopAgent(signal: NodeJS.Signals = 'SIGTERM') {
     if (!agent) return
@@ -98,6 +101,7 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
 
   async function close() {
     await stopAgent()
+    await writer?.stop()
     try {
       admin.closeAllConnections()
       if (admin.listening) {
@@ -123,7 +127,7 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
   // a saved edit to apply and a domain no other agent may receive.
   async function setStanding(port: number) {
     const host = { server_id: serverID, domain_names: [standingDomain], forward_scheme: 'http',
-      forward_host: '127.0.0.1', forward_port: port, http_only: true }
+      forward_host: '127.0.0.1', forward_port: port, http_only: true, access_log_enabled: true }
     const saved = standingID === undefined
       ? await observerJSON<{ id: number }>(context, headers, 'POST', '/api/proxy-hosts', host)
       : await observerJSON<{ id: number }>(context, headers, 'PUT', `/api/proxy-hosts/${standingID}`, host)
@@ -146,6 +150,7 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
         POSTERNPROXY_CADDY_API: `http://127.0.0.1:${address.port}`,
         POSTERNPROXY_CERT_RUNTIME_DIR: join(work, 'runtime'),
         POSTERNPROXY_CERT_DIR: join(work, 'legacy'),
+        POSTERNPROXY_ACCESS_LOG: accessLog,
       },
     })
     const child = agent
@@ -161,9 +166,11 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
     serverID = record.id
     enrollment = record.enrollment
     await setStanding(8100)
+    writer = await startAccessWriter(accessLog, standingDomain)
     await startAgent()
     return { serverID: serverID!, serverName: name, standingDomain, acceptedConfig: fixture.acceptedConfig,
-      rejectNext: fixture.rejectNext, receivedDomains: fixture.receivedDomains, setStanding, stopAgent, startAgent, close }
+      rejectNext: fixture.rejectNext, receivedDomains: fixture.receivedDomains, setStanding, stopAgent, startAgent, close,
+      accessLines: () => writer?.lines() ?? 0 }
   } catch (error) {
     await close()
     throw error
