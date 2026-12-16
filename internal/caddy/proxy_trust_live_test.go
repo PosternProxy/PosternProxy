@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/posternproxy/posternproxy/internal/caddy/caddytest"
 	"github.com/posternproxy/posternproxy/internal/models"
 )
 
@@ -138,7 +139,7 @@ func TestPinnedCaddyClientIdentityAndStreaming(t *testing.T) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Timeout: 5 * time.Second, Transport: transport}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: caddytest.RetryDropped{Next: transport}}
 	request := func(t *testing.T, path, xff string, wantStatus int, wantBody string) {
 		t.Helper()
 		req, _ := http.NewRequestWithContext(ctx, "GET", endpoint+path, nil)

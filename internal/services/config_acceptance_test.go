@@ -24,6 +24,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/api"
 	"github.com/posternproxy/posternproxy/internal/caddy"
+	"github.com/posternproxy/posternproxy/internal/caddy/caddytest"
 	"github.com/posternproxy/posternproxy/internal/database"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/seclog"
@@ -145,7 +146,15 @@ func acceptanceCaddyNode(t *testing.T, binary string) (int, string, func()) {
 	t.Helper()
 	dir := t.TempDir()
 	adminAddress := "127.0.0.1:" + strconv.Itoa(acceptancePort(t))
-	httpPort := acceptancePort(t)
+	// Hold the HTTP port until Caddy first needs it, so that no server started in
+	// the meantime is given it.
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpPort := held.Addr().(*net.TCPAddr).Port
+	release := sync.OnceFunc(func() { _ = held.Close() })
+	t.Cleanup(release)
 	bootstrap, err := json.Marshal(caddy.Config{Admin: &caddy.AdminConfig{Listen: adminAddress}, Apps: map[string]json.RawMessage{}})
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +167,7 @@ func acceptanceCaddyNode(t *testing.T, binary string) (int, string, func()) {
 		return startAcceptanceProcess(t, binary, []string{"run", "--config", configPath}, []string{"XDG_DATA_HOME=" + dir, "XDG_CONFIG_HOME=" + dir})
 	}
 	stopCaddy := startCaddy()
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: caddytest.RetryDropped{}}
 	eventuallyAcceptance(t, "Caddy did not start", func() bool {
 		response, err := client.Get("http://" + adminAddress + "/config/")
 		if err != nil {
@@ -182,6 +191,7 @@ func acceptanceCaddyNode(t *testing.T, binary string) (int, string, func()) {
 				http.Error(w, "invalid fixture app", 500)
 				return
 			}
+			release()
 			app.Servers["http"].Listen = []string{"127.0.0.1:" + strconv.Itoa(httpPort)}
 			app.Servers["http"].AutomaticHTTPS = &caddy.AutoHTTPS{Disable: true}
 			delete(app.Servers, "https")
@@ -287,7 +297,7 @@ func TestTwoAgentsConvergeAfterControllerRestart(t *testing.T) {
 	waitApplied(3)
 	traffic := func(port int, domain string, want int) {
 		t.Helper()
-		client := &http.Client{Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client := &http.Client{Timeout: time.Second, Transport: caddytest.RetryDropped{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		request, err := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(port)+"/check", nil)
 		if err != nil {
 			t.Fatal(err)
