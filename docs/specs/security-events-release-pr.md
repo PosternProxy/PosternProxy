@@ -25,23 +25,37 @@ ADR 0020 is accepted. The implementation follows
 
 ## Validation
 
-- Full gate: 531 tests, 526 passed, 5 skipped; Go analysis and security scans,
+- Full gate: 546 tests, 541 passed, 5 skipped; Go analysis and security scans,
   frontend type-check, lint, build and dependency audit passed.
 - Complete pinned-Caddy integration suite passed.
-- Full browser suite: 67 passed. HTTPS restoration test also passed 20 repeats.
+- Full browser suite: 67 passed, run just before `d999750` was committed; only
+  soak code, development tooling and notes changed afterwards. HTTPS
+  restoration test also passed 20 repeats.
 - Priority, saturation and reconnect regressions passed repeated runs.
 - Documentation site built successfully; the existing Hugo hint-shortcode
   deprecation warning remains.
 - Bounded-decoding regression limits allocations for oversized agent arrays.
-- Final-candidate 1800-second logging-enabled soak: pending on the decoder fix.
-  The earlier `6081a4f` run was deliberately interrupted after 20 cycles and
-  is not counted as a completed soak.
+- Review regressions cover forged agent events, live tail across a log roll,
+  rollback of the access-log setting, and controller log read failures.
+- Final-candidate 1800-second logging-enabled soak on `a34ba59`: passed, 60
+  cycles with 4 agents and a controller outage.
+- The soak's per-cycle handle limit now leaves out handles held by Go runtime
+  threads. Unadjusted, this run would have exceeded it (0.98 against 0.5); total
+  growth was +33 of the 64 allowed. Thirty minutes does not prove that thread
+  growth levels off. Details are in the release-readiness record.
 
 ## Release scope and operator notes
 
 Slices 1 and 2 ship together; the explicit add-to-access-list action is a
 separate slice. No automatic configuration changes are triggered by logs.
 Licensing, route authentication and outbound-only agents are preserved.
+
+Also included: created items no longer appear twice in a list when a reload
+overlaps the create, and the `semver` development dependency is updated for
+GHSA-rfgr-cjwv-66j6.
+
+Known residual: certificate events have no per-category limit, so a compromised
+agent could flood them and age older events out sooner.
 
 Upgrade the controller and agents using matching release bundles. Older agents
 remain connected but cannot answer access-log queries. Access logs remain on
