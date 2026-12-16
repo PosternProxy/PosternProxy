@@ -389,6 +389,14 @@ func (m *mockACMEServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// stopFakeAgent closes a fake agent's connection and waits for its goroutine.
+// The goroutine reports failures on the test and uses its temporary
+// directories, so it must finish before the test does.
+func stopFakeAgent(conn *websocket.Conn, done <-chan struct{}) {
+	_ = conn.Close()
+	<-done
+}
+
 func TestCertManager_SelfModeDoesZeroACMEActivity(t *testing.T) {
 	db := testDB(t)
 	acmeSrv := newMockACMEServer(t, nil)
@@ -505,8 +513,10 @@ func TestCertManager_RemoteIssuanceKeyCustodyAndChallengeCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial serving ws: %v", err)
 	}
-	defer srvConn.Close()
+	servingDone := make(chan struct{})
+	defer stopFakeAgent(srvConn, servingDone)
 	go func() {
+		defer close(servingDone)
 		for {
 			_, raw, err := srvConn.ReadMessage()
 			if err != nil {
@@ -856,8 +866,10 @@ func TestCertManager_ChallengeCleanedOnACMEFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer srvConn.Close()
+	servingDone := make(chan struct{})
+	defer stopFakeAgent(srvConn, servingDone)
 	go func() {
+		defer close(servingDone)
 		for {
 			var msg agent.Message
 			if err := srvConn.ReadJSON(&msg); err != nil {
@@ -1010,8 +1022,10 @@ func TestCertManager_MissingKeySelfHealingAndReissue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer srvConn.Close()
+	servingDone := make(chan struct{})
+	defer stopFakeAgent(srvConn, servingDone)
 	go func() {
+		defer close(servingDone)
 		for {
 			var msg agent.Message
 			if err := srvConn.ReadJSON(&msg); err != nil {
@@ -1234,8 +1248,10 @@ func TestCertManager_FreshValidatorStartupFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer srvConn.Close()
+	servingDone := make(chan struct{})
+	defer stopFakeAgent(srvConn, servingDone)
 	go func() {
+		defer close(servingDone)
 		for {
 			var msg agent.Message
 			if err := srvConn.ReadJSON(&msg); err != nil {
@@ -1364,8 +1380,10 @@ func TestCertManager_PerHostSANIssuanceAndZeroDowntimeDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer srvConn.Close()
+	servingDone := make(chan struct{})
+	defer stopFakeAgent(srvConn, servingDone)
 	go func() {
+		defer close(servingDone)
 		for {
 			var msg agent.Message
 			if err := srvConn.ReadJSON(&msg); err != nil {
