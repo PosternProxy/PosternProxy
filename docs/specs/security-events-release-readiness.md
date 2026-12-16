@@ -178,3 +178,15 @@ record the actual tested duration without implying longer evidence.
   without that log and the status names it, on edges and the controller alike.
   Tests were written in a separate context and failed first, including one
   against the pinned Caddy.
+- Candidate soak on `b162b84` (1800 s, logging on, 4 agents): **passed**. 60
+  cycles in 1830 s, outage at 617 s, 15 expiry refreshes, no browser, HTTP,
+  transport or authentication failures. Live tail: 784 polls (772 ok, 12
+  offline), 65,823 fresh rows. Handles rose 264 → 281; the slope was 0.03 per
+  cycle adjusted and 0.33 unadjusted, so it also passes the earlier check. Live
+  memory did not grow. Controller RSS grew 0.8 MiB; its fitted slope, 139 KiB per
+  cycle, is over the 128 KiB budget but is not enforced below 60 samples. The
+  one-hour run on `4bb7dbb`, where it is enforced, passed at 91 KiB.
+- Full gate on `b162b84`: 560 tests, 555 passed, 0 failed, 5 skipped. Browser
+  suite: 72 passed. The whole pinned-Caddy CI job passed on Linux, and so did the
+  original two-agent test that failed in CI, unchanged and without the log
+  directory.

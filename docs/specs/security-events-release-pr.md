@@ -25,24 +25,22 @@ ADR 0020 is accepted. The implementation follows
 
 ## Validation
 
-- Full gate: 546 tests, 541 passed, 5 skipped; Go analysis and security scans,
+- Full gate: 560 tests, 555 passed, 5 skipped; Go analysis and security scans,
   frontend type-check, lint, build and dependency audit passed.
 - Complete pinned-Caddy integration suite passed.
-- Full browser suite: 67 passed, run just before `d999750` was committed; only
-  soak code, development tooling and notes changed afterwards. HTTPS
-  restoration test also passed 20 repeats.
+- Full browser suite: 72 passed. HTTPS restoration test also passed 20 repeats.
 - Priority, saturation and reconnect regressions passed repeated runs.
 - Documentation site built successfully; the existing Hugo hint-shortcode
   deprecation warning remains.
 - Bounded-decoding regression limits allocations for oversized agent arrays.
 - Review regressions cover forged agent events, live tail across a log roll,
   rollback of the access-log setting, and controller log read failures.
-- Final-candidate 1800-second logging-enabled soak on `a34ba59`: passed, 60
-  cycles with 4 agents and a controller outage.
+- Final-candidate 1800-second logging-enabled soak on `b162b84`: passed, 60
+  cycles with 4 agents and a controller outage. A one-hour soak on `4bb7dbb`,
+  before the log-folder change, also passed, and controller handles levelled off.
 - The soak's per-cycle handle limit now leaves out handles held by Go runtime
-  threads. Unadjusted, this run would have exceeded it (0.98 against 0.5); total
-  growth was +33 of the 64 allowed. Thirty minutes does not prove that thread
-  growth levels off. Details are in the release-readiness record.
+  threads. Both runs also pass the earlier, unadjusted limit; a run on `a34ba59`
+  would not have. The limit on total handle growth still counts every handle.
 
 ## Release scope and operator notes
 
@@ -56,6 +54,11 @@ GHSA-rfgr-cjwv-66j6.
 
 Known residual: certificate events have no per-category limit, so a compromised
 agent could flood them and age older events out sooner.
+
+A server whose Caddy cannot open a log file, such as one installed before
+v0.2.0-beta, applies its configuration without that log instead of rejecting it.
+Management pages name the logs that are off, and the upgrade guide shows how to
+add the log folder.
 
 Upgrade the controller and agents using matching release bundles. Older agents
 remain connected but cannot answer access-log queries. Access logs remain on
