@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15.
 - **Status:** agreed by the owner for `feature/security-events-and-access-logs`,
-  before merge. Built; evidence in
+  and merged with it. Built; evidence in
   [release readiness](security-events-release-readiness.md).
 - **Risk zones:** agents, multi-server.
 

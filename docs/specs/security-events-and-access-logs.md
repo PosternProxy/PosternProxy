@@ -12,8 +12,8 @@
   data at rest on every node, agent-supplied records crossing into the
   controller, and a log-driven access-list action. Update its threats before
   implementation (see Security).
-- **Status:** Agreed; slices 1 (security events) and 2 (access logs) built,
-  not merged; slice 3 (add to access list) not built. The owner decided on
+- **Status:** Agreed; slices 1 (security events) and 2 (access logs) built and
+  merged on 2026-12-15 for v0.2.1-beta; slice 3 (add to access list) not built. The owner decided on
   2026-12-14 to hold slice 1 until slice 2 was built, so both ship in one
   release.
 - **Agreed by:** the owner, in conversation on 2026-12-11: scope is issue #2
