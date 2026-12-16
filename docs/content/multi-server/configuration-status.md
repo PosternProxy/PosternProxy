@@ -26,7 +26,9 @@ health, certificate validity, or external firewall reachability.
 
 The controller persists a desired revision with host changes, including deletion
 and moves between servers. Moves reconcile both the previous and new server.
-Access-list changes queue servers referencing the list. Certificate changes
+Access-list changes queue servers referencing the list.
+[System Pages]({{< relref "/system-pages" >}}) changes queue every server, including
+offline agents; the current defaults are included when they reconnect. Certificate changes
 currently queue all servers; limiting certificate distribution is separate work.
 
 Local rejection leaves the desired change saved and reports an application error.

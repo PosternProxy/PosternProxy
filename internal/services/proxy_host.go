@@ -24,7 +24,7 @@ const proxyHostColumns = `
 	hc_passive_unhealthy_latency,
 	rate_limit_enabled, rate_limit_requests, rate_limit_window,
 	tls_passthrough, http_only, ntlm_enabled, waf_enabled, waf_mode,
-	error_pages,
+	error_pages, disabled_503,
 	custom_headers,
 	extra_upstreams, lb_policy,
 	created_at, updated_at
@@ -97,9 +97,9 @@ func (s *ProxyHostService) Create(ctx context.Context, callerID *int64, input mo
 		   hc_active_expect_status, hc_passive_fail_duration, hc_passive_max_fails,
 		   hc_passive_unhealthy_latency,
 		   rate_limit_enabled, rate_limit_requests, rate_limit_window,
-		   tls_passthrough, http_only, ntlm_enabled, waf_enabled, waf_mode, error_pages, custom_headers,
+		   tls_passthrough, http_only, ntlm_enabled, waf_enabled, waf_mode, error_pages, disabled_503, custom_headers,
 		   extra_upstreams, lb_policy)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		input.ServerID, string(input.DomainNames), input.ForwardScheme,
 		input.ForwardHost, input.ForwardPort, input.CertificateID,
 		boolToInt(input.SSLForced), boolToInt(input.HSTSEnabled),
@@ -110,7 +110,7 @@ func (s *ProxyHostService) Create(ctx context.Context, callerID *int64, input mo
 		nullableInt(input.HCPassiveFailDuration), nullableInt(input.HCPassiveMaxFails),
 		nullableInt(input.HCPassiveUnhealthyLatency),
 		boolToInt(input.RateLimitEnabled), input.RateLimitRequests, input.RateLimitWindow,
-		boolToInt(input.TLSPassthrough), boolToInt(input.HTTPOnly), boolToInt(input.NTLMEnabled), boolToInt(input.WAFEnabled), input.WAFMode, string(input.ErrorPages), string(input.CustomHeaders),
+		boolToInt(input.TLSPassthrough), boolToInt(input.HTTPOnly), boolToInt(input.NTLMEnabled), boolToInt(input.WAFEnabled), input.WAFMode, string(input.ErrorPages), boolToInt(input.Disabled503), string(input.CustomHeaders),
 		string(input.ExtraUpstreams), input.LBPolicy,
 	)
 	if err != nil {
@@ -175,7 +175,7 @@ func (s *ProxyHostService) Update(ctx context.Context, callerID *int64, id int64
 		  hc_active_expect_status=?, hc_passive_fail_duration=?, hc_passive_max_fails=?,
 		  hc_passive_unhealthy_latency=?,
 		  rate_limit_enabled=?, rate_limit_requests=?, rate_limit_window=?,
-		  tls_passthrough=?, http_only=?, ntlm_enabled=?, waf_enabled=?, waf_mode=?, error_pages=?, custom_headers=?,
+		  tls_passthrough=?, http_only=?, ntlm_enabled=?, waf_enabled=?, waf_mode=?, error_pages=?, disabled_503=?, custom_headers=?,
 		  extra_upstreams=?, lb_policy=?,
 		  updated_at=datetime('now')
 		WHERE id=?`,
@@ -188,7 +188,7 @@ func (s *ProxyHostService) Update(ctx context.Context, callerID *int64, id int64
 		nullableInt(input.HCPassiveFailDuration), nullableInt(input.HCPassiveMaxFails),
 		nullableInt(input.HCPassiveUnhealthyLatency),
 		boolToInt(input.RateLimitEnabled), input.RateLimitRequests, input.RateLimitWindow,
-		boolToInt(input.TLSPassthrough), boolToInt(input.HTTPOnly), boolToInt(input.NTLMEnabled), boolToInt(input.WAFEnabled), input.WAFMode, string(input.ErrorPages), string(input.CustomHeaders),
+		boolToInt(input.TLSPassthrough), boolToInt(input.HTTPOnly), boolToInt(input.NTLMEnabled), boolToInt(input.WAFEnabled), input.WAFMode, string(input.ErrorPages), boolToInt(input.Disabled503), string(input.CustomHeaders),
 		string(input.ExtraUpstreams), input.LBPolicy,
 		id,
 	)
@@ -226,6 +226,10 @@ func (s *ProxyHostService) Delete(ctx context.Context, callerID *int64, id int64
 }
 
 func (s *ProxyHostService) SetEnabled(ctx context.Context, callerID *int64, id int64, enabled bool, ip string) error {
+	return s.SetEnabledResponse(ctx, callerID, id, enabled, ip, nil)
+}
+
+func (s *ProxyHostService) SetEnabledResponse(ctx context.Context, callerID *int64, id int64, enabled bool, ip string, disabled503 *bool) error {
 	before, err := s.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -234,9 +238,16 @@ func (s *ProxyHostService) SetEnabled(ctx context.Context, callerID *int64, id i
 		return fmt.Errorf("host not found")
 	}
 
+	response503 := before.Disabled503
+	if !enabled && disabled503 != nil {
+		response503 = *disabled503
+	}
+	if err := models.ValidateDisabled503(response503, before.TLSPassthrough); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx,
-		"UPDATE proxy_hosts SET enabled=?, updated_at=datetime('now') WHERE id=?",
-		boolToInt(enabled), id,
+		"UPDATE proxy_hosts SET enabled=?, disabled_503=?, updated_at=datetime('now') WHERE id=?",
+		boolToInt(enabled), boolToInt(response503), id,
 	); err != nil {
 		return fmt.Errorf("update enabled: %w", err)
 	}
@@ -301,7 +312,7 @@ func scanProxyHostRow(row scanner) (*models.ProxyHost, error) {
 		&hcPassiveUnhealthyLatency,
 		&rateLimitEnabled, &h.RateLimitRequests, &h.RateLimitWindow,
 		&tlsPassthrough, &httpOnly, &ntlmEnabled, &wafEnabled, &h.WAFMode,
-		&errorPages,
+		&errorPages, &h.Disabled503,
 		&customHeaders,
 		&extraUpstreams, &lbPolicy,
 		&h.CreatedAt, &h.UpdatedAt,
@@ -381,6 +392,9 @@ func validateAdvancedConfig(s string) error {
 }
 
 func prepareProxyHostInput(input *models.CreateProxyHostInput) error {
+	if err := models.ValidateDisabled503(input.Disabled503, input.TLSPassthrough); err != nil {
+		return err
+	}
 	if err := validateProxyHostInput(input.DomainNames, input.ForwardHost, input.ForwardPort); err != nil {
 		return err
 	}

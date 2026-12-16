@@ -35,3 +35,39 @@ All screenshot references resolve. The Hugo production build and full
 no horizontal overflow for Access Lists, Trusted Proxies and quick start at
 1440px and 390px. The remaining live-provisioning screenshot placeholder is
 intentionally retained; no remote machine was provisioned.
+
+## Server configuration and system-page refresh (2026-12-15)
+
+Refresh the screenshot set against the current branch so navigation and edited
+forms match the UI. Add server configuration, System Pages and disabled-host
+503 examples. Update server action instructions, the server column reference,
+error-page precedence and backup documentation. Capture only the disposable
+fixture with reserved examples; close one-time enrollment material before any
+capture. The remote example remains manually enrolled and offline, with no
+remote provisioning or network connection. Extend the existing capture script
+with a focused `--configuration-only` mode and inspect all changed images.
+
+Delivered: all 26 screenshot assets were captured from the current disposable
+fixture and visually reviewed, including three new images for server
+configuration, System Pages and the disabled-host dialog. Updated the multi-server,
+HTTP/2, certificate, settings, parked-domain, backup and error-page guides, added
+a dedicated System Pages guide, and corrected screenshot refresh instructions.
+The capture helper closes enrollment credentials before capture and the focused
+parked-domain mode now uses the documented 503 example.
+
+Validation:
+
+- Full capture succeeded; the extracted parked-domain helper was also exercised
+  through `--dead-host-only`.
+- `hugo --gc --minify` passed (existing hint-shortcode deprecation warning).
+- All 28 screenshot references resolve to the 26 expected assets.
+- Chromium checks passed for six rendered guides at 1440px and 390px: all images
+  decoded, no horizontal overflow, no page errors. New System Pages and
+  multi-server mobile layouts were visually reviewed.
+- Frontend lint and both capture scripts' Node syntax checks passed.
+- `go run ./scripts/check` passed Go analysis, security/vulnerability checks and
+  379 tests with five environment-dependent skips; the existing historical
+  gitleaks finding still prevents a green full gate. See
+  [disabled-host-503.md](disabled-host-503.md) for its recorded location.
+- No real infrastructure was contacted, no SSH provisioning was started, and no
+  enrollment credential or private key was captured.

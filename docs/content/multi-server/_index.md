@@ -75,21 +75,39 @@ The Servers page shows all registered servers:
 
 | Column | Description |
 |---|---|
-| **Name** | Display name |
-| **Hostname** | IP or FQDN |
+| **Name** | Display name, linking to server configuration; hostname or IP appears underneath |
 | **Status** | Online / Offline / Provisioning / Error |
+| **TLS Validation** | Self validation or the selected remote validator |
+| **Agent** | Agent version for remote nodes; controller version for Local |
 | **Caddy version** | Local: installed binary configured by `POSTERNPROXY_CADDY_BIN`; remote: reported by the agent |
 | **Uptime** | Controller runtime for local; agent runtime for remote servers |
 | **Last seen** | Time of last heartbeat |
-| **Active routes** | Number of proxy hosts, stream hosts, etc. |
+| **Routes** | Number of proxy hosts, stream hosts, etc. |
+| **Actions** | Configure icon; re-sync icon for remote agents (disabled while offline) |
 
-{{< figure src="/images/screenshots/servers.png" alt="Servers page showing the local controller in a disposable instance" caption="The local server in the example fixture. No remote servers or Caddy binary are installed; its Caddy version is unavailable." >}}
+{{< figure src="/images/screenshots/servers.png" alt="Servers list showing a local controller and a pending example remote server, with configure and re-sync icons" caption="Disposable local fixture with a manually enrolled example record. No remote agent is connected; runtime values reflect only the fixture." >}}
 
 Uptime resets when the controller or agent restarts; it is not machine or Caddy
 process uptime. The local Caddy version is unknown if its configured binary is
 missing or unreadable. It describes the installed artifact, which can differ
 from an already running or separately hosted Caddy instance. Local availability
 is checked independently through the configured Caddy admin API.
+
+## Configuring a server
+
+Click a server name or its **Configure** gear icon to open its configuration page.
+The page shows runtime versions, connection status, uptime and routes, followed by
+HTTP/2 and TLS validation settings. Remote servers also have connection settings,
+configuration re-sync, enrollment rotation and removal controls. SSH-managed
+servers offer **Redeploy**; manually enrolled agents do not. Local servers only
+show settings relevant to the controller.
+
+{{< figure src="/images/screenshots/server-configuration.png" alt="Server configuration page grouping overview, HTTP protocol, TLS validation, connection settings, agent maintenance and removal" caption="A manually enrolled, pending example server in a disposable controller. No SSH provisioning or remote connection has taken place." >}}
+
+The list keeps a compact **Re-sync** icon for remote agents, disabled while they
+are offline. Icons have hover labels and accessible names for keyboard and
+screen-reader use. Configuration application status remains separate from
+connection status and a successful sync request.
 
 ## Assigning resources to servers
 
@@ -114,7 +132,7 @@ If an agent goes offline:
 
 ## Re-provisioning
 
-Click **Redeploy** on a server to re-run provisioning. This can be used for:
+Open the server configuration page and choose **Agent maintenance → Redeploy** to re-run SSH provisioning. This can be used for:
 - Updating the agent binary after a PosternProxy upgrade
 - Reapplying security hardening after OS changes
 - Recovering from a broken agent installation
@@ -123,7 +141,7 @@ Redeploy rotates credentials, disconnects the old agent, and preserves firewall 
 
 ## Removing a server
 
-Click **Delete** on a server to remove it from PosternProxy. This does not uninstall the agent from the remote server; you must do that manually:
+Open the server configuration page, choose **Remove Server**, and confirm to remove its record from PosternProxy. This does not uninstall the agent from the remote server; you must do that manually:
 
 ```bash
 # For a manually installed posternproxy-agent service:

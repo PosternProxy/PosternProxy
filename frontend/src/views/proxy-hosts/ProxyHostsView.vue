@@ -19,6 +19,8 @@ import { useTLSStatus } from '@/composables/useTLSStatus'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
 import { useResourceList } from '@/composables/useResourceList'
 import ProxyHostFormModal from './ProxyHostFormModal.vue'
+import DisableProxyHostDialog from './DisableProxyHostDialog.vue'
+import { errorMessage } from '@/utils/errors'
 
 const serverStore = useServerStore()
 const ctx = useServerContext()
@@ -157,12 +159,39 @@ function onSaved(host: ProxyHost) {
 
 // ── Enable / Disable ─────────────────────────────────────────────────────────
 
+const disablingHost = ref<ProxyHost | null>(null)
+const changingEnabled = ref(false)
+const toggleError = ref('')
+
 async function toggleEnabled(host: ProxyHost) {
+  toggleError.value = ''
+  if (host.enabled) {
+    disablingHost.value = host
+    return
+  }
+  changingEnabled.value = true
   try {
-    const updated = host.enabled ? await disableProxyHost(host.id) : await enableProxyHost(host.id)
-    upsert(updated)
-  } catch {
-    // silently ignore; could show toast here
+    upsert(await enableProxyHost(host.id))
+  } catch (e: unknown) {
+    toggleError.value = errorMessage(e, 'Failed to enable host')
+    await fetchHosts()
+  } finally {
+    changingEnabled.value = false
+  }
+}
+
+async function disableHost(disabled503: boolean) {
+  if (!disablingHost.value) return
+  changingEnabled.value = true
+  toggleError.value = ''
+  try {
+    upsert(await disableProxyHost(disablingHost.value.id, disabled503))
+    disablingHost.value = null
+  } catch (e: unknown) {
+    toggleError.value = errorMessage(e, 'Failed to disable host')
+    await fetchHosts()
+  } finally {
+    changingEnabled.value = false
   }
 }
 
@@ -195,6 +224,8 @@ function openHistory(host: ProxyHost) {
 
     <!-- Error -->
     <div v-if="error" class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ error }}</div>
+
+    <div v-if="toggleError && !disablingHost" class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ toggleError }}</div>
 
     <!-- Loading skeleton -->
     <div v-if="loading" class="space-y-2">
@@ -379,13 +410,14 @@ function openHistory(host: ProxyHost) {
                     ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
                     : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                 "
+                :disabled="changingEnabled"
                 @click="toggleEnabled(host)"
               >
                 <span
                   class="h-1.5 w-1.5 rounded-full"
                   :class="host.enabled ? 'bg-emerald-500' : 'bg-slate-400'"
                 />
-                {{ host.enabled ? 'Enabled' : 'Disabled' }}
+                {{ host.enabled ? 'Enabled' : host.disabled_503 ? 'Disabled · 503' : 'Disabled' }}
               </button>
             </td>
 
@@ -434,6 +466,15 @@ function openHistory(host: ProxyHost) {
       :access-lists="accessLists"
       :certificates="certificates"
       @saved="onSaved"
+    />
+
+    <DisableProxyHostDialog
+      v-if="disablingHost"
+      :host="disablingHost"
+      :busy="changingEnabled"
+      :error="toggleError"
+      @close="disablingHost = null"
+      @confirm="disableHost"
     />
 
     <!-- ── Delete Confirmation ─────────────────────────────────────────────── -->

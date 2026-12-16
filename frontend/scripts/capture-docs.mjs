@@ -1,11 +1,13 @@
 import { chromium, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { captureConfigurationDocs, captureParkedDomainDocs } from './capture-configuration-docs.mjs'
 
 const output = fileURLToPath(new URL('../../docs/static/images/screenshots/', import.meta.url))
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch()
 const deadHostOnly = process.argv.includes('--dead-host-only')
+const configurationOnly = process.argv.includes('--configuration-only')
 try {
   const page = await browser.newPage({
     baseURL: 'http://127.0.0.1:18180',
@@ -17,13 +19,13 @@ try {
   const click = (name) => button(name).click()
   const fill = (placeholder, value) =>
     page.getByPlaceholder(placeholder, { exact: true }).fill(value)
-  async function capture(name) {
+  async function capture(name, { fullPage = false } = {}) {
     await page.evaluate(() => document.fonts.ready)
     await expect(page.getByRole('img', { name: 'PosternProxy', exact: true })).toBeVisible()
     await page
       .locator('input:focus, textarea:focus')
       .evaluateAll((inputs) => inputs.forEach((input) => input.blur()))
-    await page.screenshot({ path: `${output}${name}.png`, animations: 'disabled' })
+    await page.screenshot({ path: `${output}${name}.png`, animations: 'disabled', fullPage })
     console.log(`Captured ${name}`)
   }
   async function open(path) {
@@ -33,21 +35,16 @@ try {
   }
   await page.goto('/login')
   await expect(button('Sign in')).toBeVisible()
-  if (!deadHostOnly) await capture('login')
+  if (!deadHostOnly && !configurationOnly) await capture('login')
   await page.getByLabel('Email').fill('admin@e2e.test')
   await page.getByLabel('Password').fill('Disposable-browser-test-password')
   await click('Sign in')
   await expect(page).toHaveURL(/\/dashboard$/)
 
-  if (deadHostOnly) {
-    await open('/dead-hosts')
-    await page.getByRole('button', { name: 'Park Domain', exact: false }).click()
-    await expect(page.getByRole('checkbox', { name: 'HTTP only (no certificate)' })).toBeVisible()
-    await fill('old-site.com', 'retired.example.com')
-    await page.getByPlaceholder('old-site.com', { exact: true }).press('Enter')
-    await page.getByRole('button', { name: '410 Gone', exact: false }).click()
-    await capture('dead-host')
-    await click('Cancel')
+  if (configurationOnly) {
+    await captureConfigurationDocs({ page, open, capture, click, fill })
+  } else if (deadHostOnly) {
+    await captureParkedDomainDocs({ page, open, capture, click, fill })
   } else {
     await open('/access-lists')
     if ((await page.getByText('Documentation network', { exact: true }).count()) === 0) {
@@ -215,6 +212,7 @@ try {
     await open('/dashboard')
     await expect(page.getByText('Total active routes')).toBeVisible()
     await capture('dashboard')
+    await captureConfigurationDocs({ page, open, capture, click, fill })
   }
 } finally {
   await browser.close()

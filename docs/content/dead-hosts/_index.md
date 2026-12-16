@@ -10,13 +10,12 @@ upstream. Use them for parked domains, coming-soon pages, and maintenance pages.
 
 ## Creating a dead host
 
-{{< figure src="/images/screenshots/dead-host.png" alt="Park a Domain form for retired.example.com with the 410 Gone response selected, plus certificate and access-list controls" caption="Unsaved parked-domain example in the local fixture. No route has been created or certificate requested." >}}
+{{< figure src="/images/screenshots/dead-host.png" alt="Park a Domain form for maintenance.example.com with 503 Unavailable selected and the new 502 Bad Gateway option visible" caption="Unsaved parked-domain example in the local fixture. No route has been created or certificate requested." >}}
 
 1. Open **Parked Domains** in the sidebar and add a parked-domain entry.
 2. Enter the domain names and select the target server.
-3. Choose **200**, **404**, **410**, or **503** as the response status.
-4. Optionally enter a custom HTML body. Leaving it blank uses the bundled parked
-   page for the selected status.
+3. Choose **200**, **404**, **410**, **502**, or **503** as the response status.
+4. Optionally enter a custom HTML body. Leaving it blank inherits the 502/503 default configured in [System Pages]({{< relref "/system-pages" >}}), otherwise it uses the bundled parked page for that status.
 5. Select a custom certificate if needed, then create the host.
 
 The bundled parked page includes the PosternProxy logo and follows the visitor's

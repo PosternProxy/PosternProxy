@@ -56,7 +56,7 @@ func collectRemoteManagedDomains(input *caddy.BuildInput) map[string]bool {
 		}
 	}
 	for _, h := range input.ProxyHosts {
-		if h.Enabled && !h.HTTPOnly && !h.TLSPassthrough && h.SSLForced && h.CertificateID == nil {
+		if (h.Enabled || h.Disabled503) && !h.HTTPOnly && !h.TLSPassthrough && h.SSLForced && h.CertificateID == nil {
 			add(h.DomainNames)
 		}
 	}

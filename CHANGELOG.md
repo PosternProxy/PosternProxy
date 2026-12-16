@@ -7,6 +7,14 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Certificate upload now shows why the server rejected a certificate or key instead of a generic "status code 400" message.
+
+- Simplified server rows to configure and re-sync icons. Each server now has a dedicated configuration page for HTTP/2, TLS validation, connection settings and agent maintenance.
+
+- Added System Pages for administrator-defined default 502 and 503 HTML across proxy hosts and parked domains, with host overrides and automatic configuration updates to local and remote servers. Blank defaults preserve the built-in pages.
+
+- Disabled proxy hosts can optionally return HTTP 503 using the built-in page or the host’s custom 503 page. The disable dialog and error-page settings retain the choice; TLS passthrough hosts continue to be removed from routing.
+
 ## [0.2.0-beta] 2026-12-14
 
 - Added management TOTP MFA with single-use recovery codes, account enrollment,

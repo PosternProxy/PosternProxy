@@ -121,7 +121,7 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 
 	// Build per-host custom error pages → server-level error routes.
 	// All proxy hosts (passthrough and normal) are eligible.
-	errorRoutes := BuildErrorRoutes(in.ProxyHosts, in.ControllerVersion)
+	errorRoutes := BuildErrorRoutes(in.ProxyHosts, in.ControllerVersion, in.ErrorPages)
 	var serverErrors *ServerErrors
 	if len(errorRoutes) > 0 {
 		serverErrors = &ServerErrors{Routes: errorRoutes}
@@ -288,7 +288,7 @@ func buildPassthroughL4Server(passthroughHosts []models.ProxyHost) (*L4Server, e
 // HTTP-only (:80), and normal (HTTPS) groups, validating NTLM settings.
 func partitionProxyHosts(hosts []models.ProxyHost) (passthrough, httpOnly, normal []models.ProxyHost, err error) {
 	for _, h := range hosts {
-		if !h.Enabled {
+		if !h.Enabled && (!h.Disabled503 || h.TLSPassthrough) {
 			continue
 		}
 		if err := validateHostNTLM(&h); err != nil {
@@ -318,14 +318,14 @@ func buildNormalProxyRoutes(normalHosts []models.ProxyHost, in *BuildInput) ([]*
 		}
 		serveHTTPS := h.SSLForced || h.CertificateID != nil
 		if serveHTTPS {
-			route, err := BuildProxyHostRoute(h, al, in.CorazaDir)
+			route, err := buildProxyHostResponse(h, al, in)
 			if err != nil {
 				return nil, nil, fmt.Errorf("proxy host %d: %w", h.ID, err)
 			}
 			https = append(https, route)
 		}
 		if !h.SSLForced {
-			route, err := BuildProxyHostRoute(h, al, in.CorazaDir)
+			route, err := buildProxyHostResponse(h, al, in)
 			if err != nil {
 				return nil, nil, fmt.Errorf("proxy host %d (http): %w", h.ID, err)
 			}
@@ -346,7 +346,7 @@ func buildHTTPOnlyRoutes(httpOnlyHosts []models.ProxyHost, in *BuildInput) ([]*R
 		if h.AccessListID != nil {
 			al = in.accessListByID(*h.AccessListID)
 		}
-		route, err := BuildProxyHostRoute(h, al, in.CorazaDir)
+		route, err := buildProxyHostResponse(h, al, in)
 		if err != nil {
 			return nil, fmt.Errorf("http-only proxy host %d: %w", h.ID, err)
 		}
@@ -389,7 +389,13 @@ func buildRedirectionRoutes(in *BuildInput) ([]*Route, []*Route, error) {
 func buildDeadHostRoutes(in *BuildInput) ([]*Route, []*Route, error) {
 	var https, http80 []*Route
 	for i := range in.DeadHosts {
-		h := &in.DeadHosts[i]
+		host := in.DeadHosts[i]
+		if strings.TrimSpace(host.CustomBody) == "" {
+			if body := in.ErrorPages[fmt.Sprint(host.StatusCode)]; strings.TrimSpace(body) != "" {
+				host.CustomBody = body
+			}
+		}
+		h := &host
 		if !h.Enabled {
 			continue
 		}
@@ -414,6 +420,7 @@ func buildDeadHostRoutes(in *BuildInput) ([]*Route, []*Route, error) {
 
 // BuildInput holds all entities needed to generate the full Caddy config.
 type BuildInput struct {
+	ErrorPages     map[string]string
 	TrustedProxies []string
 	// ClientIPHeader is the header Caddy reads the real client IP from when
 	// TrustedProxies is set. Empty means the default, X-Forwarded-For.

@@ -34,7 +34,8 @@ test('configures remote TLS validation mode with validator picker and enforces r
     await expect(internalRow).toBeVisible()
     await expect(internalRow).toContainText('Self')
 
-    await internalRow.getByRole('button', { name: 'TLS Validation', exact: true }).click()
+    await internalRow.getByRole('link', { name: `Configure ${internal.name}`, exact: true }).click()
+    await page.getByRole('button', { name: 'TLS Validation', exact: true }).click()
     await expect(page.getByText(`TLS Validation — ${internal.name}`)).toBeVisible()
 
     await page.getByRole('button', { name: /Remote Validator/i }).click()
@@ -46,12 +47,11 @@ test('configures remote TLS validation mode with validator picker and enforces r
     await page.getByRole('button', { name: /Per Host \(shared SAN\)/i }).click()
     await page.getByRole('button', { name: 'Save Validation Mode', exact: true }).click()
 
-    await expect(internalRow).toContainText(`Remote → ${edge.name} · SAN`)
+    await expect(page.getByRole('region', { name: 'TLS validation', exact: true })).toContainText(`Remote → ${edge.name} · SAN`)
 
     // Reloading preserves the persisted mode, validator selection, and SAN grouping.
     await page.reload()
-    const reloadedRow = page.locator('tr', { hasText: internal.name })
-    await expect(reloadedRow).toContainText(`Remote → ${edge.name} · SAN`)
+    await expect(page.getByRole('region', { name: 'TLS validation', exact: true })).toContainText(`Remote → ${edge.name} · SAN`)
 
     // Verify managed ACME environment endpoint and Managed Certificates UI (badge + multi-SAN chips + Reissue button).
     const envResp = await context.request.get('/api/certificates/managed/environment', { headers })

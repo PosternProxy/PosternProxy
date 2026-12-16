@@ -55,8 +55,8 @@ test('rejects invalid certificate material without storing it', async ({ page, c
     .setInputFiles({ name: 'bad.key', mimeType: 'application/x-pem-file', buffer: Buffer.from('not a key') })
   await page.getByRole('button', { name: 'Upload Certificate', exact: true }).click()
 
-  // An error surfaces in the modal and nothing is persisted.
-  await expect(page.locator('div.bg-red-50')).toBeVisible()
+  // The server's reason surfaces in the modal and nothing is persisted.
+  await expect(page.locator('div.bg-red-50')).toContainText('invalid data outside PEM block')
   await expect.poll(async () => await certificateNames(context, headers)).not.toContain('bad-upload')
   expect(await certificateNames(context, headers)).toEqual(before)
 })

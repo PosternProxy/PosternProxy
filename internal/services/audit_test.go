@@ -74,8 +74,8 @@ func TestSettingsChangeRedactsSensitiveValues(t *testing.T) {
 	ctx := context.Background()
 	svc := NewAuditService(db)
 
-	before := map[string]string{"caddy_api_url": "http://old", "api_secret": "old-secret"}
-	after := map[string]string{"caddy_api_url": "http://new", "api_secret": "new-secret"}
+	before := map[string]string{"caddy_api_url": "http://old", "api_secret": "old-secret", SettingErrorPage503: "old page body"}
+	after := map[string]string{"caddy_api_url": "http://new", "api_secret": "new-secret", SettingErrorPage503: "new page body"}
 	svc.SettingsChange(ctx, nil, true, before, after, "1.2.3.4")
 
 	entries, _, err := svc.List(ctx, "settings", nil, 1, 50)
@@ -96,6 +96,9 @@ func TestSettingsChangeRedactsSensitiveValues(t *testing.T) {
 	}
 	if !details.Success {
 		t.Fatal("expected success outcome to be recorded")
+	}
+	if details.Before[SettingErrorPage503] != "[redacted]" || details.After[SettingErrorPage503] != "[redacted]" {
+		t.Fatal("custom page bodies must be redacted")
 	}
 	if details.Before["caddy_api_url"] != "http://old" || details.After["caddy_api_url"] != "http://new" {
 		t.Fatalf("non-sensitive values should pass through: before=%q after=%q",

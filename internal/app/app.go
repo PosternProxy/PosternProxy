@@ -161,6 +161,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	})
 
 	caddySyncSvc = services.NewCaddySyncService(db, caddyClient, hub, cfg.Version)
+	settingsSvc.ConfigureSync(caddySyncSvc)
 	certStore := certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey}
 	caddySyncSvc.ConfigureCertificates(certStore, cfg.CertRuntimeDir)
 	caddySyncSvc.ConfigureDataDir(cfg.DataDir)
@@ -329,7 +330,7 @@ func registerRollbackHandlers(historySvc *services.ConfigHistoryService, proxyHo
 			RateLimitWindow: h.RateLimitWindow, TLSPassthrough: h.TLSPassthrough,
 			HTTPOnly: h.HTTPOnly, NTLMEnabled: h.NTLMEnabled,
 			WAFEnabled: h.WAFEnabled, WAFMode: h.WAFMode,
-			ErrorPages: h.ErrorPages, CustomHeaders: h.CustomHeaders,
+			ErrorPages: h.ErrorPages, Disabled503: h.Disabled503, CustomHeaders: h.CustomHeaders,
 			ExtraUpstreams: h.ExtraUpstreams, LBPolicy: h.LBPolicy,
 		}
 		_, err := proxyHostSvc.Update(ctx, callerID, id, input, ip)

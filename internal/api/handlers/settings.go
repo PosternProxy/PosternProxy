@@ -61,5 +61,9 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.svc.AuditChange(r.Context(), actor, true, before, settings, r.RemoteAddr)
+	if err := h.svc.SyncErrorPages(r.Context(), updates); err != nil {
+		respondJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "saved": true})
+		return
+	}
 	respondJSON(w, http.StatusOK, settings)
 }

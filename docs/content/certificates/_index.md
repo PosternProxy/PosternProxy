@@ -42,7 +42,8 @@ server, the **validator**, answers the challenge on its behalf.
 - The controller can reach Let's Encrypt
 - Both servers' agents are online and up to date
 
-To turn it on, open **Servers**, choose **TLS Validation** on the internal server,
+To turn it on, open **Servers**, click the internal server name or configure gear,
+and choose **TLS Validation** on its configuration page,
 select **Remote Validator**, and pick the validator. A validator must itself use
 Self mode.
 

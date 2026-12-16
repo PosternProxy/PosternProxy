@@ -394,7 +394,7 @@ func BuildPassthroughL4Route(h *models.ProxyHost) (*L4Route, error) {
 // via the CEL expression matcher.
 //
 // The returned slice is placed in HTTPServer.Errors.Routes.
-func BuildErrorRoutes(hosts []models.ProxyHost, version string) []*Route {
+func BuildErrorRoutes(hosts []models.ProxyHost, version string, defaults ...map[string]string) []*Route {
 	var routes []*Route
 
 	for i := range hosts {
@@ -404,8 +404,8 @@ func BuildErrorRoutes(hosts []models.ProxyHost, version string) []*Route {
 		}
 
 		pages := map[string]string{
-			"502": defaultProxyErrorPage(502, version),
-			"503": defaultProxyErrorPage(503, version),
+			"502": proxyErrorPage(502, version, defaults...),
+			"503": proxyErrorPage(503, version, defaults...),
 		}
 		if len(h.ErrorPages) > 0 {
 			var custom map[string]string

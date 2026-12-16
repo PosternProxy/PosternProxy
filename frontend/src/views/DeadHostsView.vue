@@ -51,7 +51,7 @@ const {
   itemNoun: 'host',
 })
 
-const statusOptions: { code: 200 | 404 | 410 | 503; label: string; description: string }[] = [
+const statusOptions: { code: 200 | 404 | 410 | 502 | 503; label: string; description: string }[] = [
   {
     code: 200,
     label: '200 Custom Page',
@@ -66,6 +66,11 @@ const statusOptions: { code: 200 | 404 | 410 | 503; label: string; description: 
     code: 410,
     label: '410 Gone',
     description: 'Content permanently removed. Tells search engines to deindex immediately.',
+  },
+  {
+    code: 502,
+    label: '502 Bad Gateway',
+    description: 'Serve the default 502 error page or a custom page for this domain.',
   },
   {
     code: 503,
@@ -102,7 +107,7 @@ const defaultForm = () => ({
   domainInput: '',
   domain_names: [] as string[],
   server_id: 1,
-  status_code: 404 as 200 | 404 | 410 | 503,
+  status_code: 404 as 200 | 404 | 410 | 502 | 503,
   custom_body: '',
   useCustomBody: false,
 })
@@ -152,7 +157,7 @@ function openEdit(host: DeadHost) {
   baseOpenEdit(host)
 }
 
-function selectStatus(code: 200 | 404 | 410 | 503) {
+function selectStatus(code: 200 | 404 | 410 | 502 | 503) {
   form.status_code = code
   if (code === 200 && !form.useCustomBody) {
     form.useCustomBody = true
@@ -208,6 +213,7 @@ function statusBadgeClass(code: number): string {
     200: 'bg-emerald-100 text-emerald-700',
     404: 'bg-slate-100 text-slate-600',
     410: 'bg-red-100 text-red-700',
+    502: 'bg-amber-100 text-amber-700',
     503: 'bg-amber-100 text-amber-700',
   }
   return map[code] ?? 'bg-slate-100 text-slate-600'

@@ -57,7 +57,8 @@ type ProxyHost struct {
 	// Custom error pages: JSON map of status code string → HTML body.
 	// e.g. {"404":"<html>…</html>","502":"<html>…</html>"}
 	// Empty object {} means no custom pages configured.
-	ErrorPages json.RawMessage `json:"error_pages"`
+	ErrorPages  json.RawMessage `json:"error_pages"`
+	Disabled503 bool            `json:"disabled_503"`
 
 	// Custom header injection rules applied via Caddy's headers handler.
 	// JSON array of CustomHeaderRule objects.
@@ -146,7 +147,8 @@ type CreateProxyHostInput struct {
 	WAFMode string `json:"waf_mode"`
 
 	// Custom error pages: JSON map of status code string → HTML body.
-	ErrorPages json.RawMessage `json:"error_pages"`
+	ErrorPages  json.RawMessage `json:"error_pages"`
+	Disabled503 bool            `json:"disabled_503"`
 
 	// Custom header injection rules.
 	CustomHeaders json.RawMessage `json:"custom_headers"`

@@ -45,6 +45,7 @@ export interface CreateProxyHostInput {
   waf_mode?: 'detection' | 'blocking'
   // Custom error pages: map of status code string → HTML body
   error_pages?: Record<string, string>
+  disabled_503?: boolean
   // Custom header injection rules
   custom_headers?: CustomHeaderRule[]
   // Load balancing
@@ -67,7 +68,7 @@ export async function enableProxyHost(id: number): Promise<ProxyHost> {
   return data
 }
 
-export async function disableProxyHost(id: number): Promise<ProxyHost> {
-  const { data } = await client.post<ProxyHost>(`/proxy-hosts/${id}/disable`)
+export async function disableProxyHost(id: number, disabled503?: boolean): Promise<ProxyHost> {
+  const { data } = await client.post<ProxyHost>(`/proxy-hosts/${id}/disable`, { disabled_503: disabled503 })
   return data
 }

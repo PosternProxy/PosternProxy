@@ -82,6 +82,7 @@ export interface ProxyHost {
   // Custom error pages: map of status code string → HTML body string
   // e.g. { "404": "<html>...</html>", "502": "<html>...</html>" }
   error_pages: Record<string, string>
+  disabled_503: boolean
   // Custom header injection rules
   custom_headers: CustomHeaderRule[]
   // Load balancing
@@ -214,7 +215,7 @@ export interface DeadHost {
   id: number
   server_id: number
   domain_names: string[]
-  status_code: 200 | 404 | 410 | 503
+  status_code: 200 | 404 | 410 | 502 | 503
   custom_body: string
   enabled: boolean
   created_at: string

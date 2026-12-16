@@ -163,7 +163,7 @@ async function saveForm() {
     appendItem(cert)
     closeModal()
   } catch (e: unknown) {
-    saveError.value = e instanceof Error ? e.message : 'Upload failed'
+    saveError.value = errorMessage(e, 'Upload failed')
   } finally {
     saving.value = false
   }

@@ -1,0 +1,1 @@
+ALTER TABLE proxy_hosts ADD COLUMN disabled_503 INTEGER NOT NULL DEFAULT 0 CHECK (disabled_503 IN (0, 1));

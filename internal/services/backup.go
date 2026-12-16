@@ -67,7 +67,7 @@ var tableColumns = map[string]map[string]bool{
 		// rate limiting
 		"rate_limit_enabled", "rate_limit_requests", "rate_limit_window",
 		// misc feature columns
-		"tls_passthrough", "error_pages", "custom_headers",
+		"tls_passthrough", "error_pages", "disabled_503", "custom_headers",
 		"extra_upstreams", "lb_policy", "http_only", "ntlm_enabled", "waf_enabled", "waf_mode",
 		"created_at", "updated_at",
 	),
@@ -325,6 +325,9 @@ func replaceBackupTables(ctx context.Context, tx *sql.Tx, payload *BackupPayload
 }
 
 func prepareBackupProxyHostRow(row map[string]any) error {
+	if err := prepareBackupDisabled503(row); err != nil {
+		return err
+	}
 	if err := prepareBackupWAF(row); err != nil {
 		return err
 	}

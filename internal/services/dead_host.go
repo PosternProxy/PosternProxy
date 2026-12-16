@@ -77,8 +77,8 @@ func (s *DeadHostService) GetByID(ctx context.Context, id int64) (*models.DeadHo
 
 // Create inserts a new dead host and registers a 404 route in Caddy.
 func (s *DeadHostService) Create(ctx context.Context, callerID *int64, input CreateDeadHostInput, ip string) (*models.DeadHost, error) {
-	if input.StatusCode != 0 && input.StatusCode != 200 && input.StatusCode != 404 && input.StatusCode != 410 && input.StatusCode != 503 {
-		return nil, fmt.Errorf("status code must be 200, 404, 410 or 503")
+	if input.StatusCode != 0 && input.StatusCode != 200 && input.StatusCode != 404 && input.StatusCode != 410 && input.StatusCode != 502 && input.StatusCode != 503 {
+		return nil, fmt.Errorf("status code must be 200, 404, 410, 502 or 503")
 	}
 	if err := validateDomainNames(input.DomainNames); err != nil {
 		return nil, err
@@ -130,8 +130,8 @@ func (s *DeadHostService) Update(ctx context.Context, callerID *int64, id int64,
 	if err != nil || existing == nil {
 		return nil, fmt.Errorf("dead host not found")
 	}
-	if input.StatusCode != 0 && input.StatusCode != 200 && input.StatusCode != 404 && input.StatusCode != 410 && input.StatusCode != 503 {
-		return nil, fmt.Errorf("status code must be 200, 404, 410 or 503")
+	if input.StatusCode != 0 && input.StatusCode != 200 && input.StatusCode != 404 && input.StatusCode != 410 && input.StatusCode != 502 && input.StatusCode != 503 {
+		return nil, fmt.Errorf("status code must be 200, 404, 410, 502 or 503")
 	}
 	if err := validateDomainNames(input.DomainNames); err != nil {
 		return nil, err

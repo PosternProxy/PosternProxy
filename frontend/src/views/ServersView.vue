@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { computed, ref, reactive, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import ServerDetails from '@/components/ServerDetails.vue'
+import { errorMessage } from '@/utils/errors'
 import type { Server } from '@/types'
 import {
   listServers,
@@ -31,13 +34,23 @@ const {
   deleting,
   deleteError,
   confirmDelete,
-  doDelete,
+  doDelete: removeServer,
   upsert,
 } = useResourceList<Server>({
   list: listServers,
   delete: deleteServer,
   itemNoun: 'server',
 })
+
+const route = useRoute()
+const router = useRouter()
+const isDetail = computed(() => route.params.id !== undefined)
+const selectedServer = computed(() => servers.value.find((srv) => String(srv.id) === route.params.id))
+
+async function doDelete() {
+  await removeServer()
+  if (!showDeleteConfirm.value && isDetail.value) await router.push({ name: 'servers' })
+}
 
 // Add wizard (3-step)
 const enrollmentJSON = ref('')
@@ -125,7 +138,8 @@ async function toggleHTTP2(srv: Server) {
     const idx = servers.value.findIndex((s) => s.id === srv.id)
     if (idx >= 0) servers.value[idx] = updated
   } catch (e: unknown) {
-    resyncError.value = e instanceof Error ? e.message : 'Failed to toggle HTTP/2'
+    resyncError.value = errorMessage(e, 'Failed to toggle HTTP/2')
+    await syncServerStatus(srv.id)
     setTimeout(() => {
       resyncError.value = ''
     }, 4000)
@@ -151,6 +165,15 @@ const form = reactive(defaultForm())
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 onMounted(fetchServers)
+watch(() => route.params.id, () => {
+  if (showWizard.value) closeWizard()
+  closeEdit()
+  tlsValidationServer.value = null
+  showDeleteConfirm.value = false
+  enrollmentJSON.value = ''
+  form.ssh_credentials = ''
+  resyncError.value = ''
+})
 onUnmounted(() => {
   streamToken++
   provisionAbort?.abort()
@@ -534,23 +557,47 @@ function formatUptime(seconds: number): string {
 
 <template>
   <div>
+    <RouterLink
+      v-if="isDetail"
+      :to="{ name: 'servers' }"
+      class="mb-4 inline-flex rounded text-sm text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      >← All servers</RouterLink
+    >
     <!-- Page header -->
     <div class="mb-6 flex items-center justify-between">
       <div>
-        <h2 class="text-xl font-semibold text-slate-800">Servers</h2>
-        <p class="mt-0.5 text-sm text-slate-500">Manage proxy servers — local and remote agents</p>
+        <h2 class="text-xl font-semibold text-slate-800">
+          {{ isDetail ? (selectedServer?.name ?? 'Server configuration') : 'Servers' }}
+        </h2>
+        <p class="mt-0.5 text-sm text-slate-500">
+          {{
+            isDetail
+              ? 'Server configuration and maintenance'
+              : 'Manage proxy servers — local and remote agents'
+          }}
+        </p>
       </div>
       <button
+        v-if="!isDetail"
         class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
         @click="openWizard"
       >
         + Add Server
       </button>
+      <button
+        v-else
+        type="button"
+        :disabled="loading"
+        class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+        @click="fetchServers"
+      >
+        Refresh
+      </button>
     </div>
 
     <div v-if="error" class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ error }}</div>
-    <div v-if="resyncError" class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-700">
-      Resync failed: {{ resyncError }}
+    <div v-if="resyncError" role="alert" class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-700">
+      {{ resyncError }}
     </div>
 
     <!-- Loading skeleton -->
@@ -559,7 +606,10 @@ function formatUptime(seconds: number): string {
     </div>
 
     <!-- Table -->
-    <div v-else class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div
+      v-else-if="!isDetail"
+      class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm"
+    >
       <table class="w-full text-left text-sm">
         <thead class="border-b border-slate-200 bg-slate-50">
           <tr>
@@ -577,7 +627,11 @@ function formatUptime(seconds: number): string {
         <tbody class="divide-y divide-slate-100">
           <tr v-for="srv in servers" :key="srv.id" class="transition-colors hover:bg-slate-50">
             <td class="px-4 py-3 font-medium text-slate-800">
-              {{ srv.name }}
+              <RouterLink
+                :to="{ name: 'server-detail', params: { id: srv.id } }"
+                class="rounded text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >{{ srv.name }}</RouterLink
+              >
               <span v-if="srv.is_local" class="ml-1.5 text-xs text-slate-400">(controller)</span>
               <div class="mt-0.5 font-mono text-xs font-normal text-slate-400">
                 {{ srv.hostname }}
@@ -596,15 +650,12 @@ function formatUptime(seconds: number): string {
               </span>
             </td>
             <td class="px-4 py-3">
-              <button
-                type="button"
-                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-opacity hover:opacity-80"
+              <span
+                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
                 :class="validatorSummary(srv).cls"
                 :title="validatorSummary(srv).title"
-                @click="openTLSValidation(srv)"
+                >{{ validatorSummary(srv).label }}</span
               >
-                {{ validatorSummary(srv).label }}
-              </button>
             </td>
             <td class="px-4 py-3 font-mono text-xs text-slate-500">
               {{ srv.caddy_version || '—' }}
@@ -619,7 +670,9 @@ function formatUptime(seconds: number): string {
             <td class="px-4 py-3 text-xs text-slate-500">
               <span :title="srv.is_local ? 'Controller uptime' : 'Agent uptime'">
                 {{ formatUptime(srv.uptime_seconds) }}
-                <span class="text-xs text-slate-400">{{ srv.is_local ? '(controller)' : '(agent)' }}</span>
+                <span class="text-xs text-slate-400">{{
+                  srv.is_local ? '(controller)' : '(agent)'
+                }}</span>
               </span>
             </td>
             <td class="px-4 py-3 text-xs text-slate-500">
@@ -630,85 +683,94 @@ function formatUptime(seconds: number): string {
             </td>
             <td class="px-4 py-3 text-right">
               <div class="flex items-center justify-end gap-1.5">
-                <!-- HTTP/2 toggle (server-wide; available for local too) -->
-                <button
-                  class="rounded px-2 py-1 text-xs font-medium transition-colors disabled:opacity-40"
-                  :class="
-                    srv.http2_enabled
-                      ? 'text-emerald-700 hover:bg-emerald-50'
-                      : 'text-slate-500 hover:bg-slate-100'
-                  "
-                  :disabled="http2TogglingId === srv.id"
-                  :title="
-                    srv.http2_enabled
-                      ? 'HTTP/2 enabled for this server — click to disable'
-                      : 'HTTP/2 disabled for this server — click to enable'
-                  "
-                  @click="toggleHTTP2(srv)"
+                <RouterLink
+                  :to="{ name: 'server-detail', params: { id: srv.id } }"
+                  :aria-label="`Configure ${srv.name}`"
+                  :title="`Configure ${srv.name}`"
+                  class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
-                  <span v-if="http2TogglingId === srv.id">HTTP/2…</span>
-                  <span v-else>HTTP/2: {{ srv.http2_enabled ? 'On' : 'Off' }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="rounded px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
-                  title="Configure self or remote ACME HTTP-01 validation"
-                  @click="openTLSValidation(srv)"
-                >
-                  TLS Validation
-                </button>
-
-                <button v-if="!srv.is_local" class="rounded px-2 py-1 text-xs text-indigo-600" @click="enroll(srv)">Rotate enrollment</button>
-                <!-- Re-sync -->
+                  <svg
+                    aria-hidden="true"
+                    class="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      d="M12 8a4 4 0 100 8 4 4 0 000-8zM9 3l-.5 2a8 8 0 00-2 1L4.5 5.5l-2 3.5L4 10.5a8 8 0 000 3L2.5 15l2 3.5 2-.5a8 8 0 002 1L9 21h4l.5-2a8 8 0 002-1l2 .5 2-3.5-1.5-1.5a8 8 0 000-3L19.5 9l-2-3.5-2 .5a8 8 0 00-2-1L13 3H9z"
+                    />
+                  </svg>
+                </RouterLink>
                 <button
                   v-if="!srv.is_local"
-                  class="rounded px-2 py-1 text-xs font-medium transition-colors"
-                  :class="
-                    resyncAcceptedId === srv.id
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : 'text-indigo-600 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40'
+                  type="button"
+                  :aria-label="`Re-sync ${srv.name}`"
+                  :title="
+                    !srv.online
+                      ? 'Agent must be online to resync'
+                      : resyncAcceptedId === srv.id
+                        ? 'Synchronization requested'
+                        : 'Re-sync configuration'
                   "
                   :disabled="!srv.online || resyncingId === srv.id"
-                  :title="
-                    srv.online ? 'Push current config to agent' : 'Agent must be online to resync'
-                  "
+                  class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
                   @click="doResync(srv)"
                 >
-                  <span v-if="resyncingId === srv.id">Syncing…</span>
-                  <span v-else-if="resyncAcceptedId === srv.id">✓ Sync requested</span>
-                  <span v-else>Re-sync</span>
-                </button>
-
-                <!-- Redeploy -->
-                <button
-                  v-if="!srv.is_local && srv.deployment_type !== 'manual'"
-                  class="rounded px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
-                  title="Re-run SSH provisioner"
-                  @click="openRedeploy(srv)"
-                >
-                  Redeploy
-                </button>
-
-                <button
-                  v-if="!srv.is_local"
-                  class="rounded px-2 py-1 text-xs text-slate-600 hover:bg-slate-100"
-                  @click="openEdit(srv)"
-                >
-                  Edit
-                </button>
-                <button
-                  v-if="!srv.is_local"
-                  class="rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50"
-                  @click="confirmDelete(srv.id)"
-                >
-                  Delete
+                  <svg
+                    aria-hidden="true"
+                    class="h-5 w-5"
+                    :class="{ 'animate-spin': resyncingId === srv.id }"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      :d="
+                        resyncAcceptedId === srv.id
+                          ? 'M5 12l4 4L19 6'
+                          : 'M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0112-2l2 3M4 16l2 3a7 7 0 0012-2'
+                      "
+                    />
+                  </svg>
                 </button>
               </div>
             </td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <ServerDetails
+      v-else-if="selectedServer"
+      :server="selectedServer"
+      :status="statusBadge(selectedServer)"
+      :validator="validatorSummary(selectedServer)"
+      :uptime="formatUptime(selectedServer.uptime_seconds)"
+      :http2-busy="http2TogglingId === selectedServer.id"
+      :resyncing="resyncingId === selectedServer.id"
+      :sync-accepted="resyncAcceptedId === selectedServer.id"
+      @edit="openEdit(selectedServer)"
+      @http2="toggleHTTP2(selectedServer)"
+      @validation="openTLSValidation(selectedServer)"
+      @sync="doResync(selectedServer)"
+      @enroll="enroll(selectedServer)"
+      @redeploy="openRedeploy(selectedServer)"
+      @remove="confirmDelete(selectedServer.id)"
+    />
+    <div
+      v-else-if="!error"
+      class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600"
+    >
+      Server not found. It may have been removed.
+      <RouterLink :to="{ name: 'servers' }" class="text-indigo-600 hover:underline"
+        >Return to servers</RouterLink
+      >
     </div>
 
     <!-- ── Add / Redeploy Wizard ─────────────────────────────────────────────── -->

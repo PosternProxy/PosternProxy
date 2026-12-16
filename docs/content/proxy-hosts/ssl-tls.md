@@ -81,8 +81,8 @@ leave the NTLM control off. IIS behavior of the NTLM control is not verified.
 ## HTTP/2
 
 HTTP/2 is enabled by default. It is a **server-wide** setting (the HTTPS listener
-serves all hosts), not a per-host option — toggle it per server on the **Servers**
-page. Turning it off restricts that server's HTTPS listener to HTTP/1.1. The
+serves all hosts), not a per-host option. Open **Servers**, click the server name
+or configure gear, and use the **HTTP/2** switch under **HTTP protocol**. Turning it off restricts that server's HTTPS listener to HTTP/1.1. The
 NTLM transport still uses HTTP/1.1 on its upstream connection.
 
 ## TLS Passthrough
@@ -98,4 +98,4 @@ For services that must handle TLS themselves (e.g. databases with mutual TLS, or
 | HSTS Enabled | Add `Strict-Transport-Security` header |
 | Include Subdomains | Add `includeSubDomains` to HSTS header |
 
-HTTP/2 is configured per server on the **Servers** page, not here.
+HTTP/2 is configured on each server’s configuration page, rather than the host SSL tab.

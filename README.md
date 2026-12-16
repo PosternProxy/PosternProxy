@@ -17,7 +17,8 @@ A self-hosted reverse proxy manager built on [Caddy](https://caddyserver.com). P
 - **Access lists** — IP allowlist/denylist per host
 - **Trusted proxies** — per-server visitor-IP trust under Security, with provider presets, dated snapshots and manual refresh
 - **Traffic forwarding** — raw TCP/UDP forwarding to any backend via Caddy Layer 4
-- **Multi-server** — manage remote servers via a lightweight agent connected over WebSocket
+- **Multi-server** — manage remote servers via a lightweight agent connected over WebSocket, with a dedicated configuration page for each server
+- **Error pages** — system-wide and host-specific 502/503 HTML, including optional 503 responses for disabled proxy hosts
 - **Management authentication** — local TOTP MFA, single-use recovery codes and OIDC SSO with explicit role mappings; local recovery login is retained
 - **Audit log** — recorded actions with actor and IP; host changes include safe before/after fields
 - **Config history** — roll back any proxy host to a previous configuration
