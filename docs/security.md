@@ -234,7 +234,7 @@ the ADR or code that implements it), and the residual risk.
 
 Proposed in ADR 0020; specified in
 `specs/security-events-and-access-logs.md`. Slices 1 (security events) and 2
-(access logs) are built and not yet released; adding a client to an access
+(access logs) are built and ship in v0.2.1-beta; adding a client to an access
 list from an event (slice 3) is not built.
 
 - **Threats:**

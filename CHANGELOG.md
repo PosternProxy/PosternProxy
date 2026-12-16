@@ -7,26 +7,28 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1-beta] 2026-12-15
+
+### Upgrade notes
+
+- Upgrade the controller and its agents together. An older agent stays connected
+  but cannot answer access-log requests.
+- Linux servers installed before v0.2.0-beta may lack the log folder
+  `/var/log/posternproxy-waf`. With a matching agent they keep applying
+  configuration, without these logs, until the folder is added. An agent from an
+  earlier release on such a server rejects the configuration instead. See
+  [Log folder on older Linux servers](https://docs.posternproxy.com/administration/upgrading/#log-folder-on-older-linux-servers).
+- Two database migrations, 015 and 016, run when the controller starts. Back up
+  first; an older controller must not be run against the upgraded database.
+
 ### Fixed
-- A server whose Caddy cannot write its log folder, such as one installed before
-  v0.2.0-beta, applies its configuration without those logs instead of rejecting
-  every change. Management pages name the logs that are off, and the upgrade
-  guide shows how to add the folder.
-- Log requests use separate bounded transport capacity and yield to queued
-  configuration; Access Logs shows request refusals and dropped responses.
-- Pending access-log work is canceled when an agent connection ends.
-- Agent log arrays are capped during decoding, preventing oversized reports
-  from allocating more records than the protocol permits before validation.
-- Certificate security events use fixed reasons and omit provider text and
-  issuer details, including records received from agents.
-- HTTPS browser verification waits for restored authentication before rotating
-  the session again, avoiding intermittent refresh failures during reload.
-- Access logs identify upstream 403 responses without labeling access-list
-  refusals as upstream responses. Security and access logs sanitize request
-  data before writing to disk, including long path segments; security logs
-  omit raw certificate error text.
-- Access-list and rate-limit security events remain visible when the host also
-  enables access logging.
+
+- A server whose Caddy cannot open one of its log files, including the WAF log
+  added in v0.2.0-beta, applies its configuration without that log instead of
+  rejecting every change. Management pages name the logs that are off, and
+  logging resumes by itself once the folder works.
+- A host or certificate that was just created could appear twice in its list
+  until the page was reloaded.
 
 ### Added
 
@@ -41,16 +43,20 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   reconnects within a minute are summarized into one event. Failed sign-ins,
   including wrong MFA codes and rejected OIDC sign-ins, name the account only
   when it exists, and never store the password. Paths are
-  stored without the query string, and segments that look like secrets are
-  redacted. An access-list refusal still returns an empty 403, including on
+  stored without the query string, and long or secret-looking path segments are
+  redacted; each server's Caddy removes both, along with request headers, before
+  it writes the security log. Certificate failures carry a fixed reason, never
+  the provider's text. An agent can report only the kinds of event its own Caddy
+  produces. An access-list refusal still returns an empty 403, including on
   hosts with a custom 403 error page. `GET /api/security-events` is admin only.
 - New **Access Logs** page under Security, for administrators. Proxy,
   redirect and parked hosts can each keep an access log ("Keep an access log
   for this host", off by default); a host with logging off changes nothing in
   the generated configuration. Rows hold time, host, method, path without
   query string, status, duration, size and the trusted client address, and
-  nothing else. Logs stay on the server that handled the traffic: the
-  controller's own server reads its file and a remote server answers over its
+  nothing else, except that a 403 sent by the upstream is marked as such. Path
+  segments of 20 characters or more are redacted before a row is written.
+  Logs stay on the server that handled the traffic: the controller's own server reads its file and a remote server answers over its
   agent connection, with paging back through rolled files and a live tail
   that checks every two seconds and stops after 10 minutes. An offline,
   busy or older agent is shown as such, never with stale rows. Each server
@@ -59,8 +65,10 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   written; the masking state is shown on the Access Logs and Security Events
   pages, and security events keep full addresses. TLS-passthrough and stream
   hosts have no access log. The access-log routes are admin only and read
-  only. Agents from earlier releases keep working; their servers show
-  "Update this server's agent to view access logs".
+  only. The server of an agent from an earlier release shows
+  "Update this server's agent to view access logs". Configuration always takes
+  priority over log requests, and the page shows requests that were refused or
+  dropped under load.
 
 ## [0.2.0-beta] 2026-12-14
 
@@ -616,7 +624,8 @@ See the [beta upgrade and recovery guide](https://docs.posternproxy.com/administ
 - Commercial licensing docs updated with real contact email.
 - Install script post-install message now correctly directs users to service logs for the generated password.
 
-[Unreleased]: https://github.com/PosternProxy/PosternProxy/compare/v0.2.0-beta...master
+[Unreleased]: https://github.com/PosternProxy/PosternProxy/compare/v0.2.1-beta...master
+[0.2.1-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.2.1-beta
 [0.2.0-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.2.0-beta
 [0.1.5-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.1.5-beta
 [0.1.3-beta]: https://github.com/PosternProxy/PosternProxy/releases/tag/v0.1.3-beta

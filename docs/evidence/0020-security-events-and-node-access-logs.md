@@ -186,3 +186,17 @@
   I9 code and test changes: 522 tests, 517 passed, 0 failed, 5 skipped;
   frontend type-check, lint, build and audit passed. No affected Go
   vulnerabilities or secret-scan findings.
+
+## 2026-12-15: merged for v0.2.1-beta
+
+- **Revision:** merged to master as `64d16c6`, identical to branch head `9dee48f`.
+  CI passed on the pull request, including the pinned-Caddy job on Linux.
+- **Tests:** `go run ./scripts/check`: 560 tests, 555 passed, 0 failed, 5 skipped.
+  Browser suite: 72 passed.
+- **Soak:** 1800 seconds on `b162b84`, the final code, and 3600 seconds on
+  `4bb7dbb`, both passed with logging on. Details, the second fresh-context review
+  and the soak handle-check change are in
+  [release readiness](../specs/security-events-release-readiness.md).
+- **Added after the first I9 record:** limits on what an agent may report, live
+  tail across a log roll, and applying configuration when a log cannot be opened
+  ([spec](../specs/unwritable-log-directory.md)).

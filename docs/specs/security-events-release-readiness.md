@@ -1,7 +1,8 @@
 # Security events and access logs: release readiness
 
 - **Date:** 2026-12-15.
-- **Status:** in progress, authorized by the owner for release preparation.
+- **Status:** complete; merged to master as `64d16c6` on 2026-12-15 for
+  v0.2.1-beta.
 - **Branch:** `feature/security-events-and-access-logs`.
 - **Scope:** slices 1 and 2, including the existing I9 review changes.
 - **Decision:** ADR 0020 accepted by the owner; retain its priority, loss

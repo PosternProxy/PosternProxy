@@ -7,8 +7,7 @@
   1, 3, 4, 5 and 6. Dependent work waits for the owner to resolve it.
 - **Criteria covered:** AC 1–10, AC 21 for event queries, AC 23 for event
   fields, and AC 24–25 for security events.
-- **Status:** Built, not merged: held until slice 2 ships with it (owner,
-  2026-12-14). Evidence:
+- **Status:** Built; merged with slice 2 on 2026-12-15 for v0.2.1-beta. Evidence:
   [../evidence/0020-security-events-and-node-access-logs.md](../evidence/0020-security-events-and-node-access-logs.md).
 
 ## Approach
