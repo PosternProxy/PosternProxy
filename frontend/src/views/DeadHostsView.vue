@@ -17,6 +17,8 @@ import { useServerContext } from '@/stores/serverContext'
 import TLSStatusBadge from '@/components/TLSStatusBadge.vue'
 import { useTLSStatus } from '@/composables/useTLSStatus'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
+import AccessLogLink from '@/components/AccessLogLink.vue'
+import AccessLogToggle from '@/components/AccessLogToggle.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
 const certificates = ref<Certificate[]>([])
@@ -110,6 +112,7 @@ const defaultForm = () => ({
   status_code: 404 as 200 | 404 | 410 | 502 | 503,
   custom_body: '',
   useCustomBody: false,
+  access_log_enabled: false,
 })
 const form = reactive(defaultForm())
 
@@ -153,6 +156,7 @@ function openEdit(host: DeadHost) {
     status_code: host.status_code ?? 404,
     custom_body: host.custom_body ?? '',
     useCustomBody: host.status_code === 200 || !!host.custom_body,
+    access_log_enabled: host.access_log_enabled ?? false,
   })
   baseOpenEdit(host)
 }
@@ -185,6 +189,7 @@ async function saveForm() {
       server_id: form.server_id || 1,
       status_code: form.status_code,
       custom_body: form.useCustomBody ? form.custom_body : '',
+      access_log_enabled: form.access_log_enabled,
     }
     if (modalMode.value === 'create') {
       appendItem(await createDeadHost(payload))
@@ -315,6 +320,7 @@ function statusBadgeClass(code: number): string {
             </td>
             <td class="px-4 py-3 text-right">
               <div class="flex items-center justify-end gap-2">
+                <AccessLogLink kind="dead_host" :host-id="host.id" />
                 <button
                   class="rounded px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50"
                   @click="openEdit(host)"
@@ -474,6 +480,7 @@ function statusBadgeClass(code: number): string {
                 />
               </div>
             </div>
+            <AccessLogToggle v-model="form.access_log_enabled" />
           </div>
           <div class="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
             <button

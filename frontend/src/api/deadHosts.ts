@@ -10,6 +10,7 @@ export interface CreateDeadHostInput {
   server_id?: number
   status_code?: 200 | 404 | 410 | 502 | 503
   custom_body?: string
+  access_log_enabled?: boolean
 }
 
 const api = createResourceClient<DeadHost, CreateDeadHostInput>('/dead-hosts')

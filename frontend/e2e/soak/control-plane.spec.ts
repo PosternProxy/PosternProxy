@@ -5,10 +5,11 @@ import { ADMIN, apiHeaders, login } from '../helpers'
 import { observerJSON, observerRefreshes } from './observer'
 import { absoluteBudgets, budgetViolations, resourceGrowth, slopeBudgets, type Sample } from './resources'
 import { controllerResources, createTarget, restartController } from './target'
+import { openTail } from './access-log'
 
 type Target = Awaited<ReturnType<typeof createTarget>>
 type Headers = Record<string, string>
-type Host = { id: number; domain_names: string[]; forward_port: number; enabled: boolean; server_id: number }
+type Host = { id: number; domain_names: string[]; forward_port: number; enabled: boolean; server_id: number; access_log_enabled: boolean }
 type State = { server_id: number; status: string; desired_revision: number; applied_revision: number }
 const agentCount = 4
 const accessTokenSeconds = 120
@@ -76,6 +77,7 @@ async function create(page: Page, domain: string) {
   await page.getByPlaceholder('192.168.1.10').fill('127.0.0.1')
   await page.getByPlaceholder('80').fill('8080')
   await page.getByRole('button', { name: /^HTTP Only/ }).click()
+  await page.getByLabel('Keep an access log for this host').check()
   await save(page, 'Create')
   await expect(hostRow(page, domain)).toBeVisible()
 }
@@ -174,11 +176,11 @@ async function controllerOutage(page: Page, context: BrowserContext, headers: He
 async function cycle(page: Page, context: BrowserContext, headers: Headers, target: Target, index: number) {
   const domain = `cycle${index}.${target.serverName}.soak.test`
   await create(page, domain)
-  expect(await hostFor(context, headers, domain)).toMatchObject({ server_id: target.serverID, enabled: true, forward_port: 8080 })
+  expect(await hostFor(context, headers, domain)).toMatchObject({ server_id: target.serverID, enabled: true, forward_port: 8080, access_log_enabled: true })
   await converged(context, headers, target)
   receivedHost(target, domain, 8080)
   await edit(page, domain, 8081)
-  expect((await hostFor(context, headers, domain))?.forward_port).toBe(8081)
+  expect(await hostFor(context, headers, domain)).toMatchObject({ forward_port: 8081, access_log_enabled: true })
   await converged(context, headers, target)
   receivedHost(target, domain, 8081)
   if (exercisesFailure(index)) {
@@ -232,6 +234,7 @@ test('sustained UI configuration lifecycle converges without resource growth', a
   let inOutage = false
   let expiryRefreshes = 0
   let observer: BrowserContext | undefined
+  let tail: Awaited<ReturnType<typeof openTail>> | undefined
   let refreshes = 0
   let authenticationChallenges = 0
   let monitorAuthentication = false
@@ -243,6 +246,7 @@ test('sustained UI configuration lifecycle converges without resource growth', a
     observerRefreshes: observer ? observerRefreshes(observer) : 0,
     authenticationChallenges, unresolvedAuthentication: [...unresolvedAuthentication],
     browserErrors, httpFailures, transportFailures, absoluteBudgets, slopeBudgets,
+    accessLog: { tail: tail?.stats, linesWritten: targets.map((target) => target.accessLines()) },
     growth: resourceGrowth(samples), samples,
   }, null, 2))
   page.on('pageerror', () => browserErrors.push('uncaught browser exception'))
@@ -286,6 +290,10 @@ test('sustained UI configuration lifecycle converges without resource growth', a
       targets.push(target)
       await reconnected(observer, headers, target, 8100)
     }
+    // Live tail stays open on the first agent for the whole run, alongside
+    // every configuration change and churn below (AC 17).
+    tail = await openTail(browser, String(testInfo.project.use.baseURL), targets[0]!.serverID, () => inOutage)
+    await tail.keep()
     await page.reload()
     await page.getByRole('link', { name: 'Proxy Hosts', exact: true }).click()
     monitorTransport = true
@@ -323,6 +331,10 @@ test('sustained UI configuration lifecycle converges without resource growth', a
       expect(browserErrors).toEqual([])
       expect(httpFailures).toEqual([])
       expect(transportFailures).toEqual([])
+      expect(tail.stats.browserErrors).toBe(0)
+      expect(tail.stats.httpFailures).toEqual([])
+      expect(tail.stats.transportFailures).toBe(0)
+      await tail.keep()
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, 30_000 - (performance.now() - cycleStarted))))
       if (completed >= 3 && (!restartCycle || completed >= restartCycle + 3)) samples.push(await sample(cdp, completed, started))
       console.info(`Soak cycle ${completed} settled after ${Math.round((performance.now() - started) / 1000)} seconds`)
@@ -331,6 +343,8 @@ test('sustained UI configuration lifecycle converges without resource growth', a
     }
     expect(outage?.finishedSeconds, 'the run included a controller restart').toBeGreaterThan(0)
     expect(samples.length).toBeGreaterThanOrEqual(3)
+    expect(tail.stats.states.ok ?? 0, 'live tail answered').toBeGreaterThan(0)
+    expect(tail.stats.freshRows, 'live tail showed new rows').toBeGreaterThan(0)
     expect(budgetViolations(resourceGrowth(samples))).toEqual([])
     const elapsed = (performance.now() - started) / 1000
     if (elapsed > 2 * accessTokenSeconds) expect(expiryRefreshes, 'the page refreshed an expired token').toBeGreaterThan(0)
@@ -343,6 +357,9 @@ test('sustained UI configuration lifecycle converges without resource growth', a
     failure = null
   } finally {
     let cleanupError: unknown
+    // Close the tail first: it would otherwise poll a server being deleted.
+    try { await tail?.close() }
+    catch (error) { cleanupError ??= error }
     for (const target of targets) {
       try { await target.close() }
       catch (error) { cleanupError ??= error }

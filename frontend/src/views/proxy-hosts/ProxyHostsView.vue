@@ -21,6 +21,7 @@ import { useResourceList } from '@/composables/useResourceList'
 import ProxyHostFormModal from './ProxyHostFormModal.vue'
 import DisableProxyHostDialog from './DisableProxyHostDialog.vue'
 import { errorMessage } from '@/utils/errors'
+import AccessLogLink from '@/components/AccessLogLink.vue'
 
 const serverStore = useServerStore()
 const ctx = useServerContext()
@@ -439,6 +440,7 @@ function openHistory(host: ProxyHost) {
                     />
                   </svg>
                 </button>
+                <AccessLogLink kind="proxy_host" :host-id="host.id" :available="!host.tls_passthrough" />
                 <button
                   class="rounded px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50"
                   @click="openEdit(host)"

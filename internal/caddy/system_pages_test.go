@@ -97,3 +97,29 @@ func TestErrorPagePrecedence(t *testing.T) {
 		})
 	}
 }
+
+func TestDisabled503HostKeepsItsLogs(t *testing.T) {
+	for _, tc := range []struct {
+		name                                string
+		enabled, response503, passthrough   bool
+		wantLogged, wantCertificateAttempts bool
+	}{
+		{name: "enabled", enabled: true, wantLogged: true, wantCertificateAttempts: true},
+		{name: "disabled with 503", response503: true, wantLogged: true, wantCertificateAttempts: true},
+		{name: "removed"},
+		{name: "passthrough", enabled: true, passthrough: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testProxyHost("disabled.example.com")
+			h.Enabled, h.Disabled503, h.TLSPassthrough = tc.enabled, tc.response503, tc.passthrough
+			h.SSLForced, h.CertificateID, h.AccessLogEnabled = true, nil, true
+			in := &BuildInput{ProxyHosts: []models.ProxyHost{h}}
+			if got := len(accessLogHosts(in)) == 1; got != tc.wantLogged {
+				t.Errorf("access log mapped = %v, want %v", got, tc.wantLogged)
+			}
+			if got := managesOwnCertificates(in); got != tc.wantCertificateAttempts {
+				t.Errorf("certificate attempts logged = %v, want %v", got, tc.wantCertificateAttempts)
+			}
+		})
+	}
+}

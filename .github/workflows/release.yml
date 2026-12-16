@@ -102,7 +102,9 @@ jobs:
         env:
           POSTERNPROXY_TEST_CADDY: ${{ github.workspace }}/caddy
           POSTERNPROXY_TEST_AGENT: ${{ github.workspace }}/posternproxy-agent
-        run: go test -tags=integration -count=1 ./internal/caddy ./internal/services
+        # The packages each start Caddy on free local ports. On Linux, Caddy lets
+        # two processes share a port, so run one package at a time.
+        run: go test -p 1 -tags=integration -count=1 ./internal/caddy ./internal/services
       - name: Qualify native controller and agent services
         run: |
           private_log="$RUNNER_TEMP/posternproxy-install.log"

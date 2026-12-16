@@ -10,6 +10,7 @@ import { watch } from 'vue'
 import type { ProxyHost, AccessList, Certificate } from '@/types'
 import { provideProxyHostForm } from './form/useProxyHostForm'
 import DetailsTab from './form/tabs/DetailsTab.vue'
+import AccessLogToggle from '@/components/AccessLogToggle.vue'
 import UpstreamsTab from './form/tabs/UpstreamsTab.vue'
 import LocationsTab from './form/tabs/LocationsTab.vue'
 import SslTab from './form/tabs/SslTab.vue'
@@ -246,6 +247,11 @@ function showAdvancedMode() {
                   </option>
                 </select>
               </div>
+
+              <AccessLogToggle
+                v-if="!f.form.tls_passthrough"
+                v-model="f.form.access_log_enabled"
+              />
 
               <!-- Advanced toggle -->
               <button

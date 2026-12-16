@@ -15,7 +15,10 @@ test('HTTPS on a non-localhost origin preserves secure sessions and enforces CSR
   expect(csrf?.httpOnly).toBe(false)
   expect(csrf?.sameSite).toBe('Strict')
   expect(await page.evaluate(() => document.cookie.includes('refresh_token='))).toBe(false)
-  await page.reload()
+  await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/me' && response.status() === 200),
+    page.reload(),
+  ])
   await expect(page).toHaveURL(/\/dashboard$/)
   const outcomes = await page.evaluate(async () => {
     const response = await fetch('/api/auth/refresh', { method: 'POST' })

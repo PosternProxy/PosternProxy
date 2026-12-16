@@ -37,6 +37,8 @@ type HTTPServer struct {
 	// Protocols restricts the protocols the server offers, e.g. ["h1"] to disable
 	// HTTP/2 and HTTP/3. Omitted = Caddy default (h1, h2, h3).
 	Protocols []string `json:"protocols,omitempty"`
+	// Logs maps hosts that opted in to the access logger; nil when none did.
+	Logs *ServerLogs `json:"logs,omitempty"`
 }
 
 type TrustedProxySource struct {
@@ -127,6 +129,10 @@ type Handler struct {
 	// Common
 	Handler string `json:"handler"`
 
+	// log_append
+	Key   string `json:"key,omitempty"`
+	Value string `json:"value,omitempty"`
+
 	// subroute
 	Routes []*Route `json:"routes,omitempty"`
 
@@ -143,6 +149,10 @@ type Handler struct {
 
 	// reverse_proxy load balancing
 	LoadBalancing *LoadBalancing `json:"load_balancing,omitempty"`
+
+	// error: Error is the message Caddy logs and exposes as
+	// {http.error.message}; StatusCode is the response status.
+	Error string `json:"error,omitempty"`
 
 	// rate_limit (github.com/mholt/caddy-ratelimit)
 	RateLimits map[string]*RateLimitZone `json:"rate_limits,omitempty"`

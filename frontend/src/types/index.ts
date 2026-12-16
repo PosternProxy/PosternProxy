@@ -79,6 +79,8 @@ export interface ProxyHost {
   // Coraza WAF. Older records omit these and mean disabled, detection mode.
   waf_enabled: boolean
   waf_mode: 'detection' | 'blocking'
+  // Access log for this host; older records omit it and mean off.
+  access_log_enabled: boolean
   // Custom error pages: map of status code string → HTML body string
   // e.g. { "404": "<html>...</html>", "502": "<html>...</html>" }
   error_pages: Record<string, string>
@@ -188,6 +190,7 @@ export interface RedirectionHost {
   forward_path: string
   preserve_path: boolean
   status_code: 301 | 302 | 307 | 308
+  access_log_enabled: boolean
   enabled: boolean
   created_at: string
   updated_at: string
@@ -217,6 +220,7 @@ export interface DeadHost {
   domain_names: string[]
   status_code: 200 | 404 | 410 | 502 | 503
   custom_body: string
+  access_log_enabled: boolean
   enabled: boolean
   created_at: string
   updated_at: string

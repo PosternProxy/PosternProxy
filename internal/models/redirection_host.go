@@ -18,6 +18,7 @@ type RedirectionHost struct {
 	AccessListID      *int64          `json:"access_list_id"`
 	AdvancedConfig    string          `json:"advanced_config"`
 	Enabled           bool            `json:"enabled"`
+	AccessLogEnabled  bool            `json:"access_log_enabled"`
 	CaddyID           string          `json:"caddy_id,omitempty"`
 	CreatedAt         string          `json:"created_at"`
 	UpdatedAt         string          `json:"updated_at"`

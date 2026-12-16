@@ -18,6 +18,7 @@ import {
 import { getCookie } from '@/api/client'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
 import ServerTLSValidationModal from '@/components/ServerTLSValidationModal.vue'
+import AccessLogSettingsModal from '@/components/AccessLogSettingsModal.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -89,6 +90,7 @@ const http2TogglingId = ref<number | null>(null)
 
 // TLS validation modal state
 const tlsValidationServer = ref<Server | null>(null)
+const accessLogServer = ref<Server | null>(null)
 
 function openTLSValidation(srv: Server) {
   tlsValidationServer.value = srv
@@ -169,6 +171,7 @@ watch(() => route.params.id, () => {
   if (showWizard.value) closeWizard()
   closeEdit()
   tlsValidationServer.value = null
+  accessLogServer.value = null
   showDeleteConfirm.value = false
   enrollmentJSON.value = ''
   form.ssh_credentials = ''
@@ -758,6 +761,7 @@ function formatUptime(seconds: number): string {
       @edit="openEdit(selectedServer)"
       @http2="toggleHTTP2(selectedServer)"
       @validation="openTLSValidation(selectedServer)"
+      @access-log="accessLogServer = selectedServer"
       @sync="doResync(selectedServer)"
       @enroll="enroll(selectedServer)"
       @redeploy="openRedeploy(selectedServer)"
@@ -1192,6 +1196,8 @@ function formatUptime(seconds: number): string {
         <button class="rounded bg-indigo-600 px-4 py-2 text-white" @click="enrollmentJSON = ''">Close</button>
       </div>
     </div>
+
+    <AccessLogSettingsModal :server="accessLogServer" @close="accessLogServer = null" />
 
     <ServerTLSValidationModal
       :server="tlsValidationServer"

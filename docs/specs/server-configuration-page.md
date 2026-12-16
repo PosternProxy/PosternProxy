@@ -1,6 +1,6 @@
 # Server configuration page
 
-- **Status:** Built locally; full gate blocked by the existing historical scanner finding
+- **Status:** Built and merged with v0.2.1-beta locally; full gate passes
 - **Requested by:** Michael: replace the crowded server-row text actions with icons and/or a server configuration page.
 - **Scope:** Frontend navigation and layout; existing server APIs, permissions, provisioning and outbound agent delivery remain unchanged.
 - **Context:** Server version visibility and remote/local status parity specs; ADRs 0004, 0008 and 0018.
@@ -39,5 +39,8 @@ No backend, authentication, licensing or agent-protocol changes. Keep existing w
   [disabled-host-503.md](disabled-host-503.md). No scanner allowances were changed.
 - `go run ./scripts/check -frontend`: type-check, lint, production build and
   dependency audit passed, with zero reported dependency vulnerabilities.
+- Merged with v0.2.1-beta: **Access log settings** moved from the server row to
+  its own section of the configuration page, for local and remote servers.
+  After the merge `go run ./scripts/check` passed in full and all 76 browser tests passed.
 - `git diff --check` passed. No deployment or real infrastructure change is part
   of this work.

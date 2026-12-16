@@ -35,6 +35,8 @@ type CreateDeadHostInput struct {
 	DomainNames   json.RawMessage `json:"domain_names"`
 	StatusCode    int             `json:"status_code"`
 	CustomBody    string          `json:"custom_body"`
+	// AccessLogEnabled writes this host's requests to its server's access log.
+	AccessLogEnabled bool `json:"access_log_enabled"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -42,7 +44,7 @@ type CreateDeadHostInput struct {
 // List returns all dead hosts ordered by ID.
 func (s *DeadHostService) List(ctx context.Context) ([]models.DeadHost, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, enabled, caddy_id, created_at, updated_at
+		SELECT id, server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, enabled, caddy_id, access_log_enabled, created_at, updated_at
 		FROM dead_hosts ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -54,7 +56,7 @@ func (s *DeadHostService) List(ctx context.Context) ([]models.DeadHost, error) {
 // ListByServer returns dead hosts for a specific server, ordered by ID.
 func (s *DeadHostService) ListByServer(ctx context.Context, serverID int64) ([]models.DeadHost, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, enabled, caddy_id, created_at, updated_at
+		SELECT id, server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, enabled, caddy_id, access_log_enabled, created_at, updated_at
 		FROM dead_hosts WHERE server_id = ? ORDER BY id`, serverID)
 	if err != nil {
 		return nil, err
@@ -66,7 +68,7 @@ func (s *DeadHostService) ListByServer(ctx context.Context, serverID int64) ([]m
 // GetByID returns the dead host with the given ID, or nil if not found.
 func (s *DeadHostService) GetByID(ctx context.Context, id int64) (*models.DeadHost, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, enabled, caddy_id, created_at, updated_at
+		SELECT id, server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, enabled, caddy_id, access_log_enabled, created_at, updated_at
 		FROM dead_hosts WHERE id = ?`, id)
 	h, err := scanDeadHostRow(row)
 	if err == sql.ErrNoRows {
@@ -97,9 +99,9 @@ func (s *DeadHostService) Create(ctx context.Context, callerID *int64, input Cre
 	defer tx.Rollback()
 
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO dead_hosts (server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only)
-		VALUES (?,?,?,?,?,?,?)`,
-		input.ServerID, string(input.DomainNames), input.StatusCode, input.CustomBody, input.CertificateID, input.AccessListID, boolToInt(input.HTTPOnly),
+		INSERT INTO dead_hosts (server_id, domain_names, status_code, custom_body, certificate_id, access_list_id, http_only, access_log_enabled)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		input.ServerID, string(input.DomainNames), input.StatusCode, input.CustomBody, input.CertificateID, input.AccessListID, boolToInt(input.HTTPOnly), boolToInt(input.AccessLogEnabled),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert dead host: %w", err)
@@ -141,9 +143,9 @@ func (s *DeadHostService) Update(ctx context.Context, callerID *int64, id int64,
 		input.ServerID = existing.ServerID
 	}
 	_, err = s.db.ExecContext(ctx, `
-		UPDATE dead_hosts SET server_id=?, domain_names=?, status_code=?, custom_body=?, certificate_id=?,access_list_id=?, http_only=?, updated_at=datetime('now')
+		UPDATE dead_hosts SET server_id=?, domain_names=?, status_code=?, custom_body=?, certificate_id=?,access_list_id=?, http_only=?, access_log_enabled=?, updated_at=datetime('now')
 		WHERE id=?`,
-		input.ServerID, string(input.DomainNames), input.StatusCode, input.CustomBody, input.CertificateID, input.AccessListID, boolToInt(input.HTTPOnly), id,
+		input.ServerID, string(input.DomainNames), input.StatusCode, input.CustomBody, input.CertificateID, input.AccessListID, boolToInt(input.HTTPOnly), boolToInt(input.AccessLogEnabled), id,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("update dead host: %w", err)
@@ -215,10 +217,10 @@ func scanDeadHosts(rows *sql.Rows) ([]models.DeadHost, error) {
 
 func scanDeadHostRow(row scanner) (*models.DeadHost, error) {
 	var h models.DeadHost
-	var enabled, httpOnly int
+	var enabled, httpOnly, accessLog int
 	var domainNames string
 	err := row.Scan(
-		&h.ID, &h.ServerID, &domainNames, &h.StatusCode, &h.CustomBody, &h.CertificateID, &h.AccessListID, &httpOnly, &enabled, &h.CaddyID, &h.CreatedAt, &h.UpdatedAt,
+		&h.ID, &h.ServerID, &domainNames, &h.StatusCode, &h.CustomBody, &h.CertificateID, &h.AccessListID, &httpOnly, &enabled, &h.CaddyID, &accessLog, &h.CreatedAt, &h.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -226,5 +228,6 @@ func scanDeadHostRow(row scanner) (*models.DeadHost, error) {
 	h.DomainNames = json.RawMessage(domainNames)
 	h.Enabled = enabled == 1
 	h.HTTPOnly = httpOnly == 1
+	h.AccessLogEnabled = accessLog == 1
 	return &h, nil
 }

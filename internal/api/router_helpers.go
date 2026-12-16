@@ -22,8 +22,12 @@ type hostRoutes interface {
 
 // mountHostRoutes attaches the standard host endpoints under prefix.
 // Read endpoints are open to any authenticated user; mutations require admin.
-func mountHostRoutes(r chi.Router, prefix string, h hostRoutes) {
+// accessLogs, when not nil, serves the host's access log (admin only).
+func mountHostRoutes(r chi.Router, prefix string, h hostRoutes, accessLogs http.HandlerFunc) {
 	r.Route(prefix, func(r chi.Router) {
+		if accessLogs != nil {
+			r.With(auth.RequireAdmin).Get("/{id}/access-logs", accessLogs)
+		}
 		r.Get("/", h.List)
 		r.Get("/{id}", h.Get)
 		r.With(auth.RequireAdmin).Post("/", h.Create)

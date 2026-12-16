@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccessLogToggle from '@/components/AccessLogToggle.vue'
 import { useProxyHostForm } from '../useProxyHostForm'
 
 const { form, addDomain, removeDomain, domainKeydown } = useProxyHostForm()
@@ -67,5 +68,7 @@ const { form, addDomain, removeDomain, domainKeydown } = useProxyHostForm()
         />
       </div>
     </div>
+
+    <AccessLogToggle v-if="!form.tls_passthrough" v-model="form.access_log_enabled" />
   </div>
 </template>

@@ -97,7 +97,7 @@ is checked independently through the configured Caddy admin API.
 
 Click a server name or its **Configure** gear icon to open its configuration page.
 The page shows runtime versions, connection status, uptime and routes, followed by
-HTTP/2 and TLS validation settings. Remote servers also have connection settings,
+HTTP/2, TLS validation and access log settings. Remote servers also have connection settings,
 configuration re-sync, enrollment rotation and removal controls. SSH-managed
 servers offer **Redeploy**; manually enrolled agents do not. Local servers only
 show settings relevant to the controller.

@@ -15,6 +15,7 @@ defineEmits<{
   edit: []
   http2: []
   validation: []
+  accessLog: []
   sync: []
   enroll: []
   redeploy: []
@@ -115,6 +116,23 @@ defineEmits<{
           @click="$emit('validation')"
         >
           TLS Validation
+        </button>
+      </section>
+
+      <section
+        aria-labelledby="server-access-log"
+        class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+      >
+        <h3 id="server-access-log" class="font-semibold text-slate-800">Access log</h3>
+        <p class="mb-4 mt-2 text-sm text-slate-500">
+          Set size and age limits and client address masking for this server's access log.
+        </p>
+        <button
+          type="button"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-indigo-600 hover:bg-indigo-50"
+          @click="$emit('accessLog')"
+        >
+          Access log settings
         </button>
       </section>
     </div>

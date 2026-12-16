@@ -12,6 +12,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/rs/zerolog/log"
 )
 
 // SetChallengeProvider registers a callback supplying active transient HTTP-01
@@ -56,7 +57,7 @@ func collectRemoteManagedDomains(input *caddy.BuildInput) map[string]bool {
 		}
 	}
 	for _, h := range input.ProxyHosts {
-		if (h.Enabled || h.Disabled503) && !h.HTTPOnly && !h.TLSPassthrough && h.SSLForced && h.CertificateID == nil {
+		if h.ServesHTTP() && !h.HTTPOnly && h.SSLForced && h.CertificateID == nil {
 			add(h.DomainNames)
 		}
 	}
@@ -226,8 +227,12 @@ func (s *CaddySyncService) applyLocalServer(ctx context.Context, serverID, revis
 	if err != nil {
 		return fmt.Errorf("build caddy config: %w", err)
 	}
-	if err := s.caddy.LoadContext(ctx, cfg); err != nil {
+	logsOff, err := s.caddy.LoadWithoutUnwritableLogs(ctx, cfg)
+	if err != nil {
 		return fmt.Errorf("push caddy config: %w", err)
+	}
+	if len(logsOff) > 0 {
+		log.Warn().Strs("logs", logsOff).Msg("Caddy cannot open these log files; configuration applied without them")
 	}
 	if s.certRuntimeDir != "" {
 		if err := certstore.PruneRuntime(s.certRuntimeDir, keep); err != nil {
@@ -251,7 +256,7 @@ func (s *CaddySyncService) applyLocalServer(ctx context.Context, serverID, revis
 			return fmt.Errorf("retire legacy plaintext sources: %w", err)
 		}
 	}
-	return s.applied(ctx, serverID, revision)
+	return s.applied(ctx, serverID, revision, logsOff)
 }
 
 func selectRequiredCertificates(

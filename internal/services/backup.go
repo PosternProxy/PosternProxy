@@ -69,13 +69,14 @@ var tableColumns = map[string]map[string]bool{
 		// misc feature columns
 		"tls_passthrough", "error_pages", "disabled_503", "custom_headers",
 		"extra_upstreams", "lb_policy", "http_only", "ntlm_enabled", "waf_enabled", "waf_mode",
+		"access_log_enabled",
 		"created_at", "updated_at",
 	),
 	"redirection_hosts": strset(
 		"id", "server_id", "domain_names", "forward_scheme", "forward_domain_name",
 		"forward_path", "preserve_path", "status_code", "certificate_id",
 		"ssl_forced", "hsts_enabled", "access_list_id", "advanced_config",
-		"enabled", "caddy_id", "created_at", "updated_at",
+		"enabled", "caddy_id", "access_log_enabled", "created_at", "updated_at",
 	),
 	"stream_hosts": strset(
 		"id", "server_id", "incoming_port", "forward_host", "forward_port",
@@ -85,7 +86,7 @@ var tableColumns = map[string]map[string]bool{
 	"dead_hosts": strset(
 		"id", "server_id", "domain_names", "certificate_id", "ssl_forced",
 		"access_list_id", "advanced_config", "enabled", "caddy_id",
-		"status_code", "custom_body", "http_only", "created_at", "updated_at",
+		"status_code", "custom_body", "http_only", "access_log_enabled", "created_at", "updated_at",
 	),
 	"settings": strset("key", "value"),
 }
@@ -288,6 +289,9 @@ func replaceBackupTables(ctx context.Context, tx *sql.Tx, payload *BackupPayload
 		if err := prepareBackupProxyHostRow(row); err != nil {
 			return 0, err
 		}
+	}
+	if err := prepareBackupAccessLog(payload.Tables); err != nil {
+		return 0, err
 	}
 	// Clear existing data in reverse FK order.
 	clearOrder := []string{

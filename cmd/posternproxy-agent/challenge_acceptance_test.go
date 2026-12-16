@@ -5,9 +5,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +95,13 @@ func TestRemoteValidatorAnswersChallengeThroughCaddy(t *testing.T) {
 	expect := func(when string, wantStatus int, wantBody string) {
 		t.Helper()
 		status, body, err := fetch()
+		// Caddy reports a change as applied just before its old server stops, so
+		// for a moment the old server can drop a request or still answer it. The
+		// change must be visible within a few attempts.
+		for attempt := 1; (err != nil || status != wantStatus || body != wantBody) && attempt < 5; attempt++ {
+			time.Sleep(20 * time.Millisecond)
+			status, body, err = fetch()
+		}
 		if err != nil || status != wantStatus || body != wantBody {
 			t.Fatalf("%s: got %d %q err=%v, want %d %q", when, status, body, err, wantStatus, wantBody)
 		}
@@ -111,7 +120,15 @@ func TestRemoteValidatorAnswersChallengeThroughCaddy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := a.handleACMEChallenge(payload); err != nil {
+		// The admin API can drop a request around a reload too. Both actions are
+		// safe to repeat, and only a dropped connection is.
+		err = a.handleACMEChallenge(payload)
+		var dropped *url.Error
+		for attempt := 1; errors.As(err, &dropped) && attempt < 5; attempt++ {
+			time.Sleep(20 * time.Millisecond)
+			err = a.handleACMEChallenge(payload)
+		}
+		if err != nil {
 			t.Fatalf("%s: %v", action, err)
 		}
 	}

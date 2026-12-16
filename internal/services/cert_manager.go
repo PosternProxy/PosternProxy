@@ -54,6 +54,7 @@ type CertManagerService struct {
 	retryBackoff time.Duration
 	pruneGrace   time.Duration
 	now          func() time.Time
+	security     SecurityEventRecorder
 
 	challengesMu     sync.RWMutex
 	activeChallenges map[int64]map[string]caddy.ACMEChallenge
@@ -670,31 +671,4 @@ func (s *CertManagerService) isNodeOnline(serverID int64) bool {
 		return s.caddyClient != nil && s.caddyClient.Ping() == nil
 	}
 	return s.hub != nil && s.hub.IsOnline(serverID)
-}
-
-func (s *CertManagerService) recordDegraded(ctx context.Context, mc *models.ManagedCertificate, msg string, cause error) error {
-	status := models.ManagedCertError
-	if s.hasValidExistingCert(mc) {
-		status = models.ManagedCertRenewalPending
-	}
-	now := s.now()
-	failures := mc.ConsecutiveFailures + 1
-	delay, globalRL := s.computeRetryDelay(failures, cause)
-	var nextRetry *string
-	if delay > 0 {
-		t := now.Add(delay).UTC().Format(time.RFC3339)
-		nextRetry = &t
-		if globalRL {
-			s.setGlobalRateLimit(now.Add(delay))
-		}
-	}
-	nowStr := now.Format(time.RFC3339)
-	mc.ConsecutiveFailures = failures
-	mc.NextRetryAt = nextRetry
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE managed_certificates
-		SET status = ?, last_error = ?, last_attempt_at = ?,
-		    consecutive_failures = ?, next_retry_at = ?, updated_at = datetime('now')
-		WHERE id = ?`, status, msg, nowStr, failures, nextRetry, mc.ID)
-	return err
 }

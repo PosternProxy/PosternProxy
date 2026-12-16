@@ -30,6 +30,7 @@ export type ProxyHostForm = CreateProxyHostInput & {
   ntlm_enabled: boolean
   waf_enabled: boolean
   waf_mode: 'detection' | 'blocking'
+  access_log_enabled: boolean
   error_pages: Record<string, string>
   custom_headers: CustomHeaderRule[]
   extra_upstreams: ExtraUpstream[]
@@ -133,6 +134,7 @@ function defaultForm(): ProxyHostForm {
     waf_enabled: false,
     waf_mode: 'detection',
     disabled_503: false,
+    access_log_enabled: false,
     error_pages: { '502': '', '503': '' },
     custom_headers: [],
     extra_upstreams: [],
@@ -271,6 +273,7 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
         waf_enabled: host.waf_enabled ?? false,
         waf_mode: host.waf_mode === 'blocking' ? 'blocking' : 'detection',
         disabled_503: host.disabled_503 ?? false,
+        access_log_enabled: host.access_log_enabled ?? false,
         error_pages: {
           '502': host.error_pages?.['502'] ?? '',
           '503': host.error_pages?.['503'] ?? '',
@@ -347,6 +350,8 @@ function createProxyHostFormAPI(): ProxyHostFormAPI {
         waf_enabled: form.waf_enabled,
         waf_mode: form.waf_mode,
         disabled_503: form.tls_passthrough ? false : form.disabled_503,
+        // Passthrough hosts have no access log (decision D3).
+        access_log_enabled: form.access_log_enabled && !form.tls_passthrough,
         error_pages: Object.fromEntries(
           Object.entries(form.error_pages).filter(([, v]) => v.trim() !== '')
         ),
