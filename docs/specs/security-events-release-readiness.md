@@ -172,3 +172,9 @@ record the actual tested duration without implying longer evidence.
   v0.2.0-beta and not reinstalled). Caddy rejects the whole configuration when
   any host there uses an access list, a rate limit or a certificate Caddy obtains
   itself. The last applied configuration keeps serving.
+- The log-directory upgrade risk above is fixed
+  ([spec](unwritable-log-directory.md)): when Caddy refuses a configuration
+  because it cannot open one of PosternProxy's logs, the configuration is applied
+  without that log and the status names it, on edges and the controller alike.
+  Tests were written in a separate context and failed first, including one
+  against the pinned Caddy.

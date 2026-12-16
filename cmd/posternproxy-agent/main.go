@@ -114,6 +114,9 @@ type agentClient struct {
 	// and written only on the single connection goroutine (handleMessage and the
 	// heartbeat tick run in the same select loop), so it needs no lock.
 	targets []agent.ProbeTarget
+	// logsOff names the logs the last full configuration was applied without.
+	// Like targets, only the connection goroutine uses it.
+	logsOff []string
 }
 
 // run connects with exponential back-off and loops forever.
@@ -240,13 +243,14 @@ func (a *agentClient) connect(ctx context.Context) error {
 func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	var success bool
 	var errCode, errMsg string
-	var missingKeys []string
+	var missingKeys, logsOff []string
 
 	switch msg.Kind {
 	case agent.KindConfigFullSync:
 		var p agent.ConfigFullSyncPayload
 		if err := json.Unmarshal(msg.Payload, &p); err == nil {
 			success, errCode, errMsg, missingKeys = a.applyConfigFullSync(p)
+			logsOff = a.logsOff
 		}
 
 	case agent.KindConfigPatch:
@@ -303,6 +307,7 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 		Error:                errMsg,
 		ErrorCode:            errCode,
 		MissingManagedKeyIDs: missingKeys,
+		LogsOff:              logsOff,
 	})
 	if err := conn.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return

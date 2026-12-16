@@ -108,7 +108,10 @@ Each server's Caddy writes `access.log` beside the WAF log:
 controller when it can write there; otherwise `access.log` in the
 controller's data directory. Rolled files are kept uncompressed beside it. Access records are kept
 out of Caddy's default log, so they do not reach the system journal. Set
-`POSTERNPROXY_ACCESS_LOG` to use another file.
+`POSTERNPROXY_ACCESS_LOG` to use another file. If Caddy cannot write there, the
+server keeps serving without the log and management pages say **applied, but some
+logs are off**. See
+[Log folder on older Linux servers]({{< relref "/administration/upgrading" >}}#log-folder-on-older-linux-servers).
 
 ## API
 

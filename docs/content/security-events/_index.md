@@ -81,6 +81,11 @@ agents send new lines to the controller over their existing connection; the
 controller reads its own server's file the same way and stores both through the
 same checks. Set `POSTERNPROXY_SECURITY_LOG` to use another file.
 
+If Caddy cannot write to that folder, the server keeps serving without the log
+and management pages say **applied, but some logs are off**. Refusals are still
+enforced but not recorded. See
+[Log folder on older Linux servers]({{< relref "/administration/upgrading" >}}#log-folder-on-older-linux-servers).
+
 The controller accepts an event only for the server whose agent sent it, and
 drops an event that names another server's host.
 

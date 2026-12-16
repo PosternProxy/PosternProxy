@@ -33,6 +33,19 @@ func (c *Client) LoadContext(ctx context.Context, cfg *Config) error {
 	return c.doContext(ctx, http.MethodPost, "/load", cfg, nil)
 }
 
+// LoadWithoutUnwritableLogs replaces the entire config like LoadContext, but
+// leaves out PosternProxy's own logs when Caddy cannot open their files. It
+// returns the logs left out.
+func (c *Client) LoadWithoutUnwritableLogs(ctx context.Context, cfg *Config) ([]string, error) {
+	config, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("marshal caddy config: %w", err)
+	}
+	return LoadWithoutUnwritableLogs(config, func(body []byte) error {
+		return c.doContext(ctx, http.MethodPost, "/load", json.RawMessage(body), nil)
+	})
+}
+
 // GetConfig retrieves the full running config.
 func (c *Client) GetConfig() (json.RawMessage, error) {
 	var result json.RawMessage

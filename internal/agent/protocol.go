@@ -225,6 +225,9 @@ type CommandResultPayload struct {
 	Error                string   `json:"error,omitempty"`
 	ErrorCode            string   `json:"error_code,omitempty"`
 	MissingManagedKeyIDs []string `json:"missing_managed_key_ids,omitempty"`
+	// LogsOff names the logs left out of an applied configuration because
+	// Caddy could not open their files. Older agents never send it.
+	LogsOff []string `json:"logs_off,omitempty"`
 }
 
 // HealthReportPayload carries system metrics from the agent host.

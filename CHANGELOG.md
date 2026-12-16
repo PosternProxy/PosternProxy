@@ -8,6 +8,10 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- A server whose Caddy cannot write its log folder, such as one installed before
+  v0.2.0-beta, applies its configuration without those logs instead of rejecting
+  every change. Management pages name the logs that are off, and the upgrade
+  guide shows how to add the folder.
 - Log requests use separate bounded transport capacity and yield to queued
   configuration; Access Logs shows request refusals and dropped responses.
 - Pending access-log work is canceled when an agent connection ends.

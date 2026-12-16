@@ -299,6 +299,9 @@ list from an event (slice 3) is not built.
     connection drops or the 10-minute limit passes;
   - an agent too old to answer log requests is never sent one.
 - **Residual:**
+  - a server whose Caddy cannot open a log file keeps serving without that log,
+    so refusals there are enforced but not recorded; the configuration status
+    names the logs that are off on every management page until they work;
   - a compromised agent can still report misleading events about its own
     server's traffic, and can flood certificate events, which have no
     per-category limit, so older events reach the 50,000-event limit sooner;

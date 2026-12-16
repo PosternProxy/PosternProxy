@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -125,10 +126,30 @@ func (s *CaddySyncService) mark(ctx context.Context, id, revision int64, status,
 	return nil
 }
 
-func (s *CaddySyncService) applied(ctx context.Context, id, revision int64) error {
+// logsOffSentence says which logs an applied configuration runs without. Names
+// can come from an agent, so only the known logs are used.
+func logsOffSentence(off []string) string {
+	var names []string
+	for _, known := range []struct{ name, label string }{{"security", "security"}, {"access", "access"}, {"waf", "WAF"}} {
+		if slices.Contains(off, known.name) {
+			names = append(names, known.label)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	list, noun := names[0], "log"
+	if last := len(names) - 1; last > 0 {
+		list, noun = strings.Join(names[:last], ", ")+" and "+names[last], "logs"
+	}
+	return "Configuration applied, but this server cannot write its " + list + " " + noun +
+		", so new entries are not recorded. Check that Caddy can write to the log folder, then retry sync."
+}
+
+func (s *CaddySyncService) applied(ctx context.Context, id, revision int64, logsOff []string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE server_config_state SET applied_revision=MAX(applied_revision,?),
-	 status=CASE WHEN desired_revision=? THEN 'applied' ELSE 'queued' END,error='',updated_at=datetime('now')
-	 WHERE server_id=? AND desired_revision>=?`, revision, revision, id, revision)
+	 status=CASE WHEN desired_revision=? THEN 'applied' ELSE 'queued' END,error=CASE WHEN desired_revision=? THEN ? ELSE '' END,updated_at=datetime('now')
+	 WHERE server_id=? AND desired_revision>=?`, revision, revision, revision, logsOffSentence(logsOff), id, revision)
 	if err != nil {
 		return fmt.Errorf("record applied revision: %w", err)
 	}
@@ -163,7 +184,7 @@ func (s *CaddySyncService) commandResult(id int64, result agent.CommandResultPay
 	defer cancel()
 	var err error
 	if result.Success {
-		err = s.applied(ctx, id, attempt.Revision)
+		err = s.applied(ctx, id, attempt.Revision, result.LogsOff)
 	} else {
 		err = s.noteApplyFailure(ctx, id, attempt.Revision, result.Error, agentApplyFailure)
 	}
