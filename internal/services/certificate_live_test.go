@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/posternproxy/posternproxy/internal/caddy"
+	"github.com/posternproxy/posternproxy/internal/caddy/caddytest"
 	"github.com/posternproxy/posternproxy/internal/certstore"
 )
 
@@ -39,7 +40,8 @@ func TestLiveCustomTLSAndPortableRecovery(t *testing.T) {
 		l.Close()
 		return address
 	}
-	adminAddress, httpsAddress := port(), port()
+	adminAddress := port()
+	var httpsAddress string // chosen once this test's own servers hold their ports
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bootstrap.json")
 	boot, _ := json.Marshal(map[string]any{"admin": map[string]string{"listen": adminAddress}, "apps": map[string]any{}})
@@ -66,7 +68,7 @@ func TestLiveCustomTLSAndPortableRecovery(t *testing.T) {
 			t.Log(string(data))
 		}
 	})
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: caddytest.RetryDropped{}}
 	ready := false
 	for range 100 {
 		response, err := client.Get("http://" + adminAddress + "/config/")
@@ -125,6 +127,7 @@ func TestLiveCustomTLSAndPortableRecovery(t *testing.T) {
 	defer shim.Close()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "recovered-tls-upstream") }))
 	defer upstream.Close()
+	httpsAddress = port()
 	u, _ := url.Parse(upstream.URL)
 	upstreamPort, _ := strconv.Atoi(u.Port())
 	db := testDB(t)
@@ -155,7 +158,7 @@ func TestLiveCustomTLSAndPortableRecovery(t *testing.T) {
 		t.Helper()
 		transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "tls.example.com", MinVersion: tls.VersionTLS12}}
 		defer transport.CloseIdleConnections()
-		httpsClient := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+		httpsClient := &http.Client{Transport: caddytest.RetryDropped{Next: transport}, Timeout: 3 * time.Second}
 		request, _ := http.NewRequest("GET", "https://"+httpsAddress, nil)
 		request.Host = "tls.example.com"
 		response, err := httpsClient.Do(request)

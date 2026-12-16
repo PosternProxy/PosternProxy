@@ -163,7 +163,7 @@ func waitTCP(t *testing.T, ctx context.Context, addr string) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatal("Caddy failed to bind the HTTP listener")
+	t.Fatalf("Caddy failed to bind %s", addr)
 }
 
 func doHost(t *testing.T, ctx context.Context, client *http.Client, rawURL, host string) int {

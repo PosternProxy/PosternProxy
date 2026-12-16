@@ -195,6 +195,8 @@ func TestPinnedCaddyTraffic(t *testing.T) {
 	if err != nil || parkedResponse.StatusCode != 200 || string(parkedBody) != "parked-http" {
 		t.Fatalf("HTTP-only parked traffic failed: %d %q %v", parkedResponse.StatusCode, parkedBody, err)
 	}
+	// Caddy starts its HTTP and stream listeners separately.
+	waitTCP(t, ctx, "127.0.0.1:"+strconv.Itoa(streamPort))
 	resp, err := client.Get("http://127.0.0.1:" + strconv.Itoa(streamPort))
 	if err != nil {
 		t.Fatal(err)
