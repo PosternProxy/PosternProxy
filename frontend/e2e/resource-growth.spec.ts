@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { absoluteBudgets, budgetViolations, metrics, minimumSlopeSamples, resourceGrowth, slopeBudgets, type Sample } from './soak/resources'
+import { absoluteBudgets, budgetViolations, handlesPerThread, metrics, minimumSlopeSamples, resourceGrowth, slopeBudgets, type Sample } from './soak/resources'
 
-const base = { rssBytes: 50_000_000, liveBytes: 5_000_000, handles: 200, heapBytes: 9_000_000, domNodes: 800 }
+const base = { rssBytes: 50_000_000, liveBytes: 5_000_000, handles: 200, threadHandles: 20, heapBytes: 9_000_000, domNodes: 800 }
 
 function series(count: number, vary: (sample: Sample, index: number) => void): Sample[] {
   return Array.from({ length: count }, (_, index) => {
@@ -48,4 +48,33 @@ test('controller growth is measured within the current process', () => {
   })
   const rss = resourceGrowth(samples).find((entry) => entry.metric === 'rssBytes')!
   expect(rss).toMatchObject({ samples: 30, absolute: 0, slopePerCycle: 0 })
+})
+
+test('handles that come with new runtime threads do not count toward the slope', () => {
+  const samples = series(37, (sample, index) => {
+    const threads = Math.floor(index / 5)
+    sample.threadHandles += threads
+    sample.handles += threads * handlesPerThread
+  })
+  const handles = resourceGrowth(samples).find((entry) => entry.metric === 'handles')!
+  expect(handles.absolute).toBe(7 * handlesPerThread)
+  expect(handles.slopePerCycle).toBeCloseTo(0)
+  expect(budgetViolations(resourceGrowth(samples))).toEqual([])
+})
+
+test('a handle leak still fails while runtime threads are growing', () => {
+  const samples = series(37, (sample, index) => {
+    const threads = Math.floor(index / 5)
+    sample.threadHandles += threads
+    sample.handles += threads * handlesPerThread + Math.floor(index * slopeBudgets.handles * 1.4)
+  })
+  expect(budgetViolations(resourceGrowth(samples))).toEqual([expect.stringMatching(/^handles slope /)])
+})
+
+test('thread growth still counts toward the absolute handle budget', () => {
+  const samples = series(37, (sample, index) => {
+    sample.threadHandles += index
+    sample.handles += index * handlesPerThread
+  })
+  expect(budgetViolations(resourceGrowth(samples))).toEqual([expect.stringMatching(/^handles absolute growth /)])
 })

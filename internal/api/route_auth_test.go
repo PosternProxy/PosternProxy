@@ -118,6 +118,9 @@ func authRegistry() []routeAuth {
 		{"PUT", "/api/servers/{id}/tls-validation", "/api/servers/1/tls-validation", classAdmin},
 		{"GET", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
 		{"PUT", "/api/servers/{id}/trusted-proxies", "/api/servers/1/trusted-proxies", classAdmin},
+		{"GET", "/api/servers/{id}/access-log-settings", "/api/servers/1/access-log-settings", classAdmin},
+		{"PUT", "/api/servers/{id}/access-log-settings", "/api/servers/1/access-log-settings", classAdmin},
+		{"GET", "/api/servers/{id}/access-logs", "/api/servers/1/access-logs", classAdmin},
 		{"POST", "/api/servers/{id}/provision", "/api/servers/1/provision", classAdmin},
 		{"GET", "/api/servers/{id}/provision-log", "/api/servers/1/provision-log", classAdmin},
 		{"POST", "/api/servers/{id}/join-token", "/api/servers/1/join-token", classAdmin},
@@ -131,6 +134,7 @@ func authRegistry() []routeAuth {
 
 		{"GET", "/api/audit-log", "/api/audit-log", classAdmin},
 		{"GET", "/api/waf-events", "/api/waf-events", classAdmin},
+		{"GET", "/api/security-events", "/api/security-events", classAdmin},
 		{"GET", "/api/configuration", "/api/configuration", classAuthenticated},
 
 		{"GET", "/api/health/upstreams", "/api/health/upstreams", classAuthenticated},
@@ -161,6 +165,9 @@ func authRegistry() []routeAuth {
 	}
 	for _, prefix := range []string{"proxy-hosts", "redirection-hosts", "dead-hosts", "stream-hosts"} {
 		reg = append(reg, hostRouteAuth(prefix)...)
+	}
+	for _, prefix := range []string{"proxy-hosts", "redirection-hosts", "dead-hosts"} {
+		reg = append(reg, routeAuth{"GET", "/api/" + prefix + "/{id}/access-logs", "/api/" + prefix + "/1/access-logs", classAdmin})
 	}
 	return reg
 }

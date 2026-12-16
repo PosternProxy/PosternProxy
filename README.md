@@ -20,6 +20,8 @@ A self-hosted reverse proxy manager built on [Caddy](https://caddyserver.com). P
 - **Multi-server** — manage remote servers via a lightweight agent connected over WebSocket
 - **Management authentication** — local TOTP MFA, single-use recovery codes and OIDC SSO with explicit role mappings; local recovery login is retained
 - **Audit log** — recorded actions with actor and IP; host changes include safe before/after fields
+- **Security events** — admin-only refusal, sign-in, certificate and agent connection history from every server, retained centrally
+- **Access logs** — opt-in per-host request logs kept on each server, with paging, live tail, retention limits and optional client-address masking
 - **Config history** — roll back any proxy host to a previous configuration
 - **Nginx import** — migrate an existing nginx config
 

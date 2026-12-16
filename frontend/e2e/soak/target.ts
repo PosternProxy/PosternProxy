@@ -8,7 +8,9 @@ import { promisify } from 'node:util'
 import { expect, type BrowserContext } from '@playwright/test'
 import { observerJSON, observerRequest } from './observer'
 import { createCaddyAdmin } from './caddy-admin.mjs'
+import { startAccessWriter } from './access-log'
 
+const handleScript = fileURLToPath(new URL('./process-handles.ps1', import.meta.url))
 const metadataPath = fileURLToPath(new URL('../../node_modules/.tmp/posternproxy-e2e.json', import.meta.url))
 const run = promisify(execFile)
 
@@ -43,20 +45,22 @@ export async function restartController(downMilliseconds: number) {
   }, { timeout: 15_000, intervals: [100] }).toBe(true)
 }
 
-export async function controllerResources(): Promise<{ controllerPid: number; rssBytes: number; handles: number; liveBytes: number }> {
+type ProcessResources = { rssBytes: number; handles: number; threadHandles: number; handleTypes?: Record<string, number> }
+
+export async function controllerResources(): Promise<ProcessResources & { controllerPid: number; liveBytes: number }> {
   const { controllerPid, liveMemory } = await metadata()
-  let result: { rssBytes: number; handles: number }
+  let result: ProcessResources
   if (process.platform === 'linux') {
     const status = await readFile(`/proc/${controllerPid}/status`, 'utf8')
     const resident = /^VmRSS:\s+(\d+) kB$/m.exec(status)
     if (!resident) throw new Error('Controller RSS measurement is unavailable')
-    result = { rssBytes: Number(resident[1]) * 1024, handles: (await readdir(`/proc/${controllerPid}/fd`)).length }
+    result = { rssBytes: Number(resident[1]) * 1024, handles: (await readdir(`/proc/${controllerPid}/fd`)).length, threadHandles: 0 }
   } else if (process.platform === 'win32') {
-    const command = `$p = Get-Process -Id ${controllerPid} -ErrorAction Stop; @{rssBytes=$p.WorkingSet64; handles=$p.HandleCount} | ConvertTo-Json -Compress`
-    const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-      windowsHide: true, timeout: 10_000,
-    })
-    result = JSON.parse(stdout) as typeof result
+    const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', handleScript, '-ProcessId', String(controllerPid)], { windowsHide: true, timeout: 20_000 })
+    result = JSON.parse(stdout) as ProcessResources
+    // A Go process always has threads, so none means the types were not read.
+    if (!Number.isInteger(result.threadHandles) || result.threadHandles < 1) throw new Error('Invalid controller thread measurement')
   } else {
     throw new Error('Controller resource sampling requires Linux or Windows')
   }
@@ -84,6 +88,8 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
 
   const fixture = createCaddyAdmin()
   const admin = fixture.server
+  const accessLog = join(work, 'access.log')
+  let writer: Awaited<ReturnType<typeof startAccessWriter>> | undefined
 
   async function stopAgent(signal: NodeJS.Signals = 'SIGTERM') {
     if (!agent) return
@@ -98,6 +104,7 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
 
   async function close() {
     await stopAgent()
+    await writer?.stop()
     try {
       admin.closeAllConnections()
       if (admin.listening) {
@@ -123,7 +130,7 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
   // a saved edit to apply and a domain no other agent may receive.
   async function setStanding(port: number) {
     const host = { server_id: serverID, domain_names: [standingDomain], forward_scheme: 'http',
-      forward_host: '127.0.0.1', forward_port: port, http_only: true }
+      forward_host: '127.0.0.1', forward_port: port, http_only: true, access_log_enabled: true }
     const saved = standingID === undefined
       ? await observerJSON<{ id: number }>(context, headers, 'POST', '/api/proxy-hosts', host)
       : await observerJSON<{ id: number }>(context, headers, 'PUT', `/api/proxy-hosts/${standingID}`, host)
@@ -146,6 +153,7 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
         POSTERNPROXY_CADDY_API: `http://127.0.0.1:${address.port}`,
         POSTERNPROXY_CERT_RUNTIME_DIR: join(work, 'runtime'),
         POSTERNPROXY_CERT_DIR: join(work, 'legacy'),
+        POSTERNPROXY_ACCESS_LOG: accessLog,
       },
     })
     const child = agent
@@ -161,9 +169,11 @@ export async function createTarget(context: BrowserContext, headers: Record<stri
     serverID = record.id
     enrollment = record.enrollment
     await setStanding(8100)
+    writer = await startAccessWriter(accessLog, standingDomain)
     await startAgent()
     return { serverID: serverID!, serverName: name, standingDomain, acceptedConfig: fixture.acceptedConfig,
-      rejectNext: fixture.rejectNext, receivedDomains: fixture.receivedDomains, setStanding, stopAgent, startAgent, close }
+      rejectNext: fixture.rejectNext, receivedDomains: fixture.receivedDomains, setStanding, stopAgent, startAgent, close,
+      accessLines: () => writer?.lines() ?? 0 }
   } catch (error) {
     await close()
     throw error

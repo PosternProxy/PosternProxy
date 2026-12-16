@@ -32,12 +32,18 @@ type WAFEvent struct {
 
 // WAFEventService stores recent WAF matches and tails the local Caddy log.
 type WAFEventService struct {
-	db      *sql.DB
-	logPath string
+	db       *sql.DB
+	logPath  string
+	security *SecurityEventService
 }
 
 func NewWAFEventService(db *sql.DB, dataDir string) *WAFEventService {
 	return &WAFEventService{db: db, logPath: waf.ControllerLogPath(dataDir)}
+}
+
+// SetSecurityEvents also records every stored match as a security event.
+func (s *WAFEventService) SetSecurityEvents(events *SecurityEventService) {
+	s.security = events
 }
 
 // Record stores matches for serverID. The proxy host is chosen by comparing
@@ -67,10 +73,12 @@ func (s *WAFEventService) Record(ctx context.Context, serverID int64, matches []
 		return err
 	}
 	defer stmt.Close()
+	stored := make([]waf.Match, 0, len(matches))
 	for _, match := range matches {
 		if !match.Valid() {
 			continue
 		}
+		stored = append(stored, match)
 		var hostID any
 		if id, ok := hosts.lookup(match.Domain); ok {
 			hostID = id
@@ -85,7 +93,13 @@ func (s *WAFEventService) Record(ctx context.Context, serverID int64, matches []
 		WHERE id NOT IN (SELECT id FROM waf_events ORDER BY id DESC LIMIT ?)`, wafEventRetention); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.security != nil && len(stored) > 0 {
+		return s.security.Record(ctx, serverID, wafSecurityEvents(stored))
+	}
+	return nil
 }
 
 // RecordReports stores an agent report. serverID is the authenticated

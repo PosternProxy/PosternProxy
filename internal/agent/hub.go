@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 
 	"github.com/posternproxy/posternproxy/internal/probe"
+	"github.com/posternproxy/posternproxy/internal/secevent"
 )
 
 // ErrAgentOffline is returned by SendAndWait when the target agent is not
@@ -39,10 +41,15 @@ var upgrader = websocket.Upgrader{
 
 // AgentConn represents one connected agent.
 type AgentConn struct {
-	serverID  int64
-	conn      *websocket.Conn
-	send      chan Message
-	authorize func() bool
+	serverID    int64
+	conn        *websocket.Conn
+	send        chan Message
+	logRequests chan Message
+	logRefused  atomic.Uint64
+	logStats    LogQueueStats // guarded by Hub.mu
+	authorize   func() bool
+	// caps holds the capabilities in the latest status; guarded by Hub.mu.
+	caps map[string]bool
 }
 
 // Hub is the controller-side registry of connected agents.
@@ -61,6 +68,8 @@ type Hub struct {
 	onTLSReport      func(serverID int64, statuses []probe.TLSStatus)
 	onUpstreamReport func(serverID int64, upstreams []probe.UpstreamHealth)
 	onWAFReport      func(serverID int64, events []WAFEventReport)
+	onSecurity       func(serverID int64, events []secevent.Event)
+	onDisconnect     func(serverID int64)
 }
 
 func (h *Hub) SetCommandResultHandler(handler func(int64, CommandResultPayload)) {
@@ -85,6 +94,20 @@ func (h *Hub) SetWAFReportHandler(handler func(int64, []WAFEventReport)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.onWAFReport = handler
+}
+
+func (h *Hub) SetSecurityReportHandler(handler func(int64, []secevent.Event)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onSecurity = handler
+}
+
+// SetDisconnectHandler is called when a server's current connection closes.
+// A connection replaced by a newer one for the same server is not reported.
+func (h *Hub) SetDisconnectHandler(handler func(int64)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onDisconnect = handler
 }
 
 // NewHub creates an empty Hub.
@@ -115,10 +138,11 @@ func (h *Hub) ServeWS(serverID int64, w http.ResponseWriter, r *http.Request, au
 	}
 
 	ac := &AgentConn{
-		serverID:  serverID,
-		authorize: authorize,
-		conn:      conn,
-		send:      make(chan Message, 64),
+		serverID:    serverID,
+		authorize:   authorize,
+		conn:        conn,
+		send:        make(chan Message, 64),
+		logRequests: make(chan Message, 2),
 	}
 
 	h.mu.Lock()
@@ -140,19 +164,7 @@ func (h *Hub) ServeWS(serverID int64, w http.ResponseWriter, r *http.Request, au
 // Send dispatches a message to the agent for the given server.
 // The caller retains durable pending work when dispatch fails.
 func (h *Hub) Send(serverID int64, msg Message) bool {
-	h.mu.RLock()
-	ac, ok := h.agents[serverID]
-	h.mu.RUnlock()
-	if !ok {
-		return false
-	}
-	select {
-	case ac.send <- msg:
-		return true
-	default:
-		// The reconciliation worker retries a saturated connection.
-		return false
-	}
+	return h.dispatch(serverID, msg) == nil
 }
 
 // SendAndWait dispatches a command with a non-empty msg.ID to serverID and
@@ -176,8 +188,8 @@ func (h *Hub) SendAndWait(ctx context.Context, serverID int64, msg Message) (Mes
 		}
 		h.mu.Unlock()
 	}()
-	if !h.Send(serverID, msg) {
-		return Message{}, ErrAgentOffline
+	if err := h.dispatch(serverID, msg); err != nil {
+		return Message{}, err
 	}
 	select {
 	case reply, ok := <-ch:
@@ -218,6 +230,15 @@ func (h *Hub) failWaitersLocked(serverID int64) {
 			close(ch)
 		}
 	}
+}
+
+// HasCapability reports whether the agent connected for serverID reported
+// capability in its latest status.
+func (h *Hub) HasCapability(serverID int64, capability string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	ac, ok := h.agents[serverID]
+	return ok && ac.caps[capability]
 }
 
 // IsOnline reports whether an agent with serverID is currently connected.
@@ -267,15 +288,11 @@ func (ac *AgentConn) writePump() {
 				return
 			}
 		case msg, ok := <-ac.send:
-			if !ac.authorized() {
+			if !ok || !ac.writeMessage(msg) {
 				return
 			}
-			ac.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if !ok {
-				ac.conn.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
-			if err := ac.conn.WriteJSON(msg); err != nil {
+		case msg := <-ac.logRequests:
+			if !DrainControl(ac.send, ac.writeMessage) || !ac.writeMessage(msg) {
 				return
 			}
 		case <-ticker.C:
@@ -290,13 +307,18 @@ func (ac *AgentConn) writePump() {
 func (ac *AgentConn) readPump(h *Hub) {
 	defer func() {
 		h.mu.Lock()
-		if h.agents[ac.serverID] == ac {
+		current := h.agents[ac.serverID] == ac
+		if current {
 			delete(h.agents, ac.serverID)
 			h.failWaitersLocked(ac.serverID)
 		}
+		onDisconnect := h.onDisconnect
 		h.mu.Unlock()
 		ac.conn.Close()
 		log.Info().Int64("server_id", ac.serverID).Msg("agent disconnected")
+		if current && onDisconnect != nil {
+			onDisconnect(ac.serverID)
+		}
 	}()
 
 	ac.conn.SetReadLimit(maxMessageSize)
@@ -326,6 +348,14 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 	case KindStatus:
 		var p StatusPayload
 		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			caps := make(map[string]bool, len(p.Capabilities))
+			for _, c := range p.Capabilities {
+				caps[c] = true
+			}
+			h.mu.Lock()
+			ac.caps = caps
+			ac.logStats = p.LogQueueStats
+			h.mu.Unlock()
 			h.onStatus(ac.serverID, p)
 		}
 	case KindCommandResult:
@@ -380,6 +410,35 @@ func (h *Hub) handleAgentMessage(ac *AgentConn, msg Message) {
 				handler(ac.serverID, p.Events)
 			}
 		}
+	case KindSecurityReport:
+		h.handleSecurityReport(ac.serverID, msg.Payload)
+	case KindAccessLogPage:
+		// Delivered only to a waiter for this authenticated server; a reply
+		// carrying another server's command id matches nothing.
+		var p struct {
+			CommandID string `json:"command_id"`
+		}
+		if err := json.Unmarshal(msg.Payload, &p); err == nil {
+			h.deliverWaiter(ac.serverID, p.CommandID, msg)
+		}
+	}
+}
+
+// handleSecurityReport passes at most one batch of reported events to the
+// handler under the authenticated server id.
+func (h *Hub) handleSecurityReport(serverID int64, payload json.RawMessage) {
+	var p SecurityReportPayload
+	if err := json.Unmarshal(payload, &p); err != nil || len(p.Events) == 0 {
+		return
+	}
+	if len(p.Events) > secevent.BatchLimit {
+		p.Events = p.Events[:secevent.BatchLimit]
+	}
+	h.mu.RLock()
+	handler := h.onSecurity
+	h.mu.RUnlock()
+	if handler != nil {
+		handler(serverID, p.Events)
 	}
 }
 

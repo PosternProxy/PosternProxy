@@ -27,6 +27,8 @@ import (
 	"github.com/posternproxy/posternproxy/internal/database"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/probe"
+	"github.com/posternproxy/posternproxy/internal/secevent"
+	"github.com/posternproxy/posternproxy/internal/seclog"
 	"github.com/posternproxy/posternproxy/internal/security"
 	"github.com/posternproxy/posternproxy/internal/services"
 	"github.com/posternproxy/posternproxy/internal/ui"
@@ -120,6 +122,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	var certManagerSvc *services.CertManagerService
 	var serverSvc *services.ServerService
 	var accessListSvc *services.AccessListService
+	securityEvents := services.NewSecurityEventService(db)
+	connectionEvents := services.NewConnectionEventRecorder(securityEvents, nil)
 
 	hub := agent.NewHub(
 		// onStatus: called on every heartbeat from any agent.
@@ -132,6 +136,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		},
 		// onConnect: called when an agent reconnects after missed config changes.
 		func(serverID int64) {
+			connectionEvents.Connected(context.Background(), serverID)
 			if caddySyncSvc != nil {
 				// Background work — request context would cancel sync if the user navigated away.
 				if err := caddySyncSvc.Reconnect(ctx, serverID); err != nil {
@@ -152,7 +157,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	hub.SetUpstreamReportHandler(func(serverID int64, upstreams []probe.UpstreamHealth) {
 		healthSvc.Report(serverID, upstreams)
 	})
+	hub.SetSecurityReportHandler(func(serverID int64, events []secevent.Event) {
+		// Background work — the agent connection is not an HTTP request.
+		if err := securityEvents.RecordNode(context.Background(), serverID, events); err != nil {
+			log.Warn().Err(err).Int64("server_id", serverID).Msg("store remote security events")
+		}
+	})
+	hub.SetDisconnectHandler(func(serverID int64) {
+		connectionEvents.Disconnected(context.Background(), serverID)
+	})
 	wafEvents := services.NewWAFEventService(db, cfg.DataDir)
+	wafEvents.SetSecurityEvents(securityEvents)
 	hub.SetWAFReportHandler(func(serverID int64, events []agent.WAFEventReport) {
 		// Background work — the agent connection is not an HTTP request.
 		if err := wafEvents.RecordReports(context.Background(), serverID, events); err != nil {
@@ -165,6 +180,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	caddySyncSvc.ConfigureCertificates(certStore, cfg.CertRuntimeDir)
 	caddySyncSvc.ConfigureDataDir(cfg.DataDir)
 	certManagerSvc = services.NewCertManagerService(db, hub, caddySyncSvc, caddyClient, auditSvc, certStore, cfg.ACMEDirectory)
+	certManagerSvc.SetSecurityEvents(securityEvents)
 	accessListSvc = services.NewAccessListService(db, auditSvc, caddySyncSvc)
 
 	// Host services route remote-server mutations through the hub via
@@ -215,6 +231,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// ── Background local WAF log tail ─────────────────────────────────────
 	go wafEvents.Run(ctx) // #nosec G118 -- intentional background task; a request-scoped context would cancel log collection
 
+	// ── Background local security log tail and connection summaries ───────
+	go securityEvents.RunLocalLog(ctx, seclog.ControllerLogPath(cfg.DataDir)) // #nosec G118 -- intentional background task; a request-scoped context would cancel log collection
+	go connectionEvents.Run(ctx, 15*time.Second)                              // #nosec G118 -- intentional background task; a request-scoped context would cancel the summaries
+
 	// ── Background distributed ACME certificate orchestration ─────────────
 	certManagerSvc.Start(ctx, 60*time.Second)
 
@@ -256,6 +276,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		HealthService:          healthSvc,
 		TLSProbeService:        tlsProbeSvc,
 		WAFEventService:        wafEvents,
+		SecurityEventService:   securityEvents,
+		AccessLogService:       services.NewAccessLogService(db, hub, cfg.DataDir),
 		BackupService:          backupSvc,
 		ConfigHistoryService:   historySvc,
 		NginxImportService:     nginxImportSvc,
@@ -328,7 +350,8 @@ func registerRollbackHandlers(historySvc *services.ConfigHistoryService, proxyHo
 			RateLimitEnabled:          h.RateLimitEnabled, RateLimitRequests: h.RateLimitRequests,
 			RateLimitWindow: h.RateLimitWindow, TLSPassthrough: h.TLSPassthrough,
 			HTTPOnly: h.HTTPOnly, NTLMEnabled: h.NTLMEnabled,
-			WAFEnabled: h.WAFEnabled, WAFMode: h.WAFMode,
+			AccessLogEnabled: h.AccessLogEnabled,
+			WAFEnabled:       h.WAFEnabled, WAFMode: h.WAFMode,
 			ErrorPages: h.ErrorPages, CustomHeaders: h.CustomHeaders,
 			ExtraUpstreams: h.ExtraUpstreams, LBPolicy: h.LBPolicy,
 		}

@@ -38,6 +38,8 @@ For sites behind a proxy or CDN, configure each server's
 | Nginx import | File preview and confirmed import; manual review required |
 | Configuration export | Partial JSON export; not portable disaster recovery |
 | Audit | Recorded management events; coverage is incomplete |
+| Security events | Central refusal, sign-in, certificate and agent history; admin only |
+| Access logs | Opt-in logs on each server, paging and live tail, bounded retention and optional address masking |
 
 ## Quick navigation
 
@@ -49,6 +51,8 @@ For sites behind a proxy or CDN, configure each server's
   - [Proxy hosts]({{< relref "/proxy-hosts" >}})
   - [Certificates]({{< relref "/certificates" >}})
   - [Access lists]({{< relref "/access-lists" >}})
+  - [Security events]({{< relref "/security-events" >}})
+  - [Access logs]({{< relref "/access-logs" >}})
 - [Trusted proxies]({{< relref "/trusted-proxies" >}})
 - **Advanced**
   - [Load balancing]({{< relref "/proxy-hosts/load-balancing" >}})

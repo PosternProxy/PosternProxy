@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/buildinfo"
@@ -104,13 +105,18 @@ type agentClient struct {
 	serverID       int64
 	caddyAPI       string
 	caddyHTTPSAddr string // local Caddy HTTPS listener probed for TLS status
-	caddyBinPath   string // optional; path to the local Caddy binary for version detection
-	startedAt      time.Time
+	// accessLog answers access-log requests for the current connection.
+	accessLog    *accessLogResponder
+	caddyBinPath string // optional; path to the local Caddy binary for version detection
+	startedAt    time.Time
 
 	// targets is the latest TLS-probe manifest from the controller. It is read
 	// and written only on the single connection goroutine (handleMessage and the
 	// heartbeat tick run in the same select loop), so it needs no lock.
 	targets []agent.ProbeTarget
+	// logsOff names the logs the last full configuration was applied without.
+	// Like targets, only the connection goroutine uses it.
+	logsOff []string
 }
 
 // run connects with exponential back-off and loops forever.
@@ -139,6 +145,8 @@ func (a *agentClient) run(ctx context.Context) {
 
 // connect opens one WebSocket session and processes messages until the connection drops.
 func (a *agentClient) connect(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	u, err := url.Parse(a.controllerURL)
 	if err != nil {
 		return fmt.Errorf("invalid controller URL")
@@ -173,9 +181,13 @@ func (a *agentClient) connect(ctx context.Context) error {
 	conn.SetReadLimit(64 << 20)
 	log.Info().Msg("connected")
 
+	// Access-log answers are written by this loop, so writes stay serial.
+	replies := make(chan agent.Message, accesslog.MaxOutstanding)
+	a.accessLog = newAccessLogResponder(accesslog.AgentLogPath(), replies)
+	a.accessLog.done = ctx.Done()
+
 	// Send initial status report.
 	a.sendAll(conn)
-	a.sendWAFReport(conn)
 
 	// Heartbeat ticker.
 	ticker := time.NewTicker(30 * time.Second)
@@ -206,10 +218,22 @@ func (a *agentClient) connect(ctx context.Context) error {
 			return nil
 		case msg := <-readCh:
 			a.handleMessage(conn, msg)
+		case reply := <-replies:
+			if !a.drainControl(conn, readCh) {
+				return nil
+			}
+			a.writeMessage(conn, reply)
 		case <-ticker.C:
 			a.sendAll(conn)
 		case <-wafTicker.C:
+			if !a.drainControl(conn, readCh) {
+				return nil
+			}
 			a.sendWAFReport(conn)
+			if !a.drainControl(conn, readCh) {
+				return nil
+			}
+			a.sendSecurityReport(conn)
 		case err := <-errCh:
 			return err
 		}
@@ -219,13 +243,14 @@ func (a *agentClient) connect(ctx context.Context) error {
 func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 	var success bool
 	var errCode, errMsg string
-	var missingKeys []string
+	var missingKeys, logsOff []string
 
 	switch msg.Kind {
 	case agent.KindConfigFullSync:
 		var p agent.ConfigFullSyncPayload
 		if err := json.Unmarshal(msg.Payload, &p); err == nil {
 			success, errCode, errMsg, missingKeys = a.applyConfigFullSync(p)
+			logsOff = a.logsOff
 		}
 
 	case agent.KindConfigPatch:
@@ -263,6 +288,12 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 		a.sendAll(conn)
 		return
 
+	case agent.KindAccessLogRequest:
+		if a.accessLog != nil {
+			a.accessLog.Handle(msg)
+		}
+		return
+
 	default:
 		log.Warn().Str("kind", msg.Kind).Msg("unknown message kind")
 		return
@@ -276,6 +307,7 @@ func (a *agentClient) handleMessage(conn *websocket.Conn, msg agent.Message) {
 		Error:                errMsg,
 		ErrorCode:            errCode,
 		MissingManagedKeyIDs: missingKeys,
+		LogsOff:              logsOff,
 	})
 	if err := conn.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return
@@ -309,11 +341,13 @@ func (a *agentClient) sendStatus(conn *websocket.Conn) {
 	version := a.queryCaddyVersion()
 	routes := a.queryCaddyRouteCount()
 	msg, _ := agent.NewMessage(agent.KindStatus, agent.StatusPayload{
-		ServerID:     a.serverID,
-		Uptime:       int64(time.Since(a.startedAt).Seconds()),
-		CaddyVersion: version,
-		AgentVersion: Version,
-		ActiveRoutes: routes,
+		ServerID:      a.serverID,
+		Uptime:        int64(time.Since(a.startedAt).Seconds()),
+		CaddyVersion:  version,
+		AgentVersion:  Version,
+		ActiveRoutes:  routes,
+		Capabilities:  []string{agent.CapabilityAccessLog},
+		LogQueueStats: a.accessLog.queueStats(),
 	})
 	a.writeMessage(conn, msg)
 }

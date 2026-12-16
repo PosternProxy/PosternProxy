@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/certstore"
+	"github.com/posternproxy/posternproxy/internal/seclog"
 	"github.com/posternproxy/posternproxy/internal/waf"
 	"github.com/rs/zerolog/log"
 )
@@ -79,6 +81,7 @@ func (a *agentClient) resolveCertMaterial(certs []agent.CertFile) ([]certstore.M
 // applyConfigFullSync stages certificates, loads Caddy config, and prunes
 // retired runtime copies and superseded node-local managed keys.
 func (a *agentClient) applyConfigFullSync(p agent.ConfigFullSyncPayload) (success bool, errCode, errMsg string, missingKeys []string) {
+	a.logsOff = nil
 	material, err := a.resolveCertMaterial(p.Certs)
 	if err != nil {
 		var missingErr *missingManagedKeysError
@@ -109,8 +112,14 @@ func (a *agentClient) applyConfigFullSync(p agent.ConfigFullSyncPayload) (succes
 		config = waf.AlignConfig(config, dir)
 	}
 	config = waf.AlignLogPath(config, waf.AgentLogPath())
-	if err := a.caddyLoad(config); err != nil {
+	config = seclog.AlignLogPath(config, seclog.AgentLogPath())
+	config = accesslog.AlignLogPath(config, accesslog.AgentLogPath())
+	a.logsOff, err = caddy.LoadWithoutUnwritableLogs(config, func(body []byte) error { return a.caddyLoad(body) })
+	if err != nil {
 		return false, "", err.Error(), nil
+	}
+	if len(a.logsOff) > 0 {
+		log.Warn().Strs("logs", a.logsOff).Msg("Caddy cannot open these log files; configuration applied without them")
 	}
 	// The config is live; probe the hosts it serves. Keep the manifest
 	// even if a later prune step fails — the certificates are serving.

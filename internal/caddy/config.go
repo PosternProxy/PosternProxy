@@ -180,6 +180,13 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		httpApp.Servers["https"].Protocols = []string{"h1", "h2"}
 	}
 
+	// Logging may map hosts on the HTTP servers, so it is built before they
+	// are marshalled.
+	logging, err := buildLogging(in, httpApp.Servers)
+	if err != nil {
+		return nil, err
+	}
+
 	httpRaw, err := json.Marshal(httpApp)
 	if err != nil {
 		return nil, fmt.Errorf("marshal http app: %w", err)
@@ -203,10 +210,6 @@ func BuildFullConfig(in *BuildInput) (*Config, error) {
 		apps["layer4"] = l4Raw
 	}
 
-	logging, err := wafLogging(in)
-	if err != nil {
-		return nil, err
-	}
 	return &Config{
 		Admin:   &AdminConfig{Listen: "127.0.0.1:2019"},
 		Logging: logging,
@@ -443,6 +446,13 @@ type BuildInput struct {
 	// WAFLogPath is the file that receives http.handlers.waf when a host
 	// enables the WAF. Empty leaves logging unchanged.
 	WAFLogPath string
+	// SecurityLogPath is the file that receives access-list and rate-limit
+	// refusals and self-managed certificate attempts. Empty leaves logging
+	// unchanged.
+	SecurityLogPath string
+	// AccessLog is this server's access-log sink. Nil, or no enabled host with
+	// access logging on, leaves the generated configuration unchanged.
+	AccessLog *AccessLogSettings
 	// HTTP2Disabled, when true, restricts the HTTPS server to HTTP/1.1. Inverted
 	// (zero value = enabled) so callers that don't set it keep the Caddy default.
 	HTTP2Disabled bool

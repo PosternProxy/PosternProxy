@@ -54,13 +54,21 @@ then retry sync. See
 
 When Caddy reports `unknown module: http.reverse_proxy.transport.http_ntlm`,
 status stores `Caddy rejected the configuration because the NTLM transport module is missing. Upgrade Caddy on this server and retry sync.`
+When Caddy cannot open one of PosternProxy's own log files, the configuration is
+applied without that log, so routing does not depend on logging. Status is
+`applied`, and its error message names the logs that are off: security, access
+or WAF. New entries for those logs are not recorded until Caddy can write to the
+[log folder]({{< relref "/administration/upgrading" >}}#log-folder-on-older-linux-servers).
+Logging then resumes by itself at the next synchronization.
+
 Other Caddy rejections keep the generic sentence. The create or update HTTP 502
 body does not include that module sentence.
 
 ## API behavior
 
 - `GET /api/configuration` returns per-server desired/applied revisions, status,
-  a sanitized error message, and the last status update time. Authentication
+  a sanitized error message, and the last status update time. The message can be
+  set while the status is `applied`, when some logs are off. Authentication
   and read scope are required.
 - Host create/update success means the resource was saved. Read configuration
   status separately to distinguish queued remote work from an applied revision.

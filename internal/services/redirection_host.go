@@ -37,6 +37,7 @@ type CreateRedirectionHostInput struct {
 	ForwardPath       string          `json:"forward_path"`
 	PreservePath      bool            `json:"preserve_path"`
 	StatusCode        int             `json:"status_code"`
+	AccessLogEnabled  bool            `json:"access_log_enabled"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -46,7 +47,7 @@ func (s *RedirectionHostService) List(ctx context.Context) ([]models.Redirection
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, server_id, domain_names, forward_scheme, forward_domain_name, forward_path,
 		       preserve_path, status_code, certificate_id, ssl_forced, hsts_enabled,
-		       access_list_id, advanced_config, enabled, caddy_id,
+		       access_list_id, advanced_config, enabled, caddy_id, access_log_enabled,
 		       created_at, updated_at
 		FROM redirection_hosts ORDER BY id`)
 	if err != nil {
@@ -61,7 +62,7 @@ func (s *RedirectionHostService) ListByServer(ctx context.Context, serverID int6
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, server_id, domain_names, forward_scheme, forward_domain_name, forward_path,
 		       preserve_path, status_code, certificate_id, ssl_forced, hsts_enabled,
-		       access_list_id, advanced_config, enabled, caddy_id,
+		       access_list_id, advanced_config, enabled, caddy_id, access_log_enabled,
 		       created_at, updated_at
 		FROM redirection_hosts WHERE server_id = ? ORDER BY id`, serverID)
 	if err != nil {
@@ -75,7 +76,7 @@ func (s *RedirectionHostService) GetByID(ctx context.Context, id int64) (*models
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, server_id, domain_names, forward_scheme, forward_domain_name, forward_path,
 		       preserve_path, status_code, certificate_id, ssl_forced, hsts_enabled,
-		       access_list_id, advanced_config, enabled, caddy_id,
+		       access_list_id, advanced_config, enabled, caddy_id, access_log_enabled,
 		       created_at, updated_at
 		FROM redirection_hosts WHERE id = ?`, id)
 	h, err := scanRedirectionHostRow(row)
@@ -108,11 +109,11 @@ func (s *RedirectionHostService) Create(ctx context.Context, callerID *int64, in
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO redirection_hosts
 		  (server_id, domain_names, forward_scheme, forward_domain_name, forward_path,
-		   preserve_path, status_code)
-		VALUES (?,?,?,?,?,?,?)`,
+		   preserve_path, status_code, access_log_enabled)
+		VALUES (?,?,?,?,?,?,?,?)`,
 		input.ServerID, string(input.DomainNames), input.ForwardScheme,
 		input.ForwardDomainName, input.ForwardPath, boolToInt(input.PreservePath),
-		input.StatusCode,
+		input.StatusCode, boolToInt(input.AccessLogEnabled),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert redirection host: %w", err)
@@ -157,10 +158,10 @@ func (s *RedirectionHostService) Update(ctx context.Context, callerID *int64, id
 		UPDATE redirection_hosts SET
 		  server_id=?,
 		  domain_names=?, forward_scheme=?, forward_domain_name=?, forward_path=?,
-		  preserve_path=?, status_code=?, updated_at=datetime('now')
+		  preserve_path=?, status_code=?, access_log_enabled=?, updated_at=datetime('now')
 		WHERE id=?`,
 		input.ServerID, string(input.DomainNames), input.ForwardScheme, input.ForwardDomainName, input.ForwardPath,
-		boolToInt(input.PreservePath), input.StatusCode, id,
+		boolToInt(input.PreservePath), input.StatusCode, boolToInt(input.AccessLogEnabled), id,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("update redirection host: %w", err)
@@ -232,12 +233,12 @@ func scanRedirectionHosts(rows *sql.Rows) ([]models.RedirectionHost, error) {
 
 func scanRedirectionHostRow(row scanner) (*models.RedirectionHost, error) {
 	var h models.RedirectionHost
-	var preservePath, sslForced, hstsEnabled, enabled int
+	var preservePath, sslForced, hstsEnabled, enabled, accessLog int
 	var domainNames string
 	err := row.Scan(
 		&h.ID, &h.ServerID, &domainNames, &h.ForwardScheme, &h.ForwardDomainName, &h.ForwardPath,
 		&preservePath, &h.StatusCode, &h.CertificateID, &sslForced, &hstsEnabled,
-		&h.AccessListID, &h.AdvancedConfig, &enabled, &h.CaddyID,
+		&h.AccessListID, &h.AdvancedConfig, &enabled, &h.CaddyID, &accessLog,
 		&h.CreatedAt, &h.UpdatedAt,
 	)
 	if err != nil {
@@ -248,6 +249,7 @@ func scanRedirectionHostRow(row scanner) (*models.RedirectionHost, error) {
 	h.SSLForced = sslForced == 1
 	h.HSTSEnabled = hstsEnabled == 1
 	h.Enabled = enabled == 1
+	h.AccessLogEnabled = accessLog == 1
 	return &h, nil
 }
 

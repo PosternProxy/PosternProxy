@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/probe"
+	"github.com/posternproxy/posternproxy/internal/secevent"
 )
 
 // ── Message types ─────────────────────────────────────────────────────────────
@@ -31,7 +33,36 @@ const (
 	KindHealthCheck    = "health_check"
 	KindACMEChallenge  = "acme_challenge"
 	KindGenerateCSR    = "generate_csr"
+	// KindAccessLogRequest asks for one page of the server's access log; the
+	// agent answers with KindAccessLogPage carrying the same command id.
+	KindAccessLogRequest = "access_log_request"
 )
+
+// CapabilityAccessLog is reported in StatusPayload.Capabilities by agents that
+// answer access-log requests. A connected agent without it is too old.
+const CapabilityAccessLog = "access_log"
+
+// AccessLogRequestPayload names hosts and a cursor only, never a file: the
+// agent reads its own fixed access-log path.
+type AccessLogRequestPayload = accesslog.Request
+
+// Access-log page error codes. The text is fixed so no path or internal
+// detail crosses the wire.
+const (
+	AccessLogErrInvalidCursor = "invalid_cursor"
+	AccessLogErrInvalidQuery  = "invalid_query"
+	AccessLogErrBusy          = "busy"
+	AccessLogErrRead          = "read_failed"
+)
+
+// AccessLogPagePayload is the agent's answer to KindAccessLogRequest.
+type AccessLogPagePayload struct {
+	CommandID string           `json:"command_id"`
+	Rows      []accesslog.Row  `json:"rows,omitempty"`
+	Older     accesslog.Cursor `json:"older,omitempty"`
+	Newer     accesslog.Cursor `json:"newer,omitempty"`
+	Error     string           `json:"error,omitempty"`
+}
 
 // CertFile carries the PEM bytes for one certificate so the agent can stage
 // them to disk before the config that references them is applied. For
@@ -111,7 +142,9 @@ const (
 	KindTLSReport      = "tls_report"
 	KindUpstreamReport = "upstream_report"
 	KindWAFReport      = "waf_report"
+	KindSecurityReport = "security_report"
 	KindCSRResult      = "csr_result"
+	KindAccessLogPage  = "access_log_page"
 )
 
 // CSRResultPayload carries the public CSR produced by a serving node. Private
@@ -154,6 +187,13 @@ type WAFReportPayload struct {
 	Events []WAFEventReport `json:"events"`
 }
 
+// SecurityReportPayload is a batch of security events read from the agent's
+// own security log. The hub attributes it to the authenticated connection,
+// and the controller sanitizes every event again.
+type SecurityReportPayload struct {
+	Events []secevent.Event `json:"events"`
+}
+
 // StatusPayload is the periodic heartbeat from the agent. AgentVersion is the
 // agent's own build version; it is omitempty so a heartbeat from an older agent
 // that predates the field decodes cleanly (the controller then keeps the last
@@ -164,6 +204,10 @@ type StatusPayload struct {
 	AgentVersion string `json:"agent_version,omitempty"`
 	Uptime       int64  `json:"uptime_seconds"`
 	ActiveRoutes int    `json:"active_routes"`
+	// Capabilities lists optional requests this agent answers, such as
+	// CapabilityAccessLog. Older agents send none.
+	Capabilities  []string      `json:"capabilities,omitempty"`
+	LogQueueStats LogQueueStats `json:"log_queue_stats,omitempty"`
 }
 
 // ErrCodeMissingManagedKey is returned in CommandResultPayload.ErrorCode when
@@ -181,6 +225,9 @@ type CommandResultPayload struct {
 	Error                string   `json:"error,omitempty"`
 	ErrorCode            string   `json:"error_code,omitempty"`
 	MissingManagedKeyIDs []string `json:"missing_managed_key_ids,omitempty"`
+	// LogsOff names the logs left out of an applied configuration because
+	// Caddy could not open their files. Older agents never send it.
+	LogsOff []string `json:"logs_off,omitempty"`
 }
 
 // HealthReportPayload carries system metrics from the agent host.

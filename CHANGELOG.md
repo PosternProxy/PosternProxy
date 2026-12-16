@@ -7,6 +7,61 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- A server whose Caddy cannot write its log folder, such as one installed before
+  v0.2.0-beta, applies its configuration without those logs instead of rejecting
+  every change. Management pages name the logs that are off, and the upgrade
+  guide shows how to add the folder.
+- Log requests use separate bounded transport capacity and yield to queued
+  configuration; Access Logs shows request refusals and dropped responses.
+- Pending access-log work is canceled when an agent connection ends.
+- Agent log arrays are capped during decoding, preventing oversized reports
+  from allocating more records than the protocol permits before validation.
+- Certificate security events use fixed reasons and omit provider text and
+  issuer details, including records received from agents.
+- HTTPS browser verification waits for restored authentication before rotating
+  the session again, avoiding intermittent refresh failures during reload.
+- Access logs identify upstream 403 responses without labeling access-list
+  refusals as upstream responses. Security and access logs sanitize request
+  data before writing to disk, including long path segments; security logs
+  omit raw certificate error text.
+- Access-list and rate-limit security events remain visible when the host also
+  enables access logging.
+
+### Added
+
+- New **Security Events** page under Security, for administrators. It lists
+  access-list and rate-limit refusals, WAF matches, failed sign-ins, agent
+  disconnects and reconnects, and certificate issuance attempts from every
+  server, the controller's own included, with filters by server, category and
+  outcome. Each server's Caddy now writes a capped `security.log` beside the
+  WAF log; agents report it to the controller, and the controller reads its own
+  copy the same way. Events are kept for 30 days or 50,000 rows, with
+  access-list, rate-limit and WAF events capped at 15,000 each. Repeated agent
+  reconnects within a minute are summarized into one event. Failed sign-ins,
+  including wrong MFA codes and rejected OIDC sign-ins, name the account only
+  when it exists, and never store the password. Paths are
+  stored without the query string, and segments that look like secrets are
+  redacted. An access-list refusal still returns an empty 403, including on
+  hosts with a custom 403 error page. `GET /api/security-events` is admin only.
+- New **Access Logs** page under Security, for administrators. Proxy,
+  redirect and parked hosts can each keep an access log ("Keep an access log
+  for this host", off by default); a host with logging off changes nothing in
+  the generated configuration. Rows hold time, host, method, path without
+  query string, status, duration, size and the trusted client address, and
+  nothing else. Logs stay on the server that handled the traffic: the
+  controller's own server reads its file and a remote server answers over its
+  agent connection, with paging back through rolled files and a live tail
+  that checks every two seconds and stops after 10 minutes. An offline,
+  busy or older agent is shown as such, never with stale rows. Each server
+  has its own size limit (10 MB–10 GB, default 100 MB), age limit (1–90
+  days, default 7) and an opt-in to mask client addresses as they are
+  written; the masking state is shown on the Access Logs and Security Events
+  pages, and security events keep full addresses. TLS-passthrough and stream
+  hosts have no access log. The access-log routes are admin only and read
+  only. Agents from earlier releases keep working; their servers show
+  "Update this server's agent to view access logs".
+
 ## [0.2.0-beta] 2026-12-14
 
 - Added management TOTP MFA with single-use recovery codes, account enrollment,
@@ -15,7 +70,6 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
   mappings, identity linking, and retained local recovery login. Includes Entra
   ID, Okta and Auth0 setup guides; all features ship in the AGPL edition.
   An OIDC sign-in that would demote the last active administrator is refused.
-
 - The synthetic soak no longer runs its own test worker out of memory on
   multi-hour runs, and it saves its summary every 20 cycles so an interrupted
   run keeps its resource samples. An 8-hour Linux soak now passes every

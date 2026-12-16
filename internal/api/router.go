@@ -42,6 +42,8 @@ type RouterConfig struct {
 	HealthService          *services.HealthService
 	TLSProbeService        *services.TLSProbeService
 	WAFEventService        *services.WAFEventService
+	SecurityEventService   *services.SecurityEventService
+	AccessLogService       *services.AccessLogService
 	BackupService          *services.BackupService
 	ConfigHistoryService   *services.ConfigHistoryService
 	NginxImportService     *services.NginxImportService
@@ -93,6 +95,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	authHandler.SetMFA(mfaService)
 	oidcService := services.NewOIDCService(cfg.DB, cfg.EncryptionKey, cfg.SettingsService, cfg.UserService)
 	oidcHandler := handlers.NewOIDCHandler(oidcService, authHandler)
+	authHandler.SetSecurityEvents(cfg.SecurityEventService)
 	userHandler := handlers.NewUserHandler(cfg.UserService)
 	proxyHostHandler := handlers.NewProxyHostHandler(cfg.ProxyHostService)
 	redirectionHostHandler := handlers.NewRedirectionHostHandler(cfg.RedirectionHostService)
@@ -103,6 +106,8 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	certHandler.SetCertManager(cfg.CertManagerService)
 	auditHandler := handlers.NewAuditLogHandler(cfg.AuditService)
 	wafEventHandler := handlers.NewWAFEventHandler(cfg.WAFEventService)
+	securityEventHandler := handlers.NewSecurityEventHandler(cfg.SecurityEventService)
+	accessLogHandler := handlers.NewAccessLogHandler(cfg.AccessLogService)
 	dashboardHandler := handlers.NewDashboardHandler(cfg.DB)
 	serverHandler := handlers.NewServerHandler(cfg.ServerService, cfg.Hub, cfg.CaddySyncService)
 	serverHandler.SetCertManager(cfg.CertManagerService)
@@ -193,10 +198,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 			// Standard 7-endpoint host routes (read/get/create/update/delete +
 			// enable/disable) are wired by mountHostRoutes; see router_helpers.go.
-			mountHostRoutes(r, "/proxy-hosts", proxyHostHandler)
-			mountHostRoutes(r, "/redirection-hosts", redirectionHostHandler)
-			mountHostRoutes(r, "/dead-hosts", deadHostHandler)
-			mountHostRoutes(r, "/stream-hosts", streamHostHandler)
+			mountHostRoutes(r, "/proxy-hosts", proxyHostHandler, accessLogHandler.ProxyHost)
+			mountHostRoutes(r, "/redirection-hosts", redirectionHostHandler, accessLogHandler.RedirectionHost)
+			mountHostRoutes(r, "/dead-hosts", deadHostHandler, accessLogHandler.DeadHost)
+			mountHostRoutes(r, "/stream-hosts", streamHostHandler, nil)
 
 			r.Route("/access-lists", func(r chi.Router) {
 				r.Get("/providers", accessListHandler.Providers)
@@ -241,6 +246,9 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				r.Put("/{id}/tls-validation", serverHandler.SetTLSValidation)
 				r.Get("/{id}/trusted-proxies", serverHandler.GetTrustedProxies)
 				r.Put("/{id}/trusted-proxies", serverHandler.SetTrustedProxies)
+				r.Get("/{id}/access-log-settings", serverHandler.GetAccessLogSettings)
+				r.Put("/{id}/access-log-settings", serverHandler.SetAccessLogSettings)
+				r.Get("/{id}/access-logs", accessLogHandler.Server)
 				r.Post("/{id}/provision", serverHandler.Reprovision)
 				r.Get("/{id}/provision-log", serverHandler.ProvisionLog)
 				r.Post("/{id}/join-token", joinTokenHandler.Issue)
@@ -259,6 +267,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 			r.With(auth.RequireAdmin).Get("/audit-log", auditHandler.List)
 			r.With(auth.RequireAdmin).Get("/waf-events", wafEventHandler.List)
+			r.With(auth.RequireAdmin).Get("/security-events", securityEventHandler.List)
 			r.Get("/configuration", func(w http.ResponseWriter, r *http.Request) {
 				if cfg.CaddySyncService == nil {
 					handlers.RespondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "configuration service unavailable"})

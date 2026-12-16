@@ -17,6 +17,8 @@ const data = mkdtempSync(join(tempRoot, 'posternproxy-e2e-'))
 const binary = join(data, process.platform === 'win32' ? 'controller.exe' : 'controller')
 const agentBinary = join(data, process.platform === 'win32' ? 'agent.exe' : 'agent')
 const liveMemory = join(data, 'live-memory')
+const securityLog = join(data, 'security.log')
+const accessLog = join(data, 'access.log')
 const metadata = join(frontend, 'node_modules', '.tmp', 'posternproxy-e2e.json')
 const children = []
 const expectedExits = new Set()
@@ -77,6 +79,7 @@ if (agentBuild.status !== 0) {
   process.exit(1)
 }
 mkdirSync(dirname(metadata), { recursive: true })
+writeFileSync(accessLog, '')
 
 function launch(command, args, options) {
   const child = spawn(command, args, { stdio: 'ignore', ...options })
@@ -120,6 +123,12 @@ const controllerOptions = {
     POSTERNPROXY_LISTEN: '127.0.0.1:18181',
     POSTERNPROXY_CONTROLLER_URL: 'http://127.0.0.1:18181',
     POSTERNPROXY_CADDY_API: controllerCaddyAPI,
+    // Browser tests append Caddy security-log lines here to seed the
+    // controller's own server the way its Caddy would.
+    POSTERNPROXY_SECURITY_LOG: securityLog,
+    // Access-log lines appended here are read as the controller's own
+    // server's access log, as its Caddy would write them.
+    POSTERNPROXY_ACCESS_LOG: accessLog,
     POSTERNPROXY_JWT_SECRET: 'disposable-browser-test-secret-never-use-in-deployment',
     POSTERNPROXY_ADMIN_EMAIL: 'admin@e2e.test',
     POSTERNPROXY_ADMIN_PASSWORD: 'Disposable-browser-test-password',
@@ -134,7 +143,7 @@ const controllerOptions = {
 }
 let controller = launchController()
 
-const details = { agentBinary, liveMemory }
+const details = { agentBinary, liveMemory, securityLog, accessLog }
 function writeMetadata() {
   writeFileSync(metadata, JSON.stringify({ ...details, controllerPid: controller.pid }), { mode: 0o600 })
 }

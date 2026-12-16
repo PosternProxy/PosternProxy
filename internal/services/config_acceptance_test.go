@@ -20,13 +20,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/posternproxy/posternproxy/internal/accesslog"
 	"github.com/posternproxy/posternproxy/internal/agent"
 	"github.com/posternproxy/posternproxy/internal/api"
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/database"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/seclog"
 	"github.com/posternproxy/posternproxy/internal/security"
 	"github.com/posternproxy/posternproxy/internal/services"
+	"github.com/posternproxy/posternproxy/internal/waf"
 )
 
 type acceptanceController struct {
@@ -240,7 +243,19 @@ func TestTwoAgentsConvergeAfterControllerRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "controller.db")
 	controller := startAcceptanceController(t, path, "", local.URL)
 	startAgent := func(id int64, apiURL string) func() {
-		return startAcceptanceProcess(t, agentBinary, nil, []string{"POSTERNPROXY_CONTROLLER_URL=" + controller.server.URL, "POSTERNPROXY_AGENT_TOKEN=disposable-agent-secret", "POSTERNPROXY_SERVER_ID=" + strconv.FormatInt(id, 10), "POSTERNPROXY_CADDY_API=" + apiURL})
+		// Caddy rejects a configuration whose log directory it cannot create,
+		// and only the installer creates the default one, so each node logs to
+		// its own directory.
+		logs := t.TempDir()
+		return startAcceptanceProcess(t, agentBinary, nil, []string{
+			"POSTERNPROXY_CONTROLLER_URL=" + controller.server.URL,
+			"POSTERNPROXY_AGENT_TOKEN=disposable-agent-secret",
+			"POSTERNPROXY_SERVER_ID=" + strconv.FormatInt(id, 10),
+			"POSTERNPROXY_CADDY_API=" + apiURL,
+			waf.EnvLog + "=" + filepath.Join(logs, waf.LogFileName),
+			seclog.EnvLog + "=" + filepath.Join(logs, seclog.LogFileName),
+			accesslog.EnvLog + "=" + filepath.Join(logs, accesslog.LogFileName),
+		})
 	}
 	stopA, stopB := startAgent(2, apiA), startAgent(3, apiB)
 	accessList, err := controller.accessLists.Create(context.Background(), nil, services.CreateAccessListInput{Name: "node A", Clients: []services.AccessListClientInput{{Address: "127.0.0.1/32", Directive: "allow"}}}, "test")

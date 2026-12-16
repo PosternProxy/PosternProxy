@@ -15,6 +15,8 @@ import { useServerContext } from '@/stores/serverContext'
 import TLSStatusBadge from '@/components/TLSStatusBadge.vue'
 import { useTLSStatus } from '@/composables/useTLSStatus'
 import DeleteConfirmDialog from '@/components/DeleteConfirmDialog.vue'
+import AccessLogLink from '@/components/AccessLogLink.vue'
+import AccessLogToggle from '@/components/AccessLogToggle.vue'
 import { useResourceList } from '@/composables/useResourceList'
 
 const serverStore = useServerStore()
@@ -56,6 +58,7 @@ const defaultForm = () => ({
   forward_path: '',
   preserve_path: true,
   status_code: 301 as 301 | 302 | 307 | 308,
+  access_log_enabled: false,
 })
 
 const form = reactive(defaultForm())
@@ -98,6 +101,7 @@ function openEdit(host: RedirectionHost) {
     forward_path: host.forward_path ?? '',
     preserve_path: host.preserve_path,
     status_code: host.status_code,
+    access_log_enabled: host.access_log_enabled ?? false,
   })
   baseOpenEdit(host)
 }
@@ -122,6 +126,7 @@ async function saveForm() {
       forward_path: form.forward_path || undefined,
       preserve_path: form.preserve_path,
       status_code: form.status_code,
+      access_log_enabled: form.access_log_enabled,
     }
     if (modalMode.value === 'create') {
       appendItem(await createRedirectionHost(payload))
@@ -291,6 +296,7 @@ const redirectTypeOptions = [
             </td>
             <td class="px-4 py-3 text-right">
               <div class="flex items-center justify-end gap-2">
+                <AccessLogLink kind="redirection_host" :host-id="host.id" />
                 <button
                   class="rounded px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50"
                   @click="openEdit(host)"
@@ -487,6 +493,8 @@ const redirectTypeOptions = [
                 </p>
               </div>
             </label>
+
+            <AccessLogToggle v-model="form.access_log_enabled" />
           </div>
 
           <!-- Footer -->

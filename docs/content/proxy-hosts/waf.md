@@ -47,6 +47,9 @@ path.
 The list keeps a short recent window. A server that has not reported has no
 rows. Query strings, headers, and the matched text stay on the server that
 handled the request. These events are not written to the admin audit log.
+Each match is also listed on
+[Security Events]({{< relref "/security-events" >}}) with the site's other
+security events.
 
 The same events are written to a log file on the server that handled the
 request. On a systemd install that file is

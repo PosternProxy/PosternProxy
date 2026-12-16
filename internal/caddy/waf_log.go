@@ -19,12 +19,31 @@ type Logging struct {
 type LogSink struct {
 	Include []string    `json:"include,omitempty"`
 	Exclude []string    `json:"exclude,omitempty"`
+	Level   string      `json:"level,omitempty"`
 	Encoder *LogEncoder `json:"encoder,omitempty"`
 	Writer  *LogWriter  `json:"writer,omitempty"`
 }
 
 type LogEncoder struct {
 	Format string `json:"format"`
+	// Wrap and Fields are used by the "filter" format only.
+	Wrap   *LogEncoder          `json:"wrap,omitempty"`
+	Fields map[string]LogFilter `json:"fields,omitempty"`
+}
+
+// LogFilter is one field filter of Caddy's filter encoder.
+type LogFilter struct {
+	Filter     string      `json:"filter"`
+	Regexp     string      `json:"regexp,omitempty"`
+	Value      string      `json:"value,omitempty"`
+	IPv4CIDR   int         `json:"ipv4_cidr,omitempty"`
+	IPv6CIDR   int         `json:"ipv6_cidr,omitempty"`
+	Operations []LogRegexp `json:"operations,omitempty"`
+}
+
+type LogRegexp struct {
+	Regexp string `json:"regexp"`
+	Value  string `json:"value"`
 }
 
 // LogWriter is a Caddy file writer. Mode 0644 is required because the
@@ -38,6 +57,7 @@ type LogWriter struct {
 	RollKeep        int    `json:"roll_keep,omitempty"`
 	RollKeepDays    int    `json:"roll_keep_days,omitempty"`
 	RollCompression string `json:"roll_compression,omitempty"`
+	RollInterval    string `json:"roll_interval,omitempty"`
 }
 
 func wafLogging(in *BuildInput) (*Logging, error) {

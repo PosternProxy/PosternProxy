@@ -58,6 +58,35 @@ and rejects older agents that send their token in the WebSocket query string.
 Verify each agent reconnects and reports applied configuration in
 [Configuration application status]({{< relref "/multi-server/configuration-status" >}}).
 
+## Log folder on older Linux servers
+
+Caddy writes security events, access logs and WAF matches to
+`/var/log/posternproxy-waf`. The installer has created that folder, and allowed
+the services to write to it, since `v0.2.0-beta`. A server installed earlier
+whose binaries were only replaced has neither.
+
+Such a server still applies its configuration and serves traffic, but without
+those logs. Management pages show **applied, but some logs are off** for it. An
+agent older than this release rejects the whole configuration instead, so
+upgrade agents with the controller.
+
+On a remote server, run the following. On the controller's own server, replace
+`posternproxy-agent` with `posternproxy`.
+
+```bash
+sudo install -d -m 0770 -o caddy -g posternproxy-certs /var/log/posternproxy-waf
+for unit in caddy posternproxy-agent; do
+  sudo mkdir -p "/etc/systemd/system/$unit.service.d"
+  printf '[Service]\nReadWritePaths=/var/log/posternproxy-waf\n' |
+    sudo tee "/etc/systemd/system/$unit.service.d/log-folder.conf" >/dev/null
+done
+sudo systemctl daemon-reload
+sudo systemctl restart caddy posternproxy-agent
+```
+
+Restarting Caddy briefly interrupts traffic until the configuration is applied
+again. The notice clears after the next synchronization, within about a minute.
+
 ## NTLM passthrough and Caddy
 
 NTLM passthrough is a legacy option for older IIS apps that use Integrated Windows Authentication. IIS behavior is not verified. Limits that still apply: one upstream, a direct browser connection, no header rules that can change `Authorization` or `WWW-Authenticate`, no path locations, no custom 401 page, and no TLS passthrough. An intermediary that shares one connection across users can break per-user isolation, and terminating TLS here can conflict with IIS Extended Protection.

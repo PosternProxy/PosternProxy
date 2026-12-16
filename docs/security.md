@@ -230,6 +230,92 @@ the ADR or code that implements it), and the residual risk.
   controller-host compromise can alter it; off-host log shipping is a deployment
   choice.
 
+### 11. Security events and access logs
+
+Proposed in ADR 0020; specified in
+`specs/security-events-and-access-logs.md`. Slices 1 (security events) and 2
+(access logs) are built and not yet released; adding a client to an access
+list from an event (slice 3) is not built.
+
+- **Threats:**
+  - a compromised agent submits forged events, for another server or crafted to
+    bait an admin into allowing an attacker's address;
+  - visitor addresses and paths become personal data at rest on every node and
+    at the controller;
+  - log volume is used as a denial-of-service lever against small nodes or the
+    controller;
+  - log viewing opens a new read path into the system, including a new
+    request the controller sends each agent for a page of its access log;
+  - Caddy's access-log filter removes named fields rather than keeping named
+    ones, so a field added by a future Caddy release would be written unless
+    something catches it.
+- **Mitigations:**
+  - events are attributed to the authenticated server only, every field is
+    re-validated at the controller, and a record naming another server's host
+    is dropped;
+  - events never act: an access-list change from an event is an ordinary,
+    audited admin action, and the review shows the source server;
+  - no request bodies, headers, query strings or secrets are recorded, and
+    secret-looking path segments are redacted before a record is written or
+    sent;
+  - per-host access logging is off by default, retention is bounded at the
+    controller and on each node, and masking access-log addresses is an
+    operator opt-in;
+  - a server may report only the categories its own Caddy produces (access
+    list, rate limit, WAF, certificate); sign-in and agent-connection events
+    come only from the controller, and an event dated more than five minutes
+    ahead or with an outsized repeat count is refused;
+  - fixed batch sizes, and per-category limits on the categories visitor
+    traffic drives;
+  - viewing is admin only, filters are constrained, and the API exposes no
+    filesystem path or journal access;
+  - an access-log request names a host and a cursor only, never a file; the
+    agent reads its own fixed log path, the reply is attributed to the server
+    asked, and a reply naming another server's host is dropped;
+  - at most two log requests per server are outstanding, further ones are
+    refused as busy rather than queued, and a page is capped at 500 rows and
+    1 MiB, so log viewing cannot crowd configuration out of the agent channel;
+  - access-page and security-report arrays are bounded during JSON decoding,
+    before oversized record counts can allocate controller memory; the hub
+    reads only correlation metadata before handing a page to its waiter;
+  - access logs record only time, host, method, path without query string,
+    status, duration, bytes and the trusted client address; when masking is on
+    the address is masked as Caddy writes the row, so the node never stores the
+    full address; the pinned-Caddy integration test fails on any other field,
+    and the reader re-validates every field before a row leaves the node;
+  - access records are kept out of Caddy's default log, so they do not reach
+    the system journal;
+  - both request-log sinks remove headers and queries before writing to disk
+    and conservatively redact path segments of at least 20 characters,
+    including long word slugs; raw certificate error text is replaced with a
+    fixed reason, and issuer details are omitted; certificate events received
+    from agents are restricted to the same fixed reason before storage;
+  - queued control messages take priority over log operations on both ends of
+    the agent connection; log requests have separate bounded queue capacity,
+    saturation counters are visible in Access Logs, and disconnects cancel
+    pending log responders;
+  - live tail is the browser repeating an ordinary page request every two
+    seconds, so nothing keeps running on a node after the view closes, the
+    connection drops or the 10-minute limit passes;
+  - an agent too old to answer log requests is never sent one.
+- **Residual:**
+  - a server whose Caddy cannot open a log file keeps serving without that log,
+    so refusals there are enforced but not recorded; the configuration status
+    names the logs that are off on every management page until they work;
+  - a compromised agent can still report misleading events about its own
+    server's traffic, and can flood certificate events, which have no
+    per-category limit, so older events reach the 50,000-event limit sooner;
+  - full client addresses are kept by default, so a controller database or node
+    disk compromise exposes recent visitor addresses within the retention
+    limits;
+  - turning masking on does not rewrite rows already written; they keep full
+    addresses until they age out of retention;
+  - upgrading does not sanitize existing log files; records written before
+    the write-time filters were added remain on disk until retention removes
+    them, although readers sanitize paths before returning rows;
+  - an admin can raise a server's access-log retention (up to 10 GB and 90
+    days), which raises that node's exposure accordingly.
+
 ## Security assumptions
 
 The design is sound only while these hold:
