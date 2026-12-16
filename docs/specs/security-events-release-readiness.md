@@ -152,3 +152,23 @@ record the actual tested duration without implying longer evidence.
     the absolute budget does. A longer run would settle it.
 - Pinned-Caddy integration suite re-run on `a34ba59`: passed (Caddy, services and
   agent packages).
+- One-hour soak on `4bb7dbb` (3600 s, logging on, 4 agents): **passed**. 119
+  cycles in 3627 s, outage at 1222 s, 30 expiry refreshes, no browser, HTTP,
+  transport or authentication failures. Live tail: 1,488 polls, 130,006 fresh
+  rows; about 140.7k lines per agent.
+  - Thread growth levelled off: handles after the restart rose 264 → 288 by
+    cycle 79 and then held at 288 through cycle 119. The unadjusted slope was
+    0.27 per cycle, so this run also passes the earlier, unadjusted check.
+  - Controller RSS slope, enforced at this length, was 91 KiB per cycle against
+    128 KiB, with +8.7 MiB in total; live memory grew 1 MiB.
+  - One tail poll answered "agent too old" during the run. The agents were all
+    current; the likely cause is a poll between an agent reconnecting and its
+    first status report. Not confirmed.
+- CI's pinned-Caddy job failed twice on Linux at `4bb7dbb`: the two-agent
+  acceptance test used the installer's `/var/log/posternproxy-waf`, which the CI
+  user cannot create. Fixed in `87b4e83` by giving each test agent its own log
+  directory; the whole job then passed on Linux.
+- Open: the same happens on a server that lacks that directory (installed before
+  v0.2.0-beta and not reinstalled). Caddy rejects the whole configuration when
+  any host there uses an access list, a rate limit or a certificate Caddy obtains
+  itself. The last applied configuration keeps serving.
