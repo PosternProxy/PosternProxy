@@ -135,3 +135,20 @@ record the actual tested duration without implying longer evidence.
     later failure names what grew. `frontend/e2e/resource-growth.spec.ts` covers
     thread growth alone, a leak hidden behind thread growth, and the absolute
     budget.
+- Candidate soak on `a34ba59` (1800 s, logging on, 4 agents): **passed**.
+  60 cycles in 1831 s, outage at 617 s, 15 expiry refreshes, no browser, HTTP,
+  transport or authentication failures. Live tail: 672 polls (657 ok, 15
+  offline), 62,266 fresh rows, 17 restarts; about 70.8k lines per agent.
+  Controller live memory −3 MiB, browser heap +1.1 MiB.
+  - Handles after the restart rose 264 → 297 (+33 of the 64 allowed). Without
+    thread handles the slope was 0.02 per cycle; unadjusted it was 0.98, so this
+    run would have failed the previous check.
+  - By type, from first to last sample: events +12, thread handles +8, timers +8,
+    wait packets +4, files +1. Files did not accumulate.
+  - In the controller, thread handles rise by two per step, not one as in the
+    probe, and events rise too; the ratio of four handles per thread handle held
+    all the same. Handles were flat for the last 13 samples. A 30-minute run does
+    not prove that threads stop growing, and the slope no longer measures it; only
+    the absolute budget does. A longer run would settle it.
+- Pinned-Caddy integration suite re-run on `a34ba59`: passed (Caddy, services and
+  agent packages).

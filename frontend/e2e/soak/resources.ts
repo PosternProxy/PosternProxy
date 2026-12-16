@@ -22,10 +22,11 @@ export const minimumSlopeSamples: Record<Metric, number> = {
   rssBytes: 60, liveBytes: 20, handles: 20, heapBytes: 20, domNodes: 20,
 }
 
-// On Windows the Go runtime holds four handles for each of its threads (the
-// thread, two timers and a wait packet) and keeps idle threads, so handles step
-// up while the thread pool warms after a restart. The handle slope leaves those
-// out; the absolute budget still counts every handle. Elsewhere threads hold no
+// On Windows a Go process gains handles with each runtime thread (timers, wait
+// packets, events and the thread itself) and keeps idle threads, so handles step
+// up while the thread pool warms after a restart. Measured growth is four handles
+// per thread-type handle, though a thread can account for two of those. The handle
+// slope leaves them out; the absolute budget still counts every handle. Elsewhere threads hold no
 // descriptors and threadHandles is 0.
 export const handlesPerThread = 4
 
