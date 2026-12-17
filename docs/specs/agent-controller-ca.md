@@ -1,6 +1,7 @@
 # Private controller CA for remote agents
 
-- **Status:** Implemented; awaiting owner review
+- **Status:** Implemented; merged on 2026-12-16 for v0.2.2-beta. Installs against a
+  real remote host (systemd, Docker and Windows) are not yet verified
 - **Context:** [ADR 0004](../adr/0004-outbound-only-agent.md) (outbound-only
   agent), [ADR 0009](../adr/0009-certificate-isolation.md) (certificate isolation)
 

@@ -7,27 +7,61 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Certificate upload now shows why the server rejected a certificate or key instead of a generic "status code 400" message.
+## [0.2.2-beta] 2026-12-16
 
-- Simplified server rows to configure and re-sync icons. Each server now has a dedicated configuration page for HTTP/2, TLS validation, access log settings, connection settings and agent maintenance.
+### Upgrade notes
 
-- Added System Pages for administrator-defined default 502 and 503 HTML across proxy hosts and parked domains, with host overrides and automatic configuration updates to local and remote servers. Blank defaults preserve the built-in pages.
+- Two database migrations, 017 and 018, run when the controller starts. Back up
+  first; an older controller must not be run against the upgraded database.
+- The WAF now accepts `PUT`, `PATCH` and `DELETE` on every WAF-enabled host. The
+  change applies when the upgraded controller next applies configuration.
+- To use a private controller CA, upgrade the controller and its agents together.
+  An older agent rejects enrollment JSON that contains a CA.
+- If the management UI is itself a proxy host, keep its WAF on **Detection**. See
+  [Protecting the management UI](https://docs.posternproxy.com/proxy-hosts/waf/#protecting-the-management-ui).
 
-- Disabled proxy hosts can optionally return HTTP 503 using the built-in page or the host’s custom 503 page. The disable dialog and error-page settings retain the choice; TLS passthrough hosts continue to be removed from routing. A host that returns 503 while disabled keeps its access log.
+### Fixed
 
-- Two database migrations, 017 and 018, run when the controller starts. Back up first; an older controller must not be run against the upgraded database.
+- The WAF in blocking mode no longer refuses every `PUT`, `PATCH` and `DELETE`
+  request. The OWASP defaults allow only `GET`, `HEAD`, `POST` and `OPTIONS`,
+  which broke edits and deletes in proxied applications, including PosternProxy's
+  own management UI. All other rules still inspect these requests.
+- SSO sign-in has its own rate limit of 20 requests a minute per IP, and opening
+  the login page no longer counts as a sign-in attempt. SSO previously shared the
+  limit of 5 a minute with passwords, so a second attempt could be refused with
+  `rate limit exceeded`. Password and MFA attempts stay at 5 a minute.
+- Single sign-on settings show the result of saving or testing beside the buttons.
+  It previously appeared above the form, often out of view, so a refused save
+  looked like nothing had happened.
+- **Test saved connection** for single sign-on says why discovery failed: no saved
+  issuer, an issuer mismatch with the exact value to use, DNS, a timeout, an
+  untrusted certificate or an HTTP error. The controller log records the cause.
+  The public sign-in page still shows only a generic message.
+- Management pages show the status code when a request fails with an empty response
+  over HTTP/2. The error was previously blank.
+- Certificate upload shows why the server rejected a certificate or key instead of
+  a generic "status code 400" message.
 
-- Remote agents can connect to a controller whose certificate comes from a private CA. Set `POSTERNPROXY_CONTROLLER_CA_FILE` on the controller and every enrollment method delivers that CA to the agent, which trusts it only for the controller connection. The installer now explains an untrusted controller certificate instead of showing the raw TLS error. Enrollment JSON containing a CA requires a matching agent version.
+### Added
 
-- Single sign-on settings show the result of saving or testing beside the buttons. It previously appeared above the form, often out of view, so a refused save looked like nothing had happened.
+- Remote agents can connect to a controller whose certificate comes from a private
+  CA. Set `POSTERNPROXY_CONTROLLER_CA_FILE` on the controller and every enrollment
+  method delivers that CA to the agent, which trusts it only for the controller
+  connection. The installer now explains an untrusted controller certificate
+  instead of showing the raw TLS error.
+- New **System Pages** let administrators define the default 502 and 503 HTML for
+  proxy hosts and parked domains, with host overrides and automatic configuration
+  updates to local and remote servers. Blank defaults keep the built-in pages.
+- Disabled proxy hosts can optionally return HTTP 503 with the built-in page or the
+  host's custom 503 page. The disable dialog and error-page settings keep the
+  choice. TLS passthrough hosts are still removed from routing. A host that returns
+  503 while disabled keeps its access log.
 
-- The WAF in blocking mode no longer refuses every `PUT`, `PATCH` and `DELETE` request. The OWASP defaults allow only `GET`, `HEAD`, `POST` and `OPTIONS`, which broke edits and deletes in proxied applications, including PosternProxy's own management UI. All other rules still inspect these requests. This applies to every WAF-enabled host once the upgraded controller next applies configuration.
+### Changed
 
-- Management pages show the status code when a request fails with an empty response over HTTP/2. The error was previously blank.
-
-- SSO sign-in has its own rate limit of 20 requests a minute per IP, and opening the login page no longer counts as a sign-in attempt. SSO previously shared the limit of 5 a minute with passwords, so a second SSO attempt could be refused with `rate limit exceeded`. Password and MFA attempts stay at 5 a minute.
-
-- **Test saved connection** for single sign-on says why discovery failed: no saved issuer, an issuer mismatch with the exact value to use, DNS, a timeout, an untrusted certificate or an HTTP error. The controller log records the cause. The public sign-in page still shows only a generic message.
+- Server rows use configure and re-sync icons, and each server has its own
+  configuration page for HTTP/2, TLS validation, access log settings, connection
+  settings and agent maintenance.
 
 ## [0.2.1-beta] 2026-12-16
 
