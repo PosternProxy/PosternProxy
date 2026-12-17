@@ -17,6 +17,8 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 - SSO sign-in has its own rate limit of 20 requests a minute per IP, and opening the login page no longer counts as a sign-in attempt. SSO previously shared the limit of 5 a minute with passwords, so a second SSO attempt could be refused with `rate limit exceeded`. Password and MFA attempts stay at 5 a minute.
 
+- **Test saved connection** for single sign-on says why discovery failed: no saved issuer, an issuer mismatch with the exact value to use, DNS, a timeout, an untrusted certificate or an HTTP error. The controller log records the cause. The public sign-in page still shows only a generic message.
+
 ## [0.2.1-beta] 2026-12-16
 
 ### Upgrade notes

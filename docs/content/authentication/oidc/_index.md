@@ -33,7 +33,9 @@ generic steps. See also the guides for [Microsoft Entra ID]({{< relref
 6. Optionally restrict auto-provisioned accounts to comma-separated email
    domains. Automatic account creation defaults to enabled, but still requires
    a role mapping. Disable it to require explicit identity linking first.
-7. Save, then **Test saved connection** to check discovery. This does not test
+7. Save, then **Test saved connection** to check discovery. It tests the saved
+   settings, not unsaved edits, and says why discovery failed: no saved issuer, an
+   issuer mismatch, DNS, a timeout, a certificate or an HTTP error. This does not test
    credentials or issue a session. Enable OIDC and save when ready.
 8. Require MFA in the provider's sign-in policy and test with a separate browser
    session while retaining a local recovery account.

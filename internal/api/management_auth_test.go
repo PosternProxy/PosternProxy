@@ -236,3 +236,15 @@ func TestManagementSSOAndPasswordLimitsAreSeparate(t *testing.T) {
 		t.Fatal("MFA attempts no longer share the password limit")
 	}
 }
+
+func TestManagementOIDCTestNamesMissingIssuer(t *testing.T) {
+	f := newAuthFixture(t)
+	pair, err := f.sessions.Issue(context.Background(), f.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := f.request("POST", "/api/settings/oidc/test", pair.AccessToken, "")
+	if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "No issuer URL is saved") {
+		t.Fatalf("test without a saved issuer: %d %s", rr.Code, rr.Body)
+	}
+}
