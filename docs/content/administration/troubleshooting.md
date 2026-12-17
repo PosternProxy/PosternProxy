@@ -174,6 +174,18 @@ scheme and no path, query or fragment (for example `wss://controller-host:81`) â
 then restart the controller. See
 [Provisioning]({{< relref "/multi-server/provisioning" >}}).
 
+### Agent installation reports an untrusted certificate
+
+The installer stops with `does not trust the certificate presented at`, or in older
+builds `x509: certificate signed by unknown authority`. Either:
+
+- A public CA issued the certificate, but the controller does not send its
+  intermediates. Upload the full chain, with the server certificate first. Browsers
+  can hide this problem.
+- A private CA issued it. Set `POSTERNPROXY_CONTROLLER_CA_FILE` as described in
+  [Private controller CA]({{< relref "/multi-server/provisioning" >}}#private-controller-ca),
+  then redeploy.
+
 ### Agent shows as Offline
 
 1. SSH into the remote server and check the agent:

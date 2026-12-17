@@ -63,10 +63,10 @@ func readInstallConfig(path string) (agentconfig.Config, error) {
 	if err != nil {
 		return config, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 16384 || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
-		return config, fmt.Errorf("agent configuration must be a private regular file (mode 0600, at most 16 KiB)")
+	if !info.Mode().IsRegular() || info.Size() > agentconfig.MaxFileSize || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
+		return config, fmt.Errorf("agent configuration must be a private regular file (mode 0600, at most 32 KiB)")
 	}
-	decoder := json.NewDecoder(io.LimitReader(f, 16385))
+	decoder := json.NewDecoder(io.LimitReader(f, agentconfig.MaxFileSize+1))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&config); err != nil {
 		return config, fmt.Errorf("invalid agent configuration JSON")

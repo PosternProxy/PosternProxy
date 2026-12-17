@@ -207,7 +207,7 @@ func applyWindowsSettings(path string, environment map[string]string) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return fmt.Errorf("settings file must contain one JSON object")
 	}
-	allowed := map[string]bool{"POSTERNPROXY_LISTEN": true, "POSTERNPROXY_CONTROLLER_URL": true,
+	allowed := map[string]bool{"POSTERNPROXY_LISTEN": true, "POSTERNPROXY_CONTROLLER_URL": true, "POSTERNPROXY_CONTROLLER_CA_FILE": true,
 		"POSTERNPROXY_BEHIND_TLS_PROXY": true, "POSTERNPROXY_TRUSTED_PROXIES": true,
 		"POSTERNPROXY_CADDY_TRUSTED_PROXIES": true, "POSTERNPROXY_ALLOWED_ORIGINS": true}
 	for key, value := range updates {
@@ -227,6 +227,9 @@ func validateWindowsSettings(environment map[string]string) error {
 		if err := agentconfig.ValidateURL(value); err != nil {
 			return err
 		}
+	}
+	if _, err := agentconfig.LoadCA(environment["POSTERNPROXY_CONTROLLER_CA_FILE"]); err != nil {
+		return err
 	}
 	if value := environment["POSTERNPROXY_BEHIND_TLS_PROXY"]; value != "true" && value != "false" {
 		return fmt.Errorf("BEHIND_TLS_PROXY must be true or false")

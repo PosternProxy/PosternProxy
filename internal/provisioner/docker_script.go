@@ -9,6 +9,14 @@ import (
 	"strings"
 )
 
+func dockerAgentEnv(input ProvisionInput) string {
+	env := fmt.Sprintf("POSTERNPROXY_CONTROLLER_URL=%s\nPOSTERNPROXY_AGENT_TOKEN=%s\nPOSTERNPROXY_SERVER_ID=%d\n", input.ControllerURL, input.AgentToken, input.ServerID)
+	if ca := input.agentConfig().EncodedCA(); ca != "" {
+		env += "POSTERNPROXY_CONTROLLER_CA=" + ca + "\n"
+	}
+	return env
+}
+
 func installDockerAgent(input ProvisionInput, c *sshClient, log func(string)) error {
 	var uid bytes.Buffer
 	if err := c.run("id -u", &uid); err != nil {
@@ -39,8 +47,7 @@ func installDockerAgent(input ProvisionInput, c *sshClient, log func(string)) er
 			log("Private provisioning staging cleanup failed.")
 		}
 	}()
-	env := fmt.Sprintf("POSTERNPROXY_CONTROLLER_URL=%s\nPOSTERNPROXY_AGENT_TOKEN=%s\nPOSTERNPROXY_SERVER_ID=%d\n", input.ControllerURL, input.AgentToken, input.ServerID)
-	if err := c.upload(dir+"/agent.env", strings.NewReader(env)); err != nil {
+	if err := c.upload(dir+"/agent.env", strings.NewReader(dockerAgentEnv(input))); err != nil {
 		return err
 	}
 	image := "ghcr.io/posternproxy/posternproxy-agent:" + input.Version

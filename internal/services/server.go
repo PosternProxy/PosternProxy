@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/posternproxy/posternproxy/internal/agent"
-	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/caddybuild"
 	"github.com/posternproxy/posternproxy/internal/models"
@@ -28,6 +27,7 @@ type ServerService struct {
 	caddy            *caddy.Client // local Caddy admin API, for the local server's liveness
 	encKey           [32]byte
 	controllerURL    string // e.g. "wss://my-controller:81" — sent to agent config
+	controllerCAFile string // optional PEM bundle agents trust for controllerURL
 	caddyBinPath     string
 	version          string
 	startedAt        time.Time
@@ -146,19 +146,6 @@ func (s *ServerService) GetByID(ctx context.Context, id int64) (*models.Server, 
 	return srv, nil
 }
 
-// RemoteProvisioningReady reports whether this controller can provision remote
-// servers at all — i.e. whether POSTERNPROXY_CONTROLLER_URL is a valid callback
-// URL. Agents embed that URL to dial back, so when it is missing or malformed
-// both automatic SSH installs and manual enrollment are rejected. Single-server
-// deployments leave it unset and never reach this path. The reason is empty when
-// ready and a user-facing explanation otherwise.
-func (s *ServerService) RemoteProvisioningReady() (bool, string) {
-	if err := agentconfig.ValidateURL(s.controllerURL); err != nil {
-		return false, "Remote provisioning is not configured on this controller. Set POSTERNPROXY_CONTROLLER_URL to the address agents should connect back to (for example wss://controller-host:81 — an absolute URL with a scheme and no path, query or fragment), then restart the controller."
-	}
-	return true, ""
-}
-
 // Create registers a new remote server and starts provisioning in the
 // background. Callers can watch progress via GetProvisionRun(serverID) and
 // subscribing to the returned ProvisionRun.
@@ -176,14 +163,15 @@ func (s *ServerService) Create(ctx context.Context, callerID *int64, input model
 		input.SSHUser = "root"
 	}
 
+	callback, err := s.controllerCallback()
+	if err != nil {
+		return nil, err
+	}
 	if input.DeploymentType != "manual" {
 		if err := provisioner.ValidateInput(provisioner.ProvisionInput{Host: input.Hostname, SSHPort: input.SSHPort, SSHUser: input.SSHUser, SSHAuthMethod: input.SSHAuthMethod, SSHCredentials: input.SSHCredentials, ControllerURL: s.controllerURL, AgentToken: "validation", ServerID: 2, DeploymentType: input.DeploymentType}); err != nil {
 			return nil, err
 		}
 	} else {
-		if err := agentconfig.ValidateURL(s.controllerURL); err != nil {
-			return nil, err
-		}
 		input.SSHCredentials = ""
 		input.SSHAuthMethod = "password"
 	}
@@ -238,7 +226,8 @@ func (s *ServerService) Create(ctx context.Context, callerID *int64, input model
 			return nil, err
 		}
 		srv.Status = "pending"
-		srv.Enrollment = &agentconfig.Config{ControllerURL: s.controllerURL, Token: token, ServerID: id}
+		callback.Token, callback.ServerID = token, id
+		srv.Enrollment = &callback
 		return srv, nil
 	}
 	// startRun for a brand-new server cannot conflict — no prior run exists.
@@ -253,7 +242,8 @@ func (s *ServerService) Create(ctx context.Context, callerID *int64, input model
 		SSHUser:          input.SSHUser,
 		SSHAuthMethod:    input.SSHAuthMethod,
 		SSHCredentials:   input.SSHCredentials,
-		ControllerURL:    s.controllerURL,
+		ControllerURL:    callback.ControllerURL,
+		ControllerCA:     callback.ControllerCA,
 		AgentToken:       token,
 		ServerID:         id,
 		AgentBinPath:     s.agentBinPath,
@@ -436,6 +426,11 @@ func (s *ServerService) Reprovision(ctx context.Context, callerID *int64, id int
 		run.finish(provisioner.Result{Error: err.Error()})
 		return err
 	}
+	callback, err := s.controllerCallback()
+	if err != nil {
+		run.finish(provisioner.Result{Error: err.Error()})
+		return err
+	}
 	// Rotate the agent token via the unified token service.
 	token, err := s.tokens.CreateForServer(ctx, id, callerID) // also revokes old agent token
 	if err != nil {
@@ -453,7 +448,8 @@ func (s *ServerService) Reprovision(ctx context.Context, callerID *int64, id int
 		SSHUser:          srv.SSHUser,
 		SSHAuthMethod:    srv.SSHAuthMethod,
 		SSHCredentials:   creds,
-		ControllerURL:    s.controllerURL,
+		ControllerURL:    callback.ControllerURL,
+		ControllerCA:     callback.ControllerCA,
 		AgentToken:       token,
 		ServerID:         id,
 		AgentBinPath:     s.agentBinPath,
@@ -664,35 +660,3 @@ func (s *ServerService) ConfigureArtifacts(caddyPath, version string) {
 }
 
 func (s *ServerService) ConfigureArtifactCache(path string) { s.artifactCacheDir = path }
-
-func (s *ServerService) AgentCredentials(ctx context.Context, actorID *int64, id int64, ip string) (*agentconfig.Config, error) {
-	if id <= 1 {
-		return nil, fmt.Errorf("a remote server is required")
-	}
-	srv, err := s.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if srv == nil {
-		return nil, ErrServerNotFound
-	}
-	if run := s.GetProvisionRun(id); run != nil && !run.Done() {
-		return nil, ErrProvisioningInProgress
-	}
-	if err := agentconfig.ValidateURL(s.controllerURL); err != nil {
-		return nil, err
-	}
-	token, err := s.tokens.CreateForServer(ctx, id, actorID)
-	if err != nil {
-		return nil, err
-	}
-	s.hub.Disconnect(id)
-	if _, err := s.db.ExecContext(ctx, `UPDATE server_config_state SET desired_revision=desired_revision+1,status='queued',error='' WHERE server_id=?`, id); err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE servers SET status='pending' WHERE id=?`, id); err != nil {
-		return nil, err
-	}
-	s.audit.Log(ctx, actorID, "rotate_agent_credentials", "server", &id, nil, ip)
-	return &agentconfig.Config{ControllerURL: s.controllerURL, Token: token, ServerID: id}, nil
-}

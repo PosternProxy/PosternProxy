@@ -91,7 +91,16 @@ func (h *OIDCHandler) SaveMappings(w http.ResponseWriter, r *http.Request) {
 
 func (h *OIDCHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.Test(r.Context()); err != nil {
-		respondError(w, http.StatusBadGateway, "provider discovery failed; check the issuer URL and connectivity")
+		var discovery *services.OIDCDiscoveryError
+		switch {
+		case errors.Is(err, services.ErrOIDCNoIssuer):
+			respondError(w, http.StatusBadRequest, "No issuer URL is saved. Save the SSO configuration, then test again.")
+		case errors.As(err, &discovery):
+			respondError(w, http.StatusBadGateway, discovery.Message)
+		default:
+			log.Error().Err(err).Msg("OIDC connection test failed")
+			respondError(w, http.StatusInternalServerError, "failed to read OIDC configuration")
+		}
 		return
 	}
 	respondJSON(w, http.StatusOK, map[string]bool{"success": true})

@@ -236,6 +236,7 @@ PosternProxy is configured via `/etc/posternproxy/config.env`. All variables are
 | `POSTERNPROXY_CERT_RUNTIME_DIR` | `data/caddy-certs` | Group-restricted runtime PEM; native install uses `/run/posternproxy-certs` |
 | `POSTERNPROXY_CADDY_BIN` | `/usr/bin/caddy` | Pinned Caddy artifact for SSH provisioning |
 | `POSTERNPROXY_CONTROLLER_URL` | Empty | Public base URL agents use to connect; required for remote-node provisioning. Absolute URL with a scheme and no path, query or fragment (e.g. `wss://controller-host:81`) |
+| `POSTERNPROXY_CONTROLLER_CA_FILE` | Empty | PEM file with the private CA that issued the controller URL's certificate. Sent to agents at enrollment; see [Private controller CA]({{< relref "/multi-server/provisioning" >}}#private-controller-ca) |
 | `POSTERNPROXY_TRUSTED_PROXIES` | Empty | Comma-separated proxy CIDRs trusted to supply `X-Forwarded-For`. See [Security Hardening]({{< relref "/administration/security-hardening" >}}). |
 | `POSTERNPROXY_CADDY_TRUSTED_PROXIES` | Empty | Deprecated JSON map of server IDs to Caddy trusted-proxy CIDRs; migrated once on upgrade and still validated at startup. Manage subsequent changes under [Security → Trusted Proxies]({{< relref "/trusted-proxies" >}}). |
 | `POSTERNPROXY_ALLOWED_ORIGINS` | Empty | Comma-separated browser origins allowed by CORS; use `http://localhost:3000` for Vite development |

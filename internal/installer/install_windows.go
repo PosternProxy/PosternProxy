@@ -123,6 +123,11 @@ func configureWindowsDefinitionEnv(definition platformservice.Definition, opts O
 	definition.Environment["POSTERNPROXY_CONTROLLER_URL"] = enrollment.ControllerURL
 	definition.Environment["POSTERNPROXY_AGENT_TOKEN"] = enrollment.Token
 	definition.Environment["POSTERNPROXY_SERVER_ID"] = strconv.FormatInt(enrollment.ServerID, 10)
+	// The definition of an earlier enrollment is reused, so a CA it set must go.
+	delete(definition.Environment, "POSTERNPROXY_CONTROLLER_CA")
+	if ca := enrollment.EncodedCA(); ca != "" {
+		definition.Environment["POSTERNPROXY_CONTROLLER_CA"] = ca
+	}
 	return nil
 }
 

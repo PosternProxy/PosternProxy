@@ -15,6 +15,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/posternproxy/posternproxy/internal/models"
 	"github.com/posternproxy/posternproxy/internal/security"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 )
 
@@ -47,18 +48,20 @@ func (s *OIDCService) discover(ctx context.Context, issuer string) (*oidc.Provid
 		return s.provider, nil
 	}
 	if !s.validURL(issuer) {
-		return nil, ErrOIDCUnavailable
+		return nil, &OIDCDiscoveryError{Message: "The saved issuer URL is not a valid HTTPS URL."}
 	}
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 || !s.validURL(req.URL.String()) {
-			return ErrOIDCUnavailable
+			return errOIDCRedirect
 		}
 		return nil
 	}}
 	// The verifier's JWKS requests outlive a single HTTP login request.
 	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), issuer)
 	if err != nil {
-		return nil, ErrOIDCUnavailable
+		failure := classifyDiscoveryError(issuer, err)
+		log.Warn().Err(failure.Cause).Str("issuer", issuer).Str("reason", failure.Message).Msg("OIDC discovery failed")
+		return nil, failure
 	}
 	var metadata struct {
 		JWKS string `json:"jwks_uri"`
@@ -68,7 +71,7 @@ func (s *OIDCService) discover(ctx context.Context, issuer string) (*oidc.Provid
 	}
 	endpoint := provider.Endpoint()
 	if !s.validURL(endpoint.AuthURL) || !s.validURL(endpoint.TokenURL) || !s.validURL(metadata.JWKS) {
-		return nil, ErrOIDCUnavailable
+		return nil, &OIDCDiscoveryError{Message: "The provider's discovery document lists an endpoint that is missing or not HTTPS."}
 	}
 	s.provider = provider
 	s.issuer = issuer
@@ -133,6 +136,9 @@ func (s *OIDCService) Test(ctx context.Context) error {
 	c, err := s.Config(ctx)
 	if err != nil {
 		return err
+	}
+	if c.IssuerURL == "" {
+		return ErrOIDCNoIssuer
 	}
 	_, err = s.discover(ctx, c.IssuerURL)
 	return err

@@ -23,6 +23,7 @@ const labels: Record<string, string> = {
   POSTERNPROXY_CADDY_BIN: 'Caddy binary (provisioning)',
   POSTERNPROXY_AGENT_BIN: 'Agent binary (provisioning)',
   POSTERNPROXY_CONTROLLER_URL: 'Controller URL (remote agents)',
+  POSTERNPROXY_CONTROLLER_CA_FILE: 'Controller CA file (remote agents)',
   POSTERNPROXY_BEHIND_TLS_PROXY: 'Behind TLS proxy',
   POSTERNPROXY_TRUSTED_PROXIES: 'Trusted proxies (controller)',
   POSTERNPROXY_CADDY_TRUSTED_PROXIES: 'Trusted proxies (per server)',

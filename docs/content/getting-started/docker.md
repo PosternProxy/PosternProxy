@@ -91,6 +91,7 @@ then set these in the agent host's environment before starting the service:
 | `POSTERNPROXY_CONTROLLER_URL` | Public URL the agent connects back to (also set on the controller) |
 | `POSTERNPROXY_AGENT_TOKEN` | Enrollment token from the manual server registration |
 | `POSTERNPROXY_SERVER_ID` | Registered server ID the agent applies config for |
+| `POSTERNPROXY_CONTROLLER_CA` | Only if the enrollment JSON has `controller_ca`: copy that value unchanged |
 
 ```bash
 cd docker
