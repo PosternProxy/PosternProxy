@@ -2,7 +2,7 @@
 
 - **Size:** Small feature
 - **Zone:** Proxy-host configuration and Caddy translation
-- **Status:** Built locally; full gate blocked by an existing historical scanner finding
+- **Status:** Built; merged on 2026-12-16 for v0.2.2-beta; full gate passes
 - **Requested by:** Michael: offer a default or host-specific 503 page when disabling a host.
 - **Architecture:** ADRs 0001, 0003, 0004 and 0008 apply; existing Caddy configuration delivery and licensing remain unchanged.
 

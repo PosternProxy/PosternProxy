@@ -1,6 +1,6 @@
 # Server configuration page
 
-- **Status:** Built and merged with v0.2.1-beta locally; full gate passes
+- **Status:** Built; merged on 2026-12-16 for v0.2.2-beta; full gate passes
 - **Requested by:** Michael: replace the crowded server-row text actions with icons and/or a server configuration page.
 - **Scope:** Frontend navigation and layout; existing server APIs, permissions, provisioning and outbound agent delivery remain unchanged.
 - **Context:** Server version visibility and remote/local status parity specs; ADRs 0004, 0008 and 0018.

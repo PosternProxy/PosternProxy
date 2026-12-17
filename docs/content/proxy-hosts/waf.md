@@ -71,9 +71,9 @@ blocking mode a false positive can refuse the request that would turn the WAF
 off. To recover, open the controller's listen address directly, for example
 through an SSH tunnel to port 81, and change the host's WAF mode there.
 
-Controllers before this method list was extended refuse every save and delete
-made through a proxy host in blocking mode. The browser shows an empty `403`,
-and **WAF Matches** lists rules 911100 and 949110.
+PosternProxy v0.2.1-beta and earlier refuse every save and delete made through a
+proxy host in blocking mode. The browser shows an empty `403`, and **WAF
+Matches** lists rules 911100 and 949110.
 
 ## What this does not do
 
