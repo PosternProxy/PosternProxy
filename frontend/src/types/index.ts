@@ -34,7 +34,7 @@ export interface Server {
   active_routes: number
   last_status_at: string | null
   deployment_type: 'systemd' | 'docker' | 'manual'
-  enrollment?: { controller_url: string; agent_token: string; server_id: number }
+  enrollment?: { controller_url: string; agent_token: string; server_id: number; controller_ca?: string }
   http2_enabled: boolean
   tls_validation_mode: TLSValidationMode
   validator_server_id: number | null

@@ -246,13 +246,14 @@ the API.
 | `GET /api/settings/oidc` | Config with `client_secret` replaced by `client_secret_set: bool`, plus mappings and the computed redirect URI. |
 | `PUT /api/settings/oidc` | Update config. An empty `client_secret` field keeps the stored one. Validate: `issuer_url` is `https://` (allow `http://localhost` only for tests), `client_id` non-empty when enabled, claim names match `^[A-Za-z0-9_.:/\-]+$`. Audit `oidc_config_change` with secrets redacted. |
 | `PUT /api/settings/oidc/mappings` | Replace the mapping list. Audit before/after. |
-| `POST /api/settings/oidc/test` | Runs discovery against `issuer_url` and reports success or the error. Does not sign anyone in. |
+| `POST /api/settings/oidc/test` | Runs discovery against `issuer_url` and reports success or the specific cause: no saved issuer, issuer mismatch, DNS, timeout, certificate or HTTP status. Public sign-in errors stay generic. Does not sign anyone in. |
 
 The redirect URI is `{controller_url}/api/auth/oidc/callback`, built from the
 existing `controller_url` setting. If `controller_url` is empty, refuse to enable
 OIDC and say why.
 
-**Public routes (`classPublic`, login rate limiter):**
+**Public routes (`classPublic`; sign-in and callback use the SSO rate limiter,
+the config route the general API limiter):**
 
 | Route | Effect |
 |---|---|

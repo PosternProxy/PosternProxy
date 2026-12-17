@@ -17,6 +17,18 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 - Two database migrations, 017 and 018, run when the controller starts. Back up first; an older controller must not be run against the upgraded database.
 
+- Remote agents can connect to a controller whose certificate comes from a private CA. Set `POSTERNPROXY_CONTROLLER_CA_FILE` on the controller and every enrollment method delivers that CA to the agent, which trusts it only for the controller connection. The installer now explains an untrusted controller certificate instead of showing the raw TLS error. Enrollment JSON containing a CA requires a matching agent version.
+
+- Single sign-on settings show the result of saving or testing beside the buttons. It previously appeared above the form, often out of view, so a refused save looked like nothing had happened.
+
+- The WAF in blocking mode no longer refuses every `PUT`, `PATCH` and `DELETE` request. The OWASP defaults allow only `GET`, `HEAD`, `POST` and `OPTIONS`, which broke edits and deletes in proxied applications, including PosternProxy's own management UI. All other rules still inspect these requests. This applies to every WAF-enabled host once the upgraded controller next applies configuration.
+
+- Management pages show the status code when a request fails with an empty response over HTTP/2. The error was previously blank.
+
+- SSO sign-in has its own rate limit of 20 requests a minute per IP, and opening the login page no longer counts as a sign-in attempt. SSO previously shared the limit of 5 a minute with passwords, so a second SSO attempt could be refused with `rate limit exceeded`. Password and MFA attempts stay at 5 a minute.
+
+- **Test saved connection** for single sign-on says why discovery failed: no saved issuer, an issuer mismatch with the exact value to use, DNS, a timeout, an untrusted certificate or an HTTP error. The controller log records the cause. The public sign-in page still shows only a generic message.
+
 ## [0.2.1-beta] 2026-12-16
 
 ### Upgrade notes

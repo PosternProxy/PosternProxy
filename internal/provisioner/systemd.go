@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/posternproxy/posternproxy/internal/agentconfig"
 	"github.com/posternproxy/posternproxy/internal/caddybuild"
 	"github.com/posternproxy/posternproxy/internal/installer"
 )
@@ -90,7 +89,7 @@ func installSystemdAgent(input ProvisionInput, c *sshClient, log func(string)) e
 	if err != nil {
 		return err
 	}
-	config, err := json.Marshal(agentconfig.Config{ControllerURL: input.ControllerURL, Token: input.AgentToken, ServerID: input.ServerID})
+	config, err := json.Marshal(input.agentConfig())
 	if err != nil {
 		return err
 	}

@@ -14,8 +14,7 @@ async function copyRedirect() {
 <template>
   <section class="mt-6 space-y-4 rounded-xl border bg-white p-6" aria-label="Single sign-on">
     <h3 class="text-lg font-semibold">Single sign-on</h3>
-    <p v-if="error" role="alert" class="text-red-700">{{ error }}</p>
-    <p v-if="message" role="status">{{ message }}</p>
+    <p v-if="error && !config" role="alert" class="text-red-700">{{ error }}</p>
     <form v-if="config" class="space-y-4" @submit.prevent="save">
       <p class="text-sm text-slate-600">Require MFA at your identity provider. Local password sign-in remains available for recovery.</p>
       <label class="block"><input v-model="config.enabled" type="checkbox" /> Enable OIDC</label>
@@ -47,6 +46,8 @@ async function copyRedirect() {
         <button :disabled="busy" class="rounded bg-slate-800 px-4 py-2 text-white">Save SSO configuration</button>
         <button type="button" :disabled="busy" class="rounded border px-4 py-2" @click="test">Test saved connection</button>
       </div>
+      <p v-if="error" role="alert" class="text-red-700">{{ error }}</p>
+      <p v-if="message" role="status" class="text-green-700">{{ message }}</p>
     </form>
   </section>
 </template>

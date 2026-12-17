@@ -203,3 +203,48 @@ func TestManagementOIDCPublicBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestManagementSSOAndPasswordLimitsAreSeparate(t *testing.T) {
+	f := newAuthFixture(t)
+	const badLogin = `{"email":"admin@test.invalid","password":"wrong-password"}`
+	limited := func(method, path, body string) bool {
+		return f.request(method, path, "", body).Code == http.StatusTooManyRequests
+	}
+	for i := range 20 {
+		path := "/api/auth/oidc/login"
+		if i%2 == 1 {
+			path = "/api/auth/oidc/callback?state=invalid&code=invalid"
+		}
+		if limited("GET", "/api/auth/oidc/config", "") || limited("GET", path, "") {
+			t.Fatalf("SSO request %d was rate limited", i+1)
+		}
+	}
+	for _, path := range []string{"/api/auth/oidc/login", "/api/auth/oidc/callback?state=invalid&code=invalid"} {
+		if !limited("GET", path, "") {
+			t.Fatalf("%s is not rate limited", path)
+		}
+	}
+	for i := range 5 {
+		if limited("POST", "/api/auth/login", badLogin) {
+			t.Fatalf("SSO requests used up password attempt %d", i+1)
+		}
+	}
+	if !limited("POST", "/api/auth/login", badLogin) {
+		t.Fatal("sixth password attempt was allowed")
+	}
+	if !limited("POST", "/api/auth/mfa/verify", `{"mfa_token":"invalid","code":"000000"}`) {
+		t.Fatal("MFA attempts no longer share the password limit")
+	}
+}
+
+func TestManagementOIDCTestNamesMissingIssuer(t *testing.T) {
+	f := newAuthFixture(t)
+	pair, err := f.sessions.Issue(context.Background(), f.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := f.request("POST", "/api/settings/oidc/test", pair.AccessToken, "")
+	if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "No issuer URL is saved") {
+		t.Fatalf("test without a saved issuer: %d %s", rr.Code, rr.Body)
+	}
+}

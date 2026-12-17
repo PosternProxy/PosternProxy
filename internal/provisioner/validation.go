@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
-
-	"github.com/posternproxy/posternproxy/internal/agentconfig"
 )
 
 func ValidateInput(input ProvisionInput) error {
-	if err := (agentconfig.Config{ControllerURL: input.ControllerURL, Token: input.AgentToken, ServerID: input.ServerID}).Validate(); err != nil {
+	if err := input.agentConfig().Validate(); err != nil {
 		return err
 	}
 	if input.SSHPort < 1 || input.SSHPort > 65535 {

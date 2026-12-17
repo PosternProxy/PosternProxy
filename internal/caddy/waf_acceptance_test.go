@@ -26,7 +26,8 @@ import (
 // TestPinnedCaddyWAF exercises the distributed ruleset against the pinned Caddy.
 // Blocking must deny a paranoia-level-1 SQL injection signature while a benign
 // request reaches the upstream. Detection must let the same signature through
-// and still record its rule ID in the Caddy log.
+// and still record its rule ID in the Caddy log. Blocking must also pass the
+// methods REST APIs use while still inspecting their bodies.
 func TestPinnedCaddyWAF(t *testing.T) {
 	binary := os.Getenv("POSTERNPROXY_TEST_CADDY")
 	if binary == "" {
@@ -52,7 +53,7 @@ func TestPinnedCaddyWAF(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	probe := func(t *testing.T, mode string) (benign, attack int, logText string) {
+	probe := func(t *testing.T, mode string) (benign, attack int, methods map[string]int, logText string) {
 		t.Helper()
 		httpPort := freeTCPPort(t)
 		cfg, err := BuildFullConfig(&BuildInput{
@@ -120,6 +121,12 @@ func TestPinnedCaddyWAF(t *testing.T) {
 		benign = doHost(t, ctx, client, endpoint+"/", "waf.example.test")
 		attackURL := endpoint + "/?" + url.Values{"id": {"1' OR '1'='1"}}.Encode()
 		attack = doHost(t, ctx, client, attackURL, "waf.example.test")
+		methods = make(map[string]int)
+		for _, method := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodTrace} {
+			methods[method] = doMethod(t, ctx, client, method, endpoint+"/api/items/1", "waf.example.test", "")
+		}
+		methods["PUT benign body"] = doMethod(t, ctx, client, http.MethodPut, endpoint+"/api/items/1", "waf.example.test", `{"name":"example"}`)
+		methods["PUT attack body"] = doMethod(t, ctx, client, http.MethodPut, endpoint+"/api/items/1", "waf.example.test", `{"name":"1' OR '1'='1"}`)
 		// The process buffers its JSON log; read it after exit.
 		cancel()
 		_ = cmd.Wait()
@@ -127,11 +134,11 @@ func TestPinnedCaddyWAF(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return benign, attack, string(data)
+		return benign, attack, methods, string(data)
 	}
 
 	t.Run("blocking", func(t *testing.T) {
-		benign, attack, logText := probe(t, models.WAFModeBlocking)
+		benign, attack, methods, logText := probe(t, models.WAFModeBlocking)
 		if benign != http.StatusOK {
 			t.Fatalf("benign status = %d", benign)
 		}
@@ -141,9 +148,21 @@ func TestPinnedCaddyWAF(t *testing.T) {
 		if !strings.Contains(logText, `id \"942100\"`) {
 			t.Fatal("blocking log did not record rule 942100")
 		}
+		for request, want := range map[string]int{
+			http.MethodPut:    http.StatusOK,
+			http.MethodPatch:  http.StatusOK,
+			http.MethodDelete: http.StatusOK,
+			http.MethodTrace:  http.StatusForbidden,
+			"PUT benign body": http.StatusOK,
+			"PUT attack body": http.StatusForbidden,
+		} {
+			if methods[request] != want {
+				t.Errorf("%s status = %d, want %d", request, methods[request], want)
+			}
+		}
 	})
 	t.Run("detection", func(t *testing.T) {
-		benign, attack, logText := probe(t, models.WAFModeDetection)
+		benign, attack, _, logText := probe(t, models.WAFModeDetection)
 		if benign != http.StatusOK || attack != http.StatusOK {
 			t.Fatalf("detection statuses benign=%d attack=%d", benign, attack)
 		}
@@ -168,11 +187,19 @@ func waitTCP(t *testing.T, ctx context.Context, addr string) {
 
 func doHost(t *testing.T, ctx context.Context, client *http.Client, rawURL, host string) int {
 	t.Helper()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	return doMethod(t, ctx, client, http.MethodGet, rawURL, host, "")
+}
+
+func doMethod(t *testing.T, ctx context.Context, client *http.Client, method, rawURL, host, jsonBody string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, strings.NewReader(jsonBody))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Host = host
+	if jsonBody != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)

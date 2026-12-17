@@ -34,6 +34,11 @@ const (
 	// remote server references this root; the agent rewrites the prefix when
 	// its runtime directory differs.
 	RemoteRuntimeRoot = "/run/posternproxy-agent-certs"
+
+	// allowedMethods replaces the CRS default of GET HEAD POST OPTIONS, which
+	// refuses every edit and delete made through a REST API, the management
+	// UI's own included. CRS reserves rule 900200 for this setting.
+	allowedMethods = `SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"`
 )
 
 // Dir is the ruleset directory inside a certificate runtime root.
@@ -109,6 +114,8 @@ func WriteFiles(dir string, files map[string][]byte) error {
 
 // Directives is the coraza-caddy `directives` value for mode. The engine file
 // is included last so it overrides the recommended config's DetectionOnly default.
+// Local policy is inline rather than in a ruleset file: Caddy skips a reload when
+// the config JSON is unchanged, so a file-only change would not take effect.
 func Directives(dir, mode string) (string, error) {
 	if strings.TrimSpace(dir) == "" {
 		return "", fmt.Errorf("waf ruleset directory is not configured")
@@ -124,6 +131,9 @@ func Directives(dir, mode string) (string, error) {
 			return "", fmt.Errorf("waf ruleset path cannot be quoted safely")
 		}
 		fmt.Fprintf(&b, "Include %q\n", slash)
+		if name == "crs-setup.conf" {
+			b.WriteString(allowedMethods + "\n")
+		}
 	}
 	return b.String(), nil
 }

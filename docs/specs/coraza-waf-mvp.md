@@ -49,6 +49,12 @@ Confirmed from coraza-caddy v2.6.2 source, not from the guesses above:
   and `SecRuleEngine On`. Audit logging stays off so the recommended audit log
   is not opened; matched rule IDs still reach Caddy's logger through the
   module's error callback (`journalctl -u caddy`).
+- The generated directives set the CRS allowed methods (rule 900200) to
+  `GET HEAD POST OPTIONS PUT PATCH DELETE`, between the setup file and the
+  rules. The CRS default refuses REST edits and deletes, including the
+  management UI's own. The setting is inline so the change alters the config
+  JSON; Caddy does not reload for a change confined to an included file. The
+  vendored files stay as upstream ships them.
 - The ruleset is written to `{certificate runtime}/coraza`. Remote config bakes
   `/run/posternproxy-agent-certs/coraza`; the agent rewrites that prefix when
   its runtime directory differs. WAF plus TLS passthrough is rejected. A

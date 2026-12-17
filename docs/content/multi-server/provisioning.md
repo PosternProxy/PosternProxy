@@ -10,6 +10,31 @@ the controller; it requires no inbound management listener. Configure the
 controller's advertised base URL using `POSTERNPROXY_CONTROLLER_URL` and restart
 it before enrolling nodes. Use HTTPS for deployments outside a trusted network.
 
+## Private controller CA
+
+Agents verify the controller's certificate against their own system's CA store.
+If a private CA issued it, set `POSTERNPROXY_CONTROLLER_CA_FILE` on the controller
+to a PEM file containing that CA's certificate, then restart the controller:
+
+```bash
+sudo install -m 0644 my-root-ca.crt /usr/local/share/posternproxy-controller-ca.crt
+echo 'POSTERNPROXY_CONTROLLER_CA_FILE=/usr/local/share/posternproxy-controller-ca.crt' | sudo tee -a /etc/posternproxy/config.env
+sudo systemctl restart posternproxy
+```
+
+The service must be able to read the file, and it cannot read home directories.
+For a self-signed certificate, use the certificate itself. Never include a
+private key; enrollment is refused if the file contains one. The limit is 16 KiB.
+
+Every enrollment method delivers the CA. Agents trust it only for the controller
+connection, in addition to their system's store. Certificate and hostname checks
+always stay on. This setting does not replace missing intermediates of a publicly
+issued certificate; upload the full chain for those.
+
+Agents that are already enrolled keep the CA they were given. To change CAs, put
+both the old and new certificates in the file, **Redeploy** or re-enroll each
+agent, and only then switch the controller's certificate.
+
 ## Packaging
 
 Download `posternproxy-linux-amd64.tar.gz` (or the arm64 archive) from the
@@ -64,7 +89,8 @@ rm agent.json
 ```
 
 The JSON fields are `controller_url`, `agent_token`, and numeric `server_id`.
-Use the values returned by the controller; a management API token cannot replace
+Use the values returned by the controller. `controller_ca` is also
+present when the controller has a private CA configured. A management API token cannot replace
 an agent token. The file must be private and contain only one JSON object.
 Installation checks credentials against `/agent/verify` before host changes, so
 upgrade the controller before installing new agents.

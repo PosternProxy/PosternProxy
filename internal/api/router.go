@@ -125,6 +125,10 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		loginLimit = 5
 	}
 	loginLimiter := security.NewRateLimiter(loginLimit, time.Minute)
+	// One SSO sign-in spends two requests and checks no PosternProxy password, so
+	// it neither shares nor drains the password budget. A higher configured login
+	// limit still raises this one.
+	ssoLimiter := security.NewRateLimiter(max(loginLimit, 20), time.Minute)
 
 	// agentLimiter throttles authentication attempts on the agent WebSocket
 	// endpoint to prevent brute-forcing the bcrypt-hashed agent tokens. Real
@@ -132,7 +136,8 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 	// 30/min/IP leaves plenty of headroom while making brute force impractical.
 	agentLimiter := security.NewRateLimiter(30, time.Minute)
 
-	// apiLimiter applies to all authenticated management API routes.
+	// apiLimiter applies to all authenticated management API routes and to the
+	// login page's public check for whether SSO is enabled.
 	// 120 requests/min per IP is generous for interactive use and UI polling
 	// while limiting damage from leaked tokens or runaway automation. The e2e
 	// harness raises it via POSTERNPROXY_API_RATE_LIMIT so a fast full-suite run
@@ -159,9 +164,9 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		r.Route("/auth", func(r chi.Router) {
 			r.With(loginLimiter.Middleware).Post("/login", authHandler.Login)
 			r.With(loginLimiter.Middleware).Post("/mfa/verify", authHandler.VerifyMFA)
-			r.With(loginLimiter.Middleware).Get("/oidc/config", oidcHandler.PublicConfig)
-			r.With(loginLimiter.Middleware).Get("/oidc/login", oidcHandler.Login)
-			r.With(loginLimiter.Middleware).Get("/oidc/callback", oidcHandler.Callback)
+			r.With(apiLimiter.Middleware).Get("/oidc/config", oidcHandler.PublicConfig)
+			r.With(ssoLimiter.Middleware).Get("/oidc/login", oidcHandler.Login)
+			r.With(ssoLimiter.Middleware).Get("/oidc/callback", oidcHandler.Callback)
 			r.Post("/refresh", authHandler.Refresh)
 			r.With(auth.Middleware(cfg.JWTSecret, nil, cfg.SessionService)).Post("/logout", authHandler.Logout)
 			r.With(auth.Middleware(cfg.JWTSecret, nil, cfg.SessionService)).Get("/me", authHandler.Me)

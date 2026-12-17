@@ -29,6 +29,12 @@ configuration is applied. Servers do not download rules. The same files are
 used for every host; the per-host choice is only whether the engine detects or
 blocks.
 
+The ruleset accepts `GET`, `HEAD`, `POST`, `OPTIONS`, `PUT`, `PATCH` and
+`DELETE`. Other methods match rule 911100, and blocking mode denies them. The
+OWASP default omits the last three, which would refuse edits and deletes in most
+web applications and APIs. Requests using them are still inspected by every
+other rule.
+
 There is no control for paranoia level, per-host rule exclusions, or a
 ruleset update inside the product. Changing the ruleset means shipping a new
 PosternProxy version.
@@ -57,6 +63,17 @@ request. On a systemd install that file is
 and each remote agent reports new lines. An install created before this page
 needs that directory, owned by the Caddy user and readable by the certificate
 group, before matches are collected.
+
+## Protecting the management UI
+
+If PosternProxy's own address is a proxy host, keep it on **Detection**. In
+blocking mode a false positive can refuse the request that would turn the WAF
+off. To recover, open the controller's listen address directly, for example
+through an SSH tunnel to port 81, and change the host's WAF mode there.
+
+Controllers before this method list was extended refuse every save and delete
+made through a proxy host in blocking mode. The browser shows an empty `403`,
+and **WAF Matches** lists rules 911100 and 949110.
 
 ## What this does not do
 
