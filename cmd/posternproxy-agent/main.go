@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -74,7 +75,16 @@ func runAgent(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("invalid POSTERNPROXY_SERVER_ID")
 	}
-	if err := (agentconfig.Config{ControllerURL: controllerURL, Token: token, ServerID: serverID}).Validate(); err != nil {
+	controllerCA, err := agentconfig.DecodeCA(os.Getenv("POSTERNPROXY_CONTROLLER_CA"))
+	if err != nil {
+		return err
+	}
+	identity := agentconfig.Config{ControllerURL: controllerURL, Token: token, ServerID: serverID, ControllerCA: controllerCA}
+	if err := identity.Validate(); err != nil {
+		return err
+	}
+	tlsConfig, err := identity.TLSConfig()
+	if err != nil {
 		return err
 	}
 
@@ -84,6 +94,7 @@ func runAgent(ctx context.Context) error {
 		ctx:            ctx,
 		controllerURL:  controllerURL,
 		token:          token,
+		tlsConfig:      tlsConfig,
 		serverID:       serverID,
 		caddyAPI:       caddyAPI,
 		caddyHTTPSAddr: caddyHTTPSAddr,
@@ -102,6 +113,7 @@ type agentClient struct {
 	ctx            context.Context
 	controllerURL  string
 	token          string
+	tlsConfig      *tls.Config // nil trusts the host CA store alone
 	serverID       int64
 	caddyAPI       string
 	caddyHTTPSAddr string // local Caddy HTTPS listener probed for TLS status
@@ -171,7 +183,9 @@ func (a *agentClient) connect(ctx context.Context) error {
 
 	log.Info().Str("controller_host", u.Host).Msg("connecting to controller")
 
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, u.String(), http.Header{"Authorization": {"Bearer " + a.token}})
+	dialer := *websocket.DefaultDialer
+	dialer.TLSClientConfig = a.tlsConfig
+	conn, _, err := dialer.DialContext(ctx, u.String(), http.Header{"Authorization": {"Bearer " + a.token}})
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
 	}

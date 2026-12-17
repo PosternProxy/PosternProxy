@@ -26,8 +26,11 @@ type Config struct {
 
 	// Multi-server
 	ControllerURL string // Advertised WebSocket URL for agents to connect back to
-	CaddyBinPath  string
-	AgentBinPath  string // Optional: path to local posternproxy-agent binary for SCP
+	// ControllerCAFile is a PEM bundle agents trust for ControllerURL in addition
+	// to their host CA store; needed when a private CA issued its certificate.
+	ControllerCAFile string
+	CaddyBinPath     string
+	AgentBinPath     string // Optional: path to local posternproxy-agent binary for SCP
 
 	// TLS
 	BehindTLSProxy bool   // True when a TLS-terminating proxy (e.g. Caddy) fronts the controller
@@ -55,6 +58,7 @@ func Load() *Config {
 		CertRuntimeDir:      envOr("POSTERNPROXY_CERT_RUNTIME_DIR", "data/caddy-certs"),
 		DataDir:             envOr("POSTERNPROXY_DATA_DIR", "data"),
 		ControllerURL:       envOr("POSTERNPROXY_CONTROLLER_URL", ""),
+		ControllerCAFile:    envOr("POSTERNPROXY_CONTROLLER_CA_FILE", ""),
 		AgentBinPath:        envOr("POSTERNPROXY_AGENT_BIN", envOr("POSTERNPROXY_AGENT_BIN_PATH", "/usr/local/bin/posternproxy-agent")),
 		CaddyBinPath:        envOr("POSTERNPROXY_CADDY_BIN", "/usr/bin/caddy"),
 		AllowedOrigins:      parseOrigins(envOr("POSTERNPROXY_ALLOWED_ORIGINS", "")),
@@ -111,6 +115,7 @@ func (c *Config) NonSecretEnv() []EnvSetting {
 		{"POSTERNPROXY_CADDY_BIN", c.CaddyBinPath, set("POSTERNPROXY_CADDY_BIN")},
 		{"POSTERNPROXY_AGENT_BIN", c.AgentBinPath, set("POSTERNPROXY_AGENT_BIN", "POSTERNPROXY_AGENT_BIN_PATH")},
 		{"POSTERNPROXY_CONTROLLER_URL", c.ControllerURL, set("POSTERNPROXY_CONTROLLER_URL")},
+		{"POSTERNPROXY_CONTROLLER_CA_FILE", c.ControllerCAFile, set("POSTERNPROXY_CONTROLLER_CA_FILE")},
 		{"POSTERNPROXY_BEHIND_TLS_PROXY", strconv.FormatBool(c.BehindTLSProxy), set("POSTERNPROXY_BEHIND_TLS_PROXY")},
 		{"POSTERNPROXY_ACME_DIRECTORY", c.ACMEDirectory, set("POSTERNPROXY_ACME_DIRECTORY")},
 		{"POSTERNPROXY_TRUSTED_PROXIES", strings.Join(c.TrustedProxies, ", "), set("POSTERNPROXY_TRUSTED_PROXIES")},

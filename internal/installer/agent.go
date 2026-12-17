@@ -2,6 +2,7 @@ package installer
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -92,7 +93,16 @@ func verifyControllerIdentity(ctx context.Context, config agentconfig.Config) er
 		return fmt.Errorf("create controller connectivity check: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+config.Token)
-	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	tlsConfig, err := config.TLSConfig()
+	if err != nil {
+		return err
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if tlsConfig != nil {
+		transport.TLSClientConfig = tlsConfig
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return controllerReachabilityError(u, err)
@@ -117,9 +127,12 @@ func controllerReachabilityError(u *url.URL, cause error) error {
 	target := controllerTarget(u)
 	var dnsErr *net.DNSError
 	var netErr net.Error
+	var unknownCA x509.UnknownAuthorityError
 	switch {
 	case errors.As(cause, &dnsErr):
 		return fmt.Errorf("the agent on this host could not resolve the controller address %s: check the controller URL's hostname and this server's DNS", target)
+	case errors.As(cause, &unknownCA):
+		return fmt.Errorf("the agent on this host does not trust the certificate presented at %s: if it comes from a public CA, the controller is probably not sending its intermediate certificates, so upload the full chain; if it comes from a private CA, set POSTERNPROXY_CONTROLLER_CA_FILE on the controller to that CA's certificate and enroll again", target)
 	case errors.Is(cause, syscall.ECONNREFUSED):
 		return fmt.Errorf("the agent on this host reached %s but the connection was refused: confirm the controller is running and listening on that port", target)
 	case errors.Is(cause, context.DeadlineExceeded) || (errors.As(cause, &netErr) && netErr.Timeout()):

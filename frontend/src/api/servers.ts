@@ -61,7 +61,7 @@ export function openProvisionLog(id: number): EventSource {
   return new EventSource(`/api/servers/${id}/provision-log`, { withCredentials: true })
 }
 
-export async function rotateAgentCredentials(id: number): Promise<{controller_url: string; agent_token: string; server_id: number}> {
+export async function rotateAgentCredentials(id: number): Promise<{controller_url: string; agent_token: string; server_id: number; controller_ca?: string}> {
  const {data}=await client.post(`/servers/${id}/agent-credentials`); return data
 }
 

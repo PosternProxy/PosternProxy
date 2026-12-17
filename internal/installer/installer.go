@@ -420,6 +420,9 @@ func (i *installation) configureFirewall(ctx context.Context) error {
 func (i installation) writeConfig() error {
 	if i.agentConfig != nil {
 		config := fmt.Sprintf("POSTERNPROXY_CONTROLLER_URL=%s\nPOSTERNPROXY_AGENT_TOKEN=%s\nPOSTERNPROXY_SERVER_ID=%d\nPOSTERNPROXY_CADDY_API=http://127.0.0.1:2019\nPOSTERNPROXY_CERT_RUNTIME_DIR=/run/posternproxy-agent-certs\n", strconv.Quote(i.agentConfig.ControllerURL), strconv.Quote(i.agentConfig.Token), i.agentConfig.ServerID)
+		if ca := i.agentConfig.EncodedCA(); ca != "" {
+			config += "POSTERNPROXY_CONTROLLER_CA=" + ca + "\n"
+		}
 		return i.writeSystemFile("/etc/posternproxy-agent/config.env", config, 0600, false)
 	}
 	var secret [32]byte

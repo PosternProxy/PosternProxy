@@ -15,7 +15,8 @@ import axios from 'axios'
 export function errorMessage(e: unknown, fallback = 'Something went wrong'): string {
   if (axios.isAxiosError(e)) {
     const data = e.response?.data as { error?: string } | undefined
-    return data?.error ?? e.response?.statusText ?? e.message ?? fallback
+    // statusText is an empty string, not undefined, over HTTP/2 and HTTP/3.
+    return data?.error || e.response?.statusText || e.message || fallback
   }
   if (e instanceof Error) return e.message
   return fallback

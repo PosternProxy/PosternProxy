@@ -12,6 +12,7 @@ type Config struct {
 	ControllerURL string `json:"controller_url"`
 	Token         string `json:"agent_token"`
 	ServerID      int64  `json:"server_id"`
+	ControllerCA  []byte `json:"controller_ca,omitempty"` // PEM bundle; base64 in JSON
 }
 
 func (c Config) Validate() error {
@@ -23,6 +24,11 @@ func (c Config) Validate() error {
 	}
 	if len(c.Token) > 4096 || strings.TrimSpace(c.Token) == "" || strings.IndexFunc(c.Token, unicode.IsControl) >= 0 {
 		return fmt.Errorf("a valid agent token is required")
+	}
+	if len(c.ControllerCA) > 0 {
+		if _, err := parseCA(c.ControllerCA); err != nil {
+			return err
+		}
 	}
 	return nil
 }

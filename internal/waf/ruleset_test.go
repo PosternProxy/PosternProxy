@@ -44,6 +44,14 @@ func TestDirectivesSelectMode(t *testing.T) {
 	if strings.Contains(detection, "blocking.conf") || !strings.Contains(blocking, "blocking.conf") {
 		t.Fatalf("mode files were not selected:\n%s\n%s", detection, blocking)
 	}
+	for mode, directives := range map[string]string{ModeDetection: detection, ModeBlocking: blocking} {
+		setup := strings.Index(directives, "crs-setup.conf")
+		methods := strings.Index(directives, "tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'")
+		rules := strings.Index(directives, "rules/*.conf")
+		if setup < 0 || methods < setup || rules < methods {
+			t.Fatalf("%s: allowed methods must be set between the setup and the rules:\n%s", mode, directives)
+		}
+	}
 	if _, err := Directives("", ModeDetection); err == nil {
 		t.Fatal("empty directory accepted")
 	}

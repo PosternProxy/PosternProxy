@@ -74,6 +74,7 @@ the provider. Provider-initiated login and federated logout are outside v1.
 | `last_admin` in audit | The provider no longer maps the only active administrator to Admin. Promote another account first, or restore the mapping. |
 | `email_in_use` in audit | Explicitly link the verified issuer and subject; email matching never links accounts. |
 | `provider_unavailable` | Check issuer discovery, DNS, TLS, provider availability and client-secret expiry. |
+| `rate limit exceeded` | Wait one minute. Each SSO sign-in uses 2 of 20 requests/min per IP. Behind a proxy, set `POSTERNPROXY_TRUSTED_PROXIES` so users do not share the proxy's IP. |
 | Codes or tokens expire unexpectedly | Synchronize the controller and provider clocks. |
 
 Browser errors use short codes only. Check the audit log for denial reasons;

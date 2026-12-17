@@ -64,6 +64,7 @@ settings not supplied are preserved:
 
 Use `BEHIND_TLS_PROXY=true` only when management is actually accessed through
 HTTPS. Other supported keys are `POSTERNPROXY_LISTEN`,
+`POSTERNPROXY_CONTROLLER_CA_FILE` (a file the controller service can read),
 `POSTERNPROXY_TRUSTED_PROXIES`, `POSTERNPROXY_CADDY_TRUSTED_PROXIES` and
 `POSTERNPROXY_ALLOWED_ORIGINS`. Storage paths and the encryption identity are
 managed by the installer. The installed service definitions are encrypted with

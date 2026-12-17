@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/posternproxy/posternproxy/internal/agentconfig"
 )
 
 // Result is returned when provisioning finishes (success or failure).
@@ -79,6 +81,7 @@ type ProvisionInput struct {
 	SSHCredentials string
 
 	ControllerURL    string // wss://host:81 — sent to agent config
+	ControllerCA     []byte // optional PEM bundle the agent trusts for ControllerURL
 	AgentToken       string // pre-shared token
 	ServerID         int64  // numeric server ID — required for Docker mode
 	AgentBinPath     string // local path to the caddyproxy-agent binary to SCP (systemd mode only)
@@ -92,6 +95,10 @@ type ProvisionInput struct {
 	// Non-empty means verify the key matches; reject if it doesn't.
 	SSHHostKey        string
 	OnHostKeyAccepted func(fingerprint string)
+}
+
+func (input ProvisionInput) agentConfig() agentconfig.Config {
+	return agentconfig.Config{ControllerURL: input.ControllerURL, Token: input.AgentToken, ServerID: input.ServerID, ControllerCA: input.ControllerCA}
 }
 
 // Provision connects to the server, uploads the agent binary, and runs the

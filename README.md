@@ -248,6 +248,7 @@ All settings are environment variables. In production they live in `/etc/postern
 | `POSTERNPROXY_CADDY_API` | `http://localhost:2019` | Caddy Admin API URL |
 | `POSTERNPROXY_CERT_DIR` | `data/certs` | Directory for uploaded custom certificates |
 | `POSTERNPROXY_CONTROLLER_URL` | *(empty)* | WebSocket URL advertised to agents (e.g. `http://10.0.0.1:81`) |
+| `POSTERNPROXY_CONTROLLER_CA_FILE` | *(empty)* | PEM file with the private CA behind the controller URL's certificate; agents trust it |
 | `POSTERNPROXY_AGENT_BIN` | *(empty)* | Path to `posternproxy-agent` binary used during server provisioning |
 | `POSTERNPROXY_BEHIND_TLS_PROXY` | `true` | Secure cookies; set `false` for an HTTP-only management UI |
 | `POSTERNPROXY_ALLOWED_ORIGINS` | *(empty)* | Comma-separated allowed browser origins |

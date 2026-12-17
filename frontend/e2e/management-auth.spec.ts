@@ -130,6 +130,7 @@ test('administrator saves disabled OIDC configuration and explicit role mappings
   await sso.getByLabel('Mapped role 2', { exact: true }).selectOption('admin')
   await sso.getByRole('button', { name: 'Save SSO configuration', exact: true }).click()
   await expect(sso.getByRole('status')).toHaveText('SSO configuration saved.')
+  await expect(sso.getByRole('status')).toBeInViewport()
   await expect(sso.getByLabel('Client secret', { exact: true })).toHaveValue('')
   await page.reload()
   await expect(sso.getByLabel('Display name', { exact: true })).toHaveValue('Example identity provider')
@@ -153,6 +154,32 @@ test('administrator saves disabled OIDC configuration and explicit role mappings
     { claim_value: 'PosternProxy.Viewer', role: 'viewer' },
     { claim_value: 'PosternProxy.Admin', role: 'admin' },
   ])
+})
+
+test('a refused OIDC save shows its reason beside the save button', async ({ page }) => {
+  await login(page)
+  await page.goto('/settings')
+  const sso = page.getByRole('region', { name: 'Single sign-on', exact: true })
+  await sso.getByLabel('Enable OIDC').check()
+  await sso.getByLabel('Issuer URL', { exact: true }).fill('https://identity.example.com')
+  await sso.getByLabel('Client ID', { exact: true }).fill('browser-test-client')
+  await sso.getByRole('button', { name: 'Save SSO configuration', exact: true }).click()
+  await expect(sso.getByRole('alert')).toHaveText('configure a valid HTTPS controller_url before enabling OIDC')
+  await expect(sso.getByRole('alert')).toBeInViewport()
+})
+
+test('an empty error response without status text still shows a message', async ({ page }) => {
+  // HTTP/2 responses carry no status text; the test server speaks HTTP/1.1.
+  await page.addInitScript(() => {
+    Object.defineProperty(XMLHttpRequest.prototype, 'statusText', { get: () => '' })
+  })
+  await page.route('**/api/settings/oidc/mappings', (route) => route.fulfill({ status: 403, body: '' }))
+  await login(page)
+  await page.goto('/settings')
+  const sso = page.getByRole('region', { name: 'Single sign-on', exact: true })
+  await sso.getByLabel('Enable OIDC').uncheck()
+  await sso.getByRole('button', { name: 'Save SSO configuration', exact: true }).click()
+  await expect(sso.getByRole('alert')).toHaveText('Request failed with status code 403')
 })
 
 test('login offers the configured SSO option alongside local password sign-in', async ({ page }) => {
