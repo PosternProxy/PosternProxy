@@ -81,7 +81,8 @@ messages remain bounded.
 
 ## Size, age and masking
 
-On **Servers**, choose **Access log settings** on a server's row:
+On **Servers**, open a server's configuration page and choose **Access log
+settings**:
 
 - **Size limit (MB):** 10 to 10240 MB, 100 by default.
 - **Age limit (days):** 1 to 90 days, 7 by default.

@@ -56,10 +56,9 @@ The capture includes Access List match modes and feed controls, Trusted Proxies,
 proxy-host tabs, redirects, forwarding, users, token setup, certificates and
 server setup. Configuration history comes from actual example host edits.
 
-The capture script requires the access-list feeds implementation. Until that
-feature is merged, run the disposable fixture from an isolated checkout of
-`feature/access-list-ip-feeds` and run the capture script from this documentation
-checkout. Both use the same fixed loopback ports; only one fixture may run.
+Run the fixture and capture script from the current checkout. The Access List
+feeds implementation is included; a separate feature checkout is no longer needed.
+The fixture uses fixed loopback ports, so only one instance may run at a time.
 The documented production and preview Hugo commands continue to run from `docs/`.
 
 From `frontend/`, install the locked dependencies with `npm ci` and Chromium
@@ -76,10 +75,17 @@ Then, in another terminal from `frontend/`, run:
 node scripts/capture-docs.mjs
 ```
 
-To refresh only the Parked Domains form from the current documentation checkout,
-start its disposable fixture and run `node scripts/capture-docs.mjs --dead-host-only`.
-This capture includes the current HTTP-only, certificate and access-list controls
-and does not require the access-list feeds branch.
+To refresh only the server list, server configuration, System Pages, host error
+pages, disabled-host dialog and Parked Domains form, use:
+
+```sh
+node scripts/capture-docs.mjs --configuration-only
+```
+
+`--dead-host-only` remains available for the Parked Domains form alone. The full
+capture also refreshes all of these images. Its example remote record is manually
+enrolled and remains pending; the one-time enrollment dialog is closed before
+any screenshots are taken. No remote agent or SSH connection is started.
 
 Stop the fixture with Ctrl+C after capture. Start a fresh instance for each run;
 the script creates an example access list and proxy host with history. Review the images before committing

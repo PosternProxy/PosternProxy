@@ -174,16 +174,18 @@ test('the proxy form hides the access-log setting while TLS passthrough is on, o
 
 async function openServerSettings(page: Page, target: Target) {
   await page.goto('/servers')
-  const action = page
+  await page
     .getByRole('row')
     .filter({ has: page.getByText(target.name, { exact: true }) })
-    .getByRole('button', { name: 'Access log settings' })
+    .getByRole('link', { name: `Configure ${target.name}`, exact: true })
+    .click()
+  const action = page.getByRole('button', { name: 'Access log settings' })
   await expect(action).toBeVisible()
   await action.click()
   await expect(page.getByLabel('Size limit (MB)')).toBeVisible()
 }
 
-test('access-log settings on the Servers page save valid values and refuse out-of-range ones, on the controller and on an edge', async ({
+test('access-log settings on the server page save valid values and refuse out-of-range ones, on the controller and on an edge', async ({
   page,
   context,
 }) => {

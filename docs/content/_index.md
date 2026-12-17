@@ -31,7 +31,7 @@ For sites behind a proxy or CDN, configure each server's
 | HTTPS | Caddy-managed certificates and custom uploads; certificate access/validation limits remain |
 | Traffic Forwarding | Caddy L4 TCP/UDP forwarding and SNI passthrough |
 | Access control | Proxy-host IP rules and per-host rate limits |
-| Response customization | Headers and Caddy-generated 502/503 error pages |
+| Response customization | Headers, system and host 502/503 pages, and optional disabled-host 503 responses |
 | Multi-server | Outbound agents and persisted desired/applied configuration state |
 | Config history | Proxy-host rollback; latest 100 entries listed |
 | Automation | Scoped API tokens with role and CSRF enforcement |
@@ -57,5 +57,6 @@ For sites behind a proxy or CDN, configure each server's
 - **Advanced**
   - [Load balancing]({{< relref "/proxy-hosts/load-balancing" >}})
   - [Multi-server]({{< relref "/multi-server" >}})
+  - [System Pages]({{< relref "/system-pages" >}})
   - [API tokens]({{< relref "/access-tokens" >}})
 {{% /columns %}}

@@ -163,7 +163,7 @@ func (s *TLSProbeService) poll() {
 func tlsTargetsForServer(ctx context.Context, db *sql.DB, serverID int64) ([]tlsTarget, error) {
 	rows, err := db.QueryContext(ctx, `
  SELECT 'proxy_host',id,domain_names FROM proxy_hosts
- WHERE enabled=1 AND server_id=? AND tls_passthrough=0 AND http_only=0 AND (ssl_forced=1 OR certificate_id IS NOT NULL)
+ WHERE (enabled=1 OR disabled_503=1) AND server_id=? AND tls_passthrough=0 AND http_only=0 AND (ssl_forced=1 OR certificate_id IS NOT NULL)
  UNION ALL
  SELECT 'redirection_host',id,domain_names FROM redirection_hosts
  WHERE enabled=1 AND server_id=? AND (ssl_forced=1 OR certificate_id IS NOT NULL)

@@ -117,7 +117,7 @@ func managesOwnCertificates(in *BuildInput) bool {
 	}
 	for i := range in.ProxyHosts {
 		h := &in.ProxyHosts[i]
-		if h.Enabled && !h.TLSPassthrough && h.SSLForced && h.CertificateID == nil {
+		if h.ServesHTTP() && h.SSLForced && h.CertificateID == nil {
 			return true
 		}
 	}

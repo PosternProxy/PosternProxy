@@ -42,7 +42,7 @@ Keep an offline copy of the destination first.
    such as `{"2":52}`, or explicitly select **Create unmapped remote servers
    without enrollment credentials**.
 3. Confirm the replacement.
-4. Enroll any new remote records using **Servers -> Rotate enrollment** and the
+4. Enroll any new remote records using **Servers → server name → Agent maintenance → Rotate enrollment** and the
    [agent installer]({{< relref "/multi-server/provisioning" >}}#manual-enrollment).
 5. Check configuration status and actual proxy/TLS traffic on every server.
 
@@ -67,6 +67,12 @@ A proxy host row may include `ntlm_enabled`. A row that omits it restores with
 [NTLM authentication passthrough]({{< relref "/proxy-hosts" >}}#ntlm-authentication-passthrough)
 off. A row that turns it on together with a rejected combination fails before
 destination data is replaced.
+
+System default 502/503 pages and each proxy host's `disabled_503` choice are
+included in configuration backups. Older proxy-host rows without `disabled_503`
+restore with the removal behavior. A restored host configured for 503 cannot use
+TLS passthrough. See [System Pages]({{< relref "/system-pages" >}}) for default-page
+precedence and remote application.
 
 ## Legacy partial JSON compatibility
 

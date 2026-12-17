@@ -33,6 +33,10 @@ absolute URL with a scheme and no path, query or fragment (for example
 `wss://controller-host:81`). Leave it unset for a single-server deployment. See
 [Provisioning]({{< relref "/multi-server/provisioning" >}}) for remote setup.
 
+Default 502/503 HTML is configured separately in [System Pages]({{< relref "/system-pages" >}}).
+Server-wide HTTP/2 and TLS validation settings are on each
+[server configuration page]({{< relref "/multi-server" >}}#configuring-a-server).
+
 Use [Users]({{< relref "/users" >}}) for accounts,
 [Backup]({{< relref "/backup-restore" >}}) for recovery, and **Re-sync** on Servers
 for configuration reconciliation. See

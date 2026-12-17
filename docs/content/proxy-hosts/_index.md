@@ -32,7 +32,7 @@ The **Add / Edit Proxy Host** modal has the following tabs:
 | **Locations** | Sub-path routing overrides |
 | **Health** | Active and passive health check settings |
 | **Security** | WAF, NTLM authentication passthrough, TLS passthrough, rate limiting |
-| **Errors** | Custom HTML for Caddy-generated 502/503 errors |
+| **Errors** | Custom HTML for Caddy-generated 502/503 errors and disabled-host 503 responses |
 | **Headers** | Request and response header injection |
 | **Advanced** | Raw Caddy JSON merged into the route |
 

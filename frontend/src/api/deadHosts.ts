@@ -8,7 +8,7 @@ export interface CreateDeadHostInput {
   access_list_id?: number | null
   domain_names: string[]
   server_id?: number
-  status_code?: 200 | 404 | 410 | 503
+  status_code?: 200 | 404 | 410 | 502 | 503
   custom_body?: string
   access_log_enabled?: boolean
 }

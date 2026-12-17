@@ -6,12 +6,19 @@ const { form } = useProxyHostForm()
 
 <template>
   <div class="space-y-5">
+    <label class="block rounded-lg border border-slate-200 p-4 text-sm text-slate-700">
+      <input v-model="form.disabled_503" type="checkbox" :disabled="form.tls_passthrough" class="mr-2" />
+      Return HTTP 503 when this host is disabled
+      <span class="mt-1 block text-xs text-slate-500">
+        Uses the custom 503 page below, or the system default page when blank. TLS passthrough hosts cannot serve an HTTP page.
+      </span>
+    </label>
     <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
       <p class="text-sm font-medium text-slate-700">Custom Error Pages</p>
       <p class="mt-1 text-xs text-slate-500">
         Enter custom HTML for specific HTTP error codes. When Caddy returns that error for this
         host, your page is served instead of the default host-down page. Leave blank to use the
-        built-in PosternProxy response.
+        system default response, falling back to the built-in PosternProxy page.
       </p>
     </div>
 
@@ -56,7 +63,7 @@ const { form } = useProxyHostForm()
 
     <div class="rounded-lg bg-blue-50 p-3 text-xs text-blue-700">
       <strong>Note:</strong> These pages fire when the upstream is unreachable (502) or overloaded
-      (503). They apply to both HTTP and HTTPS routes after the host is saved.
+      (503), and the 503 page can also be used while the host is disabled. They apply to both HTTP and HTTPS routes after the host is saved.
     </div>
   </div>
 </template>

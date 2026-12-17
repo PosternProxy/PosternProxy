@@ -86,6 +86,12 @@ const router = createRouter({
           meta: { adminOnly: true },
         },
         {
+          path: 'servers/:id',
+          name: 'server-detail',
+          component: () => import('@/views/ServersView.vue'),
+          meta: { adminOnly: true },
+        },
+        {
           path: 'audit-log',
           name: 'audit-log',
  meta: { adminOnly: true },
@@ -101,6 +107,12 @@ const router = createRouter({
           path: 'access-tokens',
           name: 'access-tokens',
           component: () => import('@/views/AccessTokensView.vue'),
+        },
+        {
+          path: 'system-pages',
+          name: 'system-pages',
+          component: () => import('@/views/SystemPagesView.vue'),
+          meta: { adminOnly: true },
         },
         {
           path: 'settings',

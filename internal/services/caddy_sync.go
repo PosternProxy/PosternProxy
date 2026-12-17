@@ -397,7 +397,12 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 	}
 
 	access.MaskClientIP = accessMask == 1
+	pages, err := loadSystemErrorPages(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
 	input := &caddy.BuildInput{
+		ErrorPages:            pages,
 		TrustedProxies:        trustedProxies,
 		ClientIPHeader:        clientIPHeader,
 		ProxyHosts:            proxyHosts,
@@ -427,7 +432,7 @@ func (s *CaddySyncService) buildInput(ctx context.Context, serverID int64) (*cad
 
 func (s *CaddySyncService) loadProxyHosts(ctx context.Context, serverID int64) ([]models.ProxyHost, error) {
 	// Uses the canonical column list from proxy_host.go (proxyHostColumns).
-	rows, err := s.db.QueryContext(ctx, `SELECT`+proxyHostColumns+`FROM proxy_hosts WHERE enabled = 1 AND server_id = ?`, serverID)
+	rows, err := s.db.QueryContext(ctx, `SELECT`+proxyHostColumns+`FROM proxy_hosts WHERE (enabled = 1 OR disabled_503 = 1) AND server_id = ?`, serverID)
 	if err != nil {
 		return nil, err
 	}

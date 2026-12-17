@@ -154,6 +154,7 @@ test('a proxy host can be disabled and edited through the UI', async ({ page, co
   // the row does not optimistically flip, but the change is persisted; confirm
   // via the API, then reload to confirm the UI reflects the stored state.
   await row.getByRole('button', { name: 'Enabled', exact: true }).click()
+  await page.getByRole('button', { name: 'Disable Host', exact: true }).click()
   await expect
     .poll(async () => (await findProxyHost(context, headers, domain))?.enabled, { timeout: 10_000 })
     .toBe(false)

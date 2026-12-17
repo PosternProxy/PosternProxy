@@ -445,7 +445,7 @@ func (s *CertManagerService) reconcileRemoteServer(ctx context.Context, srv mana
 // acmeHostsQuery selects the hosts on one server that need an ACME certificate.
 const acmeHostsQuery = `
 		SELECT 'proxy_host', id, domain_names FROM proxy_hosts
-		WHERE enabled=1 AND server_id=? AND tls_passthrough=0 AND http_only=0 AND ssl_forced=1 AND certificate_id IS NULL
+		WHERE (enabled=1 OR disabled_503=1) AND server_id=? AND tls_passthrough=0 AND http_only=0 AND ssl_forced=1 AND certificate_id IS NULL
 		UNION ALL
 		SELECT 'redirection_host', id, domain_names FROM redirection_hosts
 		WHERE enabled=1 AND server_id=? AND ssl_forced=1 AND certificate_id IS NULL

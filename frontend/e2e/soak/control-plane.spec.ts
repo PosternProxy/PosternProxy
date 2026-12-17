@@ -189,6 +189,7 @@ async function cycle(page: Page, context: BrowserContext, headers: Headers, targ
   }
   const row = hostRow(page, domain)
   await row.getByRole('button', { name: 'Enabled', exact: true }).click()
+  await page.getByRole('button', { name: 'Disable Host', exact: true }).click()
   await expect(row.getByRole('button', { name: 'Disabled', exact: true })).toBeVisible()
   expect((await hostFor(context, headers, domain))?.enabled).toBe(false)
   await converged(context, headers, target)

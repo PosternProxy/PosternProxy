@@ -50,7 +50,7 @@ func hostAuditSnapshot(entity any) (map[string]json.RawMessage, error) {
 	}
 	safe := map[string]json.RawMessage{}
 	// Route bodies, headers, and upstream configuration can carry credentials.
-	for _, key := range []string{"id", "server_id", "domain_names", "enabled", "certificate_id", "access_list_id", "incoming_port", "forward_port", "protocol", "status_code", "http_only", "ssl_forced", "ntlm_enabled", "waf_enabled", "waf_mode", "access_log_enabled"} {
+	for _, key := range []string{"id", "server_id", "domain_names", "enabled", "disabled_503", "certificate_id", "access_list_id", "incoming_port", "forward_port", "protocol", "status_code", "http_only", "ssl_forced", "ntlm_enabled", "waf_enabled", "waf_mode", "access_log_enabled"} {
 		if value, ok := fields[key]; ok {
 			safe[key] = value
 		}
@@ -87,6 +87,9 @@ func (s *AuditService) Log(ctx context.Context, userID *int64, action, resourceT
 // audit snapshots. The currently editable keys are non-secret, but this guards
 // any future secret-bearing key (API keys, passwords, tokens).
 func sensitiveSettingKey(key string) bool {
+	if key == SettingErrorPage502 || key == SettingErrorPage503 {
+		return true
+	}
 	lower := strings.ToLower(key)
 	for _, marker := range []string{"secret", "password", "passwd", "token", "credential", "private", "key", "auth"} {
 		if strings.Contains(lower, marker) {

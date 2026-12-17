@@ -41,8 +41,9 @@ type ServerLogs struct {
 	SkipUnmappedHosts bool                `json:"skip_unmapped_hosts"`
 }
 
-// accessLogHosts lists the domains of enabled hosts that opted in. TLS
-// passthrough hosts never reach the HTTP servers, so they are left out.
+// accessLogHosts lists the domains of opted-in hosts the HTTP servers answer
+// for, including disabled hosts that return a 503 page. TLS passthrough hosts
+// never reach the HTTP servers, so they are left out.
 func accessLogHosts(in *BuildInput) []string {
 	seen := map[string]bool{}
 	add := func(raw json.RawMessage) {
@@ -58,7 +59,7 @@ func accessLogHosts(in *BuildInput) []string {
 	}
 	for i := range in.ProxyHosts {
 		h := &in.ProxyHosts[i]
-		if h.Enabled && h.AccessLogEnabled && !h.TLSPassthrough {
+		if h.ServesHTTP() && h.AccessLogEnabled {
 			add(h.DomainNames)
 		}
 	}

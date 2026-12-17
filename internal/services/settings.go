@@ -14,10 +14,14 @@ const (
 	SettingCertStoragePath SettingKey = "cert_storage_path"
 	SettingControllerURL   SettingKey = "controller_url"
 	SettingSetupComplete   SettingKey = "setup_complete"
+	SettingErrorPage502    SettingKey = "error_page_502"
+	SettingErrorPage503    SettingKey = "error_page_503"
 )
 
 // AllowedKeys is the set of keys the API will expose and allow edits to.
 var AllowedKeys = []SettingKey{
+	SettingErrorPage502,
+	SettingErrorPage503,
 	SettingCaddyAPIURL,
 	SettingCertStoragePath,
 	SettingControllerURL,
@@ -27,6 +31,7 @@ var AllowedKeys = []SettingKey{
 type SettingsService struct {
 	db      *sql.DB
 	runtime map[string]string
+	sync    *CaddySyncService
 }
 
 // NewSettingsService creates a SettingsService backed by db.
@@ -79,6 +84,9 @@ func (s *SettingsService) Get(ctx context.Context, key string) (string, bool, er
 
 // Set upserts a setting. Only allowed keys may be set via API.
 func (s *SettingsService) Set(ctx context.Context, key, value string) error {
+	if err := validateSystemErrorPage(key, value); err != nil {
+		return err
+	}
 	if current, ok := s.runtime[key]; ok {
 		if value == current {
 			return nil
@@ -99,6 +107,9 @@ func (s *SettingsService) Set(ctx context.Context, key, value string) error {
 // writing anything.
 func (s *SettingsService) SetBulk(ctx context.Context, updates map[string]string) error {
 	for k, v := range updates {
+		if err := validateSystemErrorPage(k, v); err != nil {
+			return err
+		}
 		if current, ok := s.runtime[k]; ok && v != current {
 			return fmt.Errorf("%s is configured through the environment; change the service configuration and restart (certificate storage requires migration)", k)
 		}

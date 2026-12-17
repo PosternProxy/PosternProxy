@@ -95,7 +95,8 @@ an agent token. The file must be private and contain only one JSON object.
 Installation checks credentials against `/agent/verify` before host changes, so
 upgrade the controller before installing new agents.
 
-For a replacement or restored node, **Rotate enrollment** returns a new one-time
+For a replacement or restored node, open its server configuration page and choose
+**Agent maintenance → Rotate enrollment** to obtain a new one-time
 credential and disconnects the previous identity. The admin API equivalent is
 `POST /api/servers/{id}/agent-credentials`. Do not run two agents with the same
 identity. The older join-token endpoints do not provide an installation workflow;

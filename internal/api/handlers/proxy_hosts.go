@@ -140,7 +140,19 @@ func (h *ProxyHostHandler) setEnabled(w http.ResponseWriter, r *http.Request, en
 	if !ok {
 		return
 	}
-	if err := h.svc.SetEnabled(r.Context(), &claims.UserID, id, enabled, r.RemoteAddr); err != nil {
+	var response *bool
+	if !enabled && r.Body != nil && r.ContentLength != 0 {
+		var input struct {
+			Disabled503 *bool `json:"disabled_503"`
+		}
+		if !decodeOrFail(w, r, &input) {
+			return
+		}
+		if input.Disabled503 != nil {
+			response = input.Disabled503
+		}
+	}
+	if err := h.svc.SetEnabledResponse(r.Context(), &claims.UserID, id, enabled, r.RemoteAddr, response); err != nil {
 		respondServiceError(w, http.StatusBadRequest, err)
 		return
 	}
