@@ -32,7 +32,14 @@ client.interceptors.response.use(
       const requestURL = error.config?.url ?? ''
       if (requestURL.endsWith('/auth/login') || requestURL.includes('/auth/mfa/') || (requestURL.includes('/account/mfa') && error.response?.data?.error === 'invalid or expired MFA credentials')) return Promise.reject(error)
       const config = error.config as RetryConfig | undefined
-      if (requestURL.endsWith('/auth/refresh') || config?._authRetried || !config) {
+      // A failed restore is normal on the login page, so the caller decides
+      // where to go. Redirecting here dropped the login page's query string,
+      // which carries the result of an SSO sign-in.
+      if (requestURL.endsWith('/auth/refresh')) {
+        auth.clearSession()
+        return Promise.reject(error)
+      }
+      if (config?._authRetried || !config) {
         auth.clearSession()
         router.push('/login')
         return Promise.reject(error)

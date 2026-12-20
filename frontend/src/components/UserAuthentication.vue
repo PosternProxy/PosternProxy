@@ -60,7 +60,7 @@ async function act(action: 'link' | 'reset' | 'unlink') {
     </div>
     <details>
       <summary class="cursor-pointer">Link SSO identity</summary>
-      <p class="my-2 text-sm">Use the configured issuer and the subject from the denied sign-in audit entry. OIDC sign-in synchronizes this user's role from the mappings.</p>
+      <p class="my-2 text-sm">Usually not needed: SSO links this account automatically when the provider verifies the same email. Use this only for providers that cannot. Copy the issuer and subject from the refused sign-in's audit entry. SSO sign-in sets this user's role from the mappings.</p>
       <label class="block">Identity issuer<input v-model="issuer" type="url" class="mt-1 block w-full rounded border p-2" /></label>
       <label class="mt-3 block">Identity subject<input v-model="subject" class="mt-1 block w-full rounded border p-2" /></label>
       <button type="button" :disabled="busy || !issuer || !subject" class="mt-3 rounded border px-3 py-2" @click="act('link')">Confirm identity link</button>

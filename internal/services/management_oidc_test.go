@@ -236,7 +236,7 @@ func TestManagementOIDCRejectsInvalidResponses(t *testing.T) {
 	}
 }
 
-func TestManagementOIDCDoesNotLinkEmailCollision(t *testing.T) {
+func TestManagementOIDCDoesNotLinkUnverifiedEmail(t *testing.T) {
 	f := newManagementOIDCFixture(t)
 	local, err := f.users.Create(context.Background(), nil, models.CreateUserInput{
 		Email: "operator@example.com", Password: "local-password", Role: "admin", Name: "Local admin",
@@ -246,11 +246,11 @@ func TestManagementOIDCDoesNotLinkEmailCollision(t *testing.T) {
 	}
 	cookie, state := f.flow(t, "operators")
 	if user, err := f.svc.Callback(context.Background(), cookie, state, "test-code"); !errors.Is(err, ErrOIDCDenied) || user != nil {
-		t.Fatalf("email collision signed in: %+v, %v", user, err)
+		t.Fatalf("unverified email signed in: %+v, %v", user, err)
 	}
 	identities, err := f.svc.Identities(context.Background(), local.ID)
 	if err != nil || len(identities) != 0 {
-		t.Fatalf("email collision linked identity: %+v, %v", identities, err)
+		t.Fatalf("unverified email linked identity: %+v, %v", identities, err)
 	}
 }
 
