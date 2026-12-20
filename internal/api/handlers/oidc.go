@@ -130,7 +130,7 @@ func (h *OIDCHandler) failure(w http.ResponseWriter, r *http.Request, err error)
 	details := map[string]string{"reason": code}
 	var conflict *services.OIDCIdentityConflict
 	if errors.As(err, &conflict) {
-		details["reason"] = "email_in_use"
+		details["reason"] = conflict.DenialReason()
 		details["issuer"] = conflict.Issuer
 		details["subject"] = conflict.Subject
 	} else if errors.Is(err, services.ErrOIDCDenied) {
@@ -240,6 +240,8 @@ func oidcSignInFailureReason(detail, code string) string {
 		return ""
 	case detail == "email_in_use":
 		return "OIDC identity email belongs to another account"
+	case detail == "email_unverified":
+		return "OIDC identity email is not verified"
 	case code == "denied":
 		return "OIDC sign-in denied"
 	default:

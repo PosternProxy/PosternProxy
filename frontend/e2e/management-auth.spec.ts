@@ -182,6 +182,12 @@ test('an empty error response without status text still shows a message', async 
   await expect(sso.getByRole('alert')).toHaveText('Request failed with status code 403')
 })
 
+test('a failed SSO return shows its reason on a fresh page load', async ({ page }) => {
+  await page.goto('/login?sso_error=denied')
+  await expect(page.getByText('SSO access was denied. Contact your administrator.')).toBeVisible()
+  await expect(page).toHaveURL(/sso_error=denied/)
+})
+
 test('login offers the configured SSO option alongside local password sign-in', async ({ page }) => {
   await page.route('**/api/auth/oidc/config', (route) =>
     route.fulfill({ json: { enabled: true, display_name: 'Example SSO' } })

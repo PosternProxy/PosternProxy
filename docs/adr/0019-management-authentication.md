@@ -1,6 +1,7 @@
 # 0019. Management sign-in retains local recovery and maps OIDC identities explicitly
 
-- **Status:** Accepted
+- **Status:** Accepted; decision 4 superseded in part by
+  [0021](0021-oidc-verified-email-linking.md) (linking by verified email)
 - **Date:** 2026-12-12
 - **Deciders:** Michael (owner)
 - **Topics:** security, authentication, identity, persistence

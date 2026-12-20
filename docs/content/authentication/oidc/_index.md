@@ -42,12 +42,23 @@ generic steps. See also the guides for [Microsoft Entra ID]({{< relref
 
 ## Identity linking and roles
 
-Identities are keyed by issuer and subject (`sub`). Email does not link an SSO
-identity to an existing account. An email collision denies sign-in and writes
-`email_in_use` with issuer and subject to the administrator's audit log.
-Verify the intended identity, then use **Users → Edit → Authentication → Link
-SSO identity** with those values. Unlinking revokes SSO sessions; an OIDC-only
-account must retain at least one identity.
+The first SSO sign-in of a person who already has a PosternProxy account links
+to that account when the emails match and the provider says the email is
+verified: the ID token carries `email_verified: true`, or, for Microsoft Entra ID,
+`xms_edov: true`. Case is ignored. The email must also be in **Allowed email
+domains** when set. The link is audited as `oidc_identity_link`. After that the
+identity is keyed by issuer and subject (`sub`), so a later email change at the
+provider does not affect it. Without a matching account, a new one is created
+when automatic provisioning is on.
+
+A matching email that is not verified is refused with `email_unverified`, because
+some providers let users set their own email. An account already linked to a
+different identity from the same provider is refused with `email_in_use`.
+
+**Link SSO identity** under **Users → Edit → Authentication** is only for
+providers that cannot mark email as verified. Copy the issuer and subject from
+the refused sign-in's `oidc_login_denied` audit entry. Unlinking revokes SSO
+sessions; an OIDC-only account must retain at least one identity.
 
 A linked local account may sign in with either method. Every OIDC sign-in
 synchronizes its role from the configured mappings, including for local
@@ -74,9 +85,11 @@ the provider. Provider-initiated login and federated logout are outside v1.
 | `denied` | Check account activity, role claim and mappings, provisioning policy and email domains. |
 | Missing role claim | Include it in the ID token; verify provider assignments and group-overage behavior. |
 | `last_admin` in audit | The provider no longer maps the only active administrator to Admin. Promote another account first, or restore the mapping. |
-| `email_in_use` in audit | Explicitly link the verified issuer and subject; email matching never links accounts. |
+| `email_unverified` in audit | The provider did not mark the email as verified. For Entra ID, add the `xms_edov` optional claim. Otherwise link the identity explicitly. |
+| `email_in_use` in audit | The account is already linked to another identity from this provider. Unlink it first if it is stale. |
 | `provider_unavailable` | Check issuer discovery, DNS, TLS, provider availability and client-secret expiry. |
 | `rate limit exceeded` | Wait one minute. Each SSO sign-in uses 2 of 20 requests/min per IP. Behind a proxy, set `POSTERNPROXY_TRUSTED_PROXIES` so users do not share the proxy's IP. |
+| Back at the login page with no message | Update to a release that shows SSO errors, then check the audit log for `oidc_login_denied`. |
 | Codes or tokens expire unexpectedly | Synchronize the controller and provider clocks. |
 
 Browser errors use short codes only. Check the audit log for denial reasons;

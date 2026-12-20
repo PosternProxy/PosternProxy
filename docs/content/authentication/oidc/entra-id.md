@@ -23,10 +23,15 @@ weight: 1
    exceeds the JWT group limit, Entra emits overage information instead of the
    groups list. PosternProxy does not fetch that list from Graph, so missing
    mappings deny access. App roles avoid dependence on the full groups list.
-6. Request `openid profile email`. If `email` is absent, add it as an optional
+6. Under **Token configuration → Add optional claim → ID**, add `email` and
+   `xms_edov`. `xms_edov` tells PosternProxy that the email's domain is verified
+   by its owner, which lets a first SSO sign-in link to an existing account with
+   the same email. Without it, a person who already has an account is refused
+   with `email_unverified`; new people are unaffected.
+7. Request `openid profile email`. If `email` is absent, add it as an optional
    claim or select `preferred_username` as the email claim when it contains a
    valid email address. The stable identity remains issuer and `sub`.
-7. Require MFA through Entra's sign-in policy. Save and test discovery, enable
+8. Require MFA through Entra's sign-in policy. Save and test discovery, enable
    OIDC, then verify both an allowed and an unmapped account.
 
 Follow the [generic setup]({{< relref "/authentication/oidc" >}}) for linking,

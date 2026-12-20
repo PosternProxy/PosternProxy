@@ -278,9 +278,14 @@ the IdP), Path `/api/auth/oidc`, Max-Age 10 minutes.
 5. Compute the role: collect mapped roles for every claim value; pick `admin` if
    any mapping says admin, else `viewer`, else **deny** (`oidc_login_denied`,
    reason `no_role_mapping`).
-6. Find the user by `(issuer, sub)` in `user_identities`. **Never** match an
-   existing account by email.
+6. Find the user by `(issuer, sub)` in `user_identities`. (Amended by ADR 0021:
+   an existing account is matched by email only when the email is verified.)
    - Found: if inactive, deny. Sync the role if it changed. Update `last_login`.
+   - Not found, and an account has the token's `email` (case-insensitive): link
+     the identity when `email_verified` or `xms_edov` is true, the domain is
+     allowed and the account has no identity from this issuer; audit
+     `oidc_identity_link`, then continue as found. An unverified match is denied
+     with `email_unverified`.
    - Not found and `auto_provision` on: check `allowed_email_domains`. If the
      email already belongs to another user, deny with reason `email_in_use`
      (an admin resolves it by linking, below). Otherwise create a user with

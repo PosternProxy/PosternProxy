@@ -54,31 +54,28 @@ func (s *OIDCService) resolveIdentity(ctx context.Context, c *OIDCConfig, issuer
 	var active bool
 	err = tx.QueryRowContext(ctx, `SELECT u.id,u.role,u.is_active FROM user_identities i JOIN users u ON u.id=i.user_id WHERE i.issuer=? AND i.subject=?`, issuer, subject).Scan(&id, &storedRole, &active)
 	if errors.Is(err, sql.ErrNoRows) {
-		id, err = s.provisionIdentity(ctx, tx, c, issuer, subject, role, claims)
-		if err != nil {
+		var linked bool
+		if id, linked, err = s.linkByVerifiedEmail(ctx, tx, c, issuer, subject, claims, ip); err != nil {
 			return nil, err
 		}
-	} else if err != nil {
-		return nil, err
-	} else {
-		if !active {
-			return nil, oidcDenial("inactive")
-		}
-		if storedRole != role {
-			if err = refuseLastAdminDemotion(ctx, tx, id, storedRole, role); err != nil {
-				return nil, err
-			}
-			if _, err = tx.ExecContext(ctx, `UPDATE users SET role=?,updated_at=datetime('now') WHERE id=? AND role<>?`, role, id, role); err != nil {
-				return nil, err
-			}
-			details, err := json.Marshal(map[string]string{"before": storedRole, "after": role})
+		if linked {
+			err = tx.QueryRowContext(ctx, `SELECT role,is_active FROM users WHERE id=?`, id).Scan(&storedRole, &active)
+		} else {
+			id, err = s.provisionIdentity(ctx, tx, c, issuer, subject, role, claims)
 			if err != nil {
 				return nil, err
 			}
-			if _, err = tx.ExecContext(ctx, `INSERT INTO audit_log(user_id,action,resource_type,resource_id,details,ip_address) VALUES(?,'role_sync','user',?,?,?)`, id, id, string(details), ip); err != nil {
-				return nil, err
-			}
+			storedRole, active = role, true
 		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, oidcDenial("inactive")
+	}
+	if err = syncOIDCRole(ctx, tx, id, storedRole, role, ip); err != nil {
+		return nil, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE user_identities SET last_login=datetime('now') WHERE issuer=? AND subject=?`, issuer, subject); err != nil {
 		return nil, err
@@ -99,6 +96,25 @@ func (s *OIDCService) resolveIdentity(ctx context.Context, c *OIDCConfig, issuer
 	return user, nil
 }
 
+// syncOIDCRole applies the mapped role to a signed-in account, auditing a change.
+func syncOIDCRole(ctx context.Context, tx *sql.Tx, id int64, stored, mapped, ip string) error {
+	if stored == mapped {
+		return nil
+	}
+	if err := refuseLastAdminDemotion(ctx, tx, id, stored, mapped); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET role=?,updated_at=datetime('now') WHERE id=? AND role<>?`, mapped, id, mapped); err != nil {
+		return err
+	}
+	details, err := json.Marshal(map[string]string{"before": stored, "after": mapped})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO audit_log(user_id,action,resource_type,resource_id,details,ip_address) VALUES(?,'role_sync','user',?,?,?)`, id, id, string(details), ip)
+	return err
+}
+
 // refuseLastAdminDemotion stops an identity provider from leaving the
 // installation without an active admin. The sign-in is denied and the stored
 // role is kept, so the provider-side change cannot lock everyone out.
@@ -116,10 +132,22 @@ func refuseLastAdminDemotion(ctx context.Context, tx *sql.Tx, id int64, from, to
 	return nil
 }
 
-type OIDCIdentityConflict struct{ Issuer, Subject string }
+// OIDCIdentityConflict is a sign-in whose email belongs to an account it may not
+// be linked to automatically. Reason defaults to email_in_use.
+type OIDCIdentityConflict struct{ Issuer, Subject, Reason string }
 
-func (e *OIDCIdentityConflict) Error() string { return "OIDC sign-in denied: email_in_use" }
-func (e *OIDCIdentityConflict) Unwrap() error { return ErrOIDCDenied }
+func (e *OIDCIdentityConflict) reason() string {
+	if e.Reason == "" {
+		return "email_in_use"
+	}
+	return e.Reason
+}
+
+func (e *OIDCIdentityConflict) Error() string { return "OIDC sign-in denied: " + e.reason() }
+
+// DenialReason names the conflict in the audit log.
+func (e *OIDCIdentityConflict) DenialReason() string { return e.reason() }
+func (e *OIDCIdentityConflict) Unwrap() error        { return ErrOIDCDenied }
 
 func (s *OIDCService) Link(ctx context.Context, id int64, issuer, subject string) (int64, error) {
 	c, err := s.Config(ctx)

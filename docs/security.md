@@ -109,7 +109,9 @@ the ADR or code that implements it), and the residual risk.
 - OIDC treats the provider as an external trust boundary. Code flow uses PKCE,
   state and nonce, and verifies token signature, issuer, audience and expiry.
   Only explicit administrator mappings grant roles; no mapping denies access.
-  Identities use issuer and subject, with no automatic email linking. Identity
+  Identities use issuer and subject. A first sign-in links an existing account
+  only by a provider-verified email (ADR 0021); an unverified match is refused.
+  Identity
   existence is checked when issuing an SSO session, closing unlink races.
 - Local login does not depend on provider discovery. OIDC flow cookies use
   HttpOnly and SameSite=Lax for the return redirect, while refresh cookies
