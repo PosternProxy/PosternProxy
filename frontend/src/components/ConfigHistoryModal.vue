@@ -42,10 +42,32 @@ function formatSnapshotValue(val: unknown): string {
   return s.length > 60 ? `${s.slice(0, 57)}…` : s
 }
 
+function parseSnapshot(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed === 'null') return null
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      return null
+    }
+    return null
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>
+  }
+  return null
+}
+
 function diffSnapshots(
-  fromSnap: Record<string, unknown> | undefined,
-  toSnap: Record<string, unknown> | undefined
+  fromRaw: unknown,
+  toRaw: unknown
 ): FieldChange[] {
+  const fromSnap = parseSnapshot(fromRaw)
+  const toSnap = parseSnapshot(toRaw)
   if (!fromSnap || !toSnap) return []
   const keys = Array.from(new Set([...Object.keys(fromSnap), ...Object.keys(toSnap)])).sort()
   const changes: FieldChange[] = []
@@ -259,7 +281,7 @@ function actionColor(action: string) {
                 <pre
                   v-if="expandedIds.has(entry.id)"
                   class="mt-2 max-h-48 overflow-auto rounded-md bg-slate-900 p-2.5 font-mono text-xs text-slate-100"
-                >{{ JSON.stringify(entry.snapshot, null, 2) }}</pre>
+                >{{ JSON.stringify(parseSnapshot(entry.snapshot) ?? entry.snapshot, null, 2) }}</pre>
 
                 <!-- Rollback preview -->
                 <div

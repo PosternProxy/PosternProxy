@@ -88,9 +88,7 @@ func (s *ConfigHistoryService) List(ctx context.Context, resourceType string, re
 		if err := rows.Scan(&e.ID, &e.ResourceType, &e.ResourceID, &e.Action, &e.Snapshot, &e.CreatedBy, &e.CreatedAt); err != nil {
 			return nil, err
 		}
-		if e.Snapshot != "null" {
-			e.Snapshot = "{}"
-		}
+		e.Snapshot = s.redactSnapshot(e.Snapshot)
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()
@@ -193,10 +191,69 @@ func (s *ConfigHistoryService) ListAll(ctx context.Context, limit int) ([]models
 		if err := rows.Scan(&e.ID, &e.ResourceType, &e.ResourceID, &e.Action, &e.Snapshot, &e.CreatedBy, &e.CreatedAt); err != nil {
 			return nil, err
 		}
-		if e.Snapshot != "null" {
-			e.Snapshot = "{}"
-		}
+		e.Snapshot = s.redactSnapshot(e.Snapshot)
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()
+}
+
+// redactSnapshot decrypts a stored snapshot and masks sensitive values so
+// history listings can show configuration diffs without exposing secrets.
+func (s *ConfigHistoryService) redactSnapshot(raw string) string {
+	if raw == "" || raw == "null" {
+		return raw
+	}
+	plain := raw
+	if strings.HasPrefix(raw, "enc:v1:") {
+		decrypted, err := security.Decrypt(s.key, strings.TrimPrefix(raw, "enc:v1:"))
+		if err != nil {
+			return "{}"
+		}
+		plain = decrypted
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(plain), &obj); err != nil {
+		return "{}"
+	}
+	redactMap(obj)
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return "{}"
+	}
+	return string(out)
+}
+
+func redactMap(m map[string]any) {
+	for k, v := range m {
+		lower := strings.ToLower(k)
+		if lower == "advanced_config" {
+			if s, ok := v.(string); ok && s != "" {
+				m[k] = "[redacted]"
+			}
+			continue
+		}
+		if lower == "custom_headers" {
+			if arr, ok := v.([]any); ok {
+				for _, item := range arr {
+					if hdr, ok := item.(map[string]any); ok {
+						if val, exists := hdr["value"]; exists && val != "" {
+							hdr["value"] = "[redacted]"
+						}
+					}
+				}
+			}
+			continue
+		}
+		if strings.Contains(lower, "secret") || strings.Contains(lower, "token") ||
+			strings.Contains(lower, "password") || strings.Contains(lower, "private") ||
+			strings.Contains(lower, "credential") {
+			if v != nil && v != "" {
+				m[k] = "[redacted]"
+			}
+			continue
+		}
+		if nested, ok := v.(map[string]any); ok {
+			redactMap(nested)
+		}
+	}
 }
