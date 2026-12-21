@@ -7,6 +7,8 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Configuration history entries now show which fields changed from the prior snapshot, a **View snapshot** preview, and a diff of what **Rollback** will change against the current configuration.
+
 - SSO links a first sign-in to the existing account with the same email when the provider marks the email as verified (`email_verified`, or `xms_edov` for Entra ID). An administrator no longer needs to link the identity by hand. A matching email that is not verified is still refused, now with reason `email_unverified`. For Entra ID, add the `xms_edov` optional claim.
 
 - A failed SSO sign-in shows its reason on the login page. The login page dropped the result when it opened without a session, so a refused sign-in returned to the login form with no message.
