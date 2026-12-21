@@ -1,11 +1,21 @@
 package probe
 
+import (
+	"net"
+	"strings"
+	"time"
+)
+
+const defaultUpstreamDialTimeout = 2 * time.Second
+
 // Upstream health states. Caddy's /reverse_proxy/upstreams endpoint reports only
 // observed request/failure counts, not reachability, so health cannot be claimed
 // without a positive signal:
-//   - "unhealthy": Caddy has recorded failures (passive health checks tripped).
-//   - "healthy":   requests have been served with zero recorded failures.
-//   - "unknown":   no traffic observed yet — no evidence either way.
+//   - "unhealthy": Caddy has recorded failures (passive health checks tripped) or
+//     the upstream fails a reachability dial.
+//   - "healthy":   requests have been served with zero recorded failures, or the
+//     upstream accepts a TCP/Unix dial.
+//   - "unknown":   no traffic observed and no address available to probe.
 const (
 	UpstreamHealthy   = "healthy"
 	UpstreamUnhealthy = "unhealthy"
@@ -25,4 +35,32 @@ func Upstream(numRequests, fails int) string {
 	default:
 		return UpstreamUnknown
 	}
+}
+
+// CheckUpstream determines an upstream's health using Caddy's observed counters
+// and falling back to a bounded reachability dial when Caddy reports the
+// upstream as idle (0 in-flight requests, 0 passive failures).
+func CheckUpstream(address string, numRequests, fails int) string {
+	return CheckUpstreamWithTimeout(address, numRequests, fails, defaultUpstreamDialTimeout)
+}
+
+// CheckUpstreamWithTimeout is CheckUpstream with an explicit dial timeout.
+func CheckUpstreamWithTimeout(address string, numRequests, fails int, timeout time.Duration) string {
+	if status := Upstream(numRequests, fails); status != UpstreamUnknown {
+		return status
+	}
+	if address == "" {
+		return UpstreamUnknown
+	}
+	network, target := "tcp", address
+	if strings.HasPrefix(address, "unix/") {
+		network = "unix"
+		target = strings.TrimPrefix(address, "unix/")
+	}
+	conn, err := net.DialTimeout(network, target, timeout)
+	if err != nil {
+		return UpstreamUnhealthy
+	}
+	_ = conn.Close()
+	return UpstreamHealthy
 }
