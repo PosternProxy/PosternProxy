@@ -92,25 +92,37 @@ async function fetchHealth() {
   }
 }
 
-function upstreamFor(host: ProxyHost): UpstreamHealth {
-  const address = `${host.forward_host}:${host.forward_port}`
-  return (
-    healthMap.value.get(`${host.server_id}:${address}`) ?? {
-      server_id: host.server_id,
-      address,
-      status: 'unknown',
-      num_requests: 0,
-      fails: 0,
-      checked_at: '',
-    }
-  )
+interface HostHealthSummary {
+  status: UpstreamHealth['status']
+  label: string
 }
 
-function upstreamLabel(host: ProxyHost): string {
-  const u = upstreamFor(host)
-  if (u.status === 'healthy') return 'Healthy'
-  if (u.status === 'unhealthy') return `${u.fails} fail${u.fails === 1 ? '' : 's'}`
-  return 'No data'
+function hostHealth(host: ProxyHost): HostHealthSummary | null {
+  const addresses = [
+    `${host.forward_host}:${host.forward_port}`,
+    ...(host.extra_upstreams ?? []).map((u) => `${u.host}:${u.port}`),
+  ]
+  const found = addresses
+    .map((addr) => healthMap.value.get(`${host.server_id}:${addr}`))
+    .filter((u): u is UpstreamHealth => u !== undefined)
+  if (found.length === 0) return null
+
+  const unhealthy = found.filter((u) => u.status === 'unhealthy')
+  if (unhealthy.length > 0) {
+    if (found.length > 1) {
+      return { status: 'unhealthy', label: `${unhealthy.length}/${found.length} down` }
+    }
+    const fails = unhealthy[0]!.fails
+    return {
+      status: 'unhealthy',
+      label: fails > 0 ? `${fails} fail${fails === 1 ? '' : 's'}` : 'Unhealthy',
+    }
+  }
+
+  if (found.every((u) => u.status === 'healthy')) {
+    return { status: 'healthy', label: 'Healthy' }
+  }
+  return { status: 'unknown', label: 'No data' }
 }
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -316,25 +328,24 @@ function openHistory(host: ProxyHost) {
                 <span class="text-xs text-slate-400">—</span>
               </template>
               <template v-else>
-                <!-- Look up live status from Caddy -->
-                <template v-if="healthMap.has(`${host.forward_host}:${host.forward_port}`)">
+                <template v-if="hostHealth(host)">
                   <span
                     class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
                     :class="{
-                      'bg-emerald-100 text-emerald-700': upstreamFor(host).status === 'healthy',
-                      'bg-red-100 text-red-700': upstreamFor(host).status === 'unhealthy',
-                      'bg-slate-100 text-slate-600': upstreamFor(host).status === 'unknown',
+                      'bg-emerald-100 text-emerald-700': hostHealth(host)!.status === 'healthy',
+                      'bg-red-100 text-red-700': hostHealth(host)!.status === 'unhealthy',
+                      'bg-slate-100 text-slate-600': hostHealth(host)!.status === 'unknown',
                     }"
                   >
                     <span
                       class="h-1.5 w-1.5 rounded-full"
                       :class="{
-                        'bg-emerald-500': upstreamFor(host).status === 'healthy',
-                        'bg-red-500': upstreamFor(host).status === 'unhealthy',
-                        'bg-slate-400': upstreamFor(host).status === 'unknown',
+                        'bg-emerald-500': hostHealth(host)!.status === 'healthy',
+                        'bg-red-500': hostHealth(host)!.status === 'unhealthy',
+                        'bg-slate-400': hostHealth(host)!.status === 'unknown',
                       }"
                     />
-                    {{ upstreamLabel(host) }}
+                    {{ hostHealth(host)!.label }}
                   </span>
                 </template>
                 <template v-else>

@@ -107,7 +107,7 @@ func (s *HealthService) poll() {
 		statuses = append(statuses, UpstreamHealth{
 			ServerID:    s.localServerID,
 			Address:     u.Address,
-			Status:      probe.Upstream(u.NumRequests, u.Fails),
+			Status:      probe.CheckUpstream(u.Address, u.NumRequests, u.Fails),
 			NumRequests: u.NumRequests,
 			Fails:       u.Fails,
 			CheckedAt:   now,
