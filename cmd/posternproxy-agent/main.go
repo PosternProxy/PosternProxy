@@ -420,7 +420,7 @@ func (a *agentClient) sendUpstreamReport(conn *websocket.Conn) {
 		upstreams = append(upstreams, probe.UpstreamHealth{
 			ServerID:    a.serverID,
 			Address:     u.Address,
-			Status:      probe.Upstream(u.NumRequests, u.Fails),
+			Status:      probe.CheckUpstream(u.Address, u.NumRequests, u.Fails),
 			NumRequests: u.NumRequests,
 			Fails:       u.Fails,
 			CheckedAt:   now,
