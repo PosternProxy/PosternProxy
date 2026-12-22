@@ -51,7 +51,7 @@ edge node, so a compromised edge cannot rewrite remediation policy.
 ## Prerequisites
 
 - A log source CrowdSec can parse. Caddy access logging is off by default in the
-  beta and has no per-host UI, so decide your source: enable a Caddy access log,
+  default and has no per-host UI, so decide your source: enable a Caddy access log,
   or parse the system auth log and PosternProxy's fail2ban activity.
 - A network path from each edge to the central LAPI (HTTPS), with clocks in sync.
 - Correct **trusted proxies** on every PosternProxy server (see below) so logged

@@ -204,7 +204,7 @@ sudo cscli bouncers add home-edge
 sudo apt-get install crowdsec-firewall-bouncer-nftables
 ```
 
-CrowdSec needs a log source. Caddy access logging is off by default in the beta,
+CrowdSec needs a log source. Caddy access logging is off by default,
 so point CrowdSec at the system auth log and PosternProxy's fail2ban signals, or
 enable a log source for it. Keep an allowlist for your admin and Tailscale ranges.
 

@@ -5,10 +5,9 @@ weight: 7
 
 # Release validation
 
-The beta-exit work is recorded as architecture decision records under `docs/adr/`.
-Passing the development checks below establishes a foundation; it does not remove
-beta status or close the authentication, provisioning, synchronization,
-certificate, and recovery blockers.
+Architecture decisions are recorded under `docs/adr/`. Release qualification
+combines automated CI gates, synthetic soak and recovery tests, and native,
+container, and fresh-VM validation against the tagged release bundle.
 
 ## Caddy build contract
 

@@ -7,10 +7,26 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Server detail pages now report host security status per node: CrowdSec presence/service state, UFW firewall state, SSH public exposure, and (for the local controller) management listener exposure.
+## [1.0.0] 2026-12-22
+
+First stable production release, exiting beta.
+
+### Upgrade notes
+
+- Upgrade the controller and remote agents together from the same `v1.0.0` release bundle.
+- Back up your database before upgrading from `0.2.x-beta`; forward-only migrations (through 018) run automatically at startup.
+- **Supported scope & documented limitations:**
+  - **NTLM passthrough** remains **Legacy / IIS not verified** (concurrent connection-affinity isolation is verified against a synthetic stub; the real-IIS Extended Protection matrix is out of scope).
+  - **OIDC SSO** is verified against synthetic/mocked OIDC flows; live Entra ID / Okta / Auth0 tenant testing was not exercised before tagging.
+  - **Controller-managed UFW enforcement / egress lockdown** and **WAF client-IP logging** are tracked for post-`1.0.0` (`v1.1.0`).
+
+### Added
+
+- Server detail pages report host security status per node: CrowdSec presence/service state, UFW firewall state, SSH public exposure, and (for the local controller) management listener exposure.
+
+### Fixed
 
 - Nginx import preview and confirm no longer serialize empty `warnings`, `proxy_hosts`, `redirection_hosts`, or `errors` slices as JSON `null`, fixing a blank screen when previewing configs without warnings or redirections.
-
 - Configuration history entries now show which fields changed from the prior snapshot, a **View snapshot** preview, and a diff of what **Rollback** will change against the current configuration.
 - Upstream health on the Dashboard now actively probes idle backends with a short TCP/Unix dial when Caddy's `/reverse_proxy/upstreams` reports `0` in-flight requests and `0` passive failures, so reachable backends show `healthy` and stopped/unreachable backends show `unhealthy` instead of staying `pending` on both the controller and remote agents.
 - SSO links a first sign-in to the existing account with the same email when the provider marks the email as verified (`email_verified`, or `xms_edov` for Entra ID). An administrator no longer needs to link the identity by hand. A matching email that is not verified is still refused, now with reason `email_unverified`. For Entra ID, add the `xms_edov` optional claim.
