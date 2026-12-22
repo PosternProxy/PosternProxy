@@ -1,12 +1,11 @@
 ---
-title: Beta limitations
+title: Release limitations
 weight: 6
 ---
 
-# Beta limitations
+# Release limitations
 
-PosternProxy remains beta. A binary build, an online agent and working traffic
-are separate outcomes. Use
+A binary build, an online agent, and working traffic are separate outcomes. Use
 [release validation]({{< relref "/administration/release-validation" >}}) before
 deployment.
 

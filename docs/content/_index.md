@@ -5,13 +5,13 @@ type: docs
 
 # PosternProxy
 
-PosternProxy is a beta reverse proxy manager built on [Caddy](https://caddyserver.com/).
+PosternProxy is a reverse proxy manager built on [Caddy](https://caddyserver.com/).
 The controller is a Go binary with an embedded Vue frontend. Caddy handles
 traffic, and remote nodes run a separate outbound agent. Full build bundles
 include the controller, agent, custom Caddy and checksums.
 
 Start with [Installation]({{< relref "/getting-started/installation" >}}) and review
-[Beta limitations]({{< relref "/administration/beta-limitations" >}}) before deployment.
+[Release limitations]({{< relref "/administration/beta-limitations" >}}) before deployment.
 
 ## Inside the Admin UI
 

@@ -1,7 +1,5 @@
 # PosternProxy
 
-> **Status: Beta** — Under active development and testing. Installation, provisioning, certificate access, and recovery qualification remain open. APIs and configuration may change before 1.0.
-
 **Read the Docs @  [docs.posternproxy.com](https://docs.posternproxy.com)**
 
 A self-hosted reverse proxy manager built on [Caddy](https://caddyserver.com). PosternProxy gives you a web UI to manage proxy hosts, redirections, stream hosts, SSL certificates, access lists, and port forwarding rules — all backed by Caddy's automatic HTTPS and distributed as a single binary with no Docker required.
@@ -86,8 +84,7 @@ before starting the agent Compose service.
 
 ### Deploy from release binaries
 
-Download a bundle from the [releases page](https://github.com/PosternProxy/PosternProxy/releases). Current releases
-are prereleases, so name the tag rather than using `releases/latest`:
+Download a bundle from the [releases page](https://github.com/PosternProxy/PosternProxy/releases):
 
 ```bash
 # For Linux amd64 (use the arm64 archive on ARM servers):

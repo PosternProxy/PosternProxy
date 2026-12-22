@@ -1,11 +1,11 @@
 ---
-title: Beta upgrades and recovery
+title: Upgrades and recovery
 weight: 2
 ---
 
-# Beta upgrades and recovery
+# Upgrades and recovery
 
-PosternProxy remains in beta. A version label alone does not identify a database
+A version label alone does not identify a database
 schema: earlier beta development changed the consolidated initial migration.
 Do not replace an existing binary and assume its database will be upgraded safely.
 
