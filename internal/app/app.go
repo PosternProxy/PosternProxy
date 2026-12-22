@@ -200,6 +200,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	backupSvc.ConfigureCertificates(certstore.Store{Root: cfg.CertDir, Key: cfg.EncryptionKey})
 	serverSvc = services.NewServerService(db, auditSvc, hub, tokenSvc, caddyClient, cfg.EncryptionKey, cfg.ControllerURL, cfg.AgentBinPath)
 	serverSvc.ConfigureControllerCA(cfg.ControllerCAFile)
+	serverSvc.ConfigureControllerListen(cfg.ListenAddr)
 	serverSvc.ConfigureArtifacts(cfg.CaddyBinPath, cfg.Version)
 	serverSvc.ConfigureArtifactCache(filepath.Join(cfg.DataDir, "artifacts"))
 	// One-time migration of the deprecated POSTERNPROXY_CADDY_TRUSTED_PROXIES env

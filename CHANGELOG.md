@@ -7,6 +7,8 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Server detail pages now report host security status per node: CrowdSec presence/service state, UFW firewall state, SSH public exposure, and (for the local controller) management listener exposure.
+
 - Nginx import preview and confirm no longer serialize empty `warnings`, `proxy_hosts`, `redirection_hosts`, or `errors` slices as JSON `null`, fixing a blank screen when previewing configs without warnings or redirections.
 
 - Configuration history entries now show which fields changed from the prior snapshot, a **View snapshot** preview, and a diff of what **Rollback** will change against the current configuration.

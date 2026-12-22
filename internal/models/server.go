@@ -1,6 +1,9 @@
 package models
 
-import "github.com/posternproxy/posternproxy/internal/agentconfig"
+import (
+	"github.com/posternproxy/posternproxy/internal/agentconfig"
+	"github.com/posternproxy/posternproxy/internal/probe"
+)
 
 // Server represents a managed proxy server — either the local controller
 // instance (is_local = true, id = 1) or a remote server managed via agent.
@@ -33,6 +36,10 @@ type Server struct {
 	// ControllerVersion is populated at read-time for the local controller row
 	// only (the controller has no agent); it is never stored in the DB.
 	ControllerVersion string `json:"controller_version,omitempty"`
+
+	// HostSecurity is populated at read-time from local host probes or the
+	// remote agent's latest heartbeat.
+	HostSecurity *probe.HostSecurityStatus `json:"host_security,omitempty"`
 
 	// DeploymentType controls how the agent is installed on a remote host.
 	// "systemd" uses the native SSH installer; "docker" uses docker run.
