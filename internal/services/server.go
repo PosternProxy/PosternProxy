@@ -13,6 +13,7 @@ import (
 	"github.com/posternproxy/posternproxy/internal/caddy"
 	"github.com/posternproxy/posternproxy/internal/caddybuild"
 	"github.com/posternproxy/posternproxy/internal/models"
+	"github.com/posternproxy/posternproxy/internal/probe"
 	"github.com/posternproxy/posternproxy/internal/provisioner"
 	"github.com/posternproxy/posternproxy/internal/security"
 	"github.com/rs/zerolog/log"
@@ -28,6 +29,7 @@ type ServerService struct {
 	encKey           [32]byte
 	controllerURL    string // e.g. "wss://my-controller:81" — sent to agent config
 	controllerCAFile string // optional PEM bundle agents trust for controllerURL
+	controllerListen string // e.g. ":81" — checked for public exposure on local row
 	caddyBinPath     string
 	version          string
 	startedAt        time.Time
@@ -39,21 +41,31 @@ type ServerService struct {
 	// being present + not Done() means a provisioning attempt is in flight.
 	runsMu sync.Mutex
 	runs   map[int64]*ProvisionRun
+
+	secMu            sync.RWMutex
+	securityByServer map[int64]probe.HostSecurityStatus
 }
 
 func NewServerService(db *sql.DB, audit *AuditService, hub *agent.Hub, tokens *APITokenService, caddyClient *caddy.Client, encKey [32]byte, controllerURL, agentBinPath string) *ServerService {
 	return &ServerService{
-		db:            db,
-		audit:         audit,
-		hub:           hub,
-		tokens:        tokens,
-		caddy:         caddyClient,
-		encKey:        encKey,
-		controllerURL: controllerURL,
-		agentBinPath:  agentBinPath,
-		startedAt:     time.Now(),
-		runs:          make(map[int64]*ProvisionRun),
+		db:               db,
+		audit:            audit,
+		hub:              hub,
+		tokens:           tokens,
+		caddy:            caddyClient,
+		encKey:           encKey,
+		controllerURL:    controllerURL,
+		agentBinPath:     agentBinPath,
+		startedAt:        time.Now(),
+		runs:             make(map[int64]*ProvisionRun),
+		securityByServer: make(map[int64]probe.HostSecurityStatus),
 	}
+}
+
+// ConfigureControllerListen records the controller's HTTP listen address for
+// local management exposure checks.
+func (s *ServerService) ConfigureControllerListen(listen string) {
+	s.controllerListen = listen
 }
 
 // reconcileStatus overwrites the derived liveness fields on a server row before
@@ -82,9 +94,17 @@ func (s *ServerService) reconcileStatus(srv *models.Server) {
 			srv.Online = false
 			srv.Status = "offline"
 		}
+		sec := probe.HostSecurity(probe.HostSecurityOptions{ControllerListen: s.controllerListen})
+		srv.HostSecurity = &sec
 		return
 	}
 	srv.Online = s.hub != nil && s.hub.IsOnline(srv.ID)
+	s.secMu.RLock()
+	if sec, ok := s.securityByServer[srv.ID]; ok {
+		copySec := sec
+		srv.HostSecurity = &copySec
+	}
+	s.secMu.RUnlock()
 }
 
 // GetProvisionRun returns the most-recent ProvisionRun for the given server,
@@ -546,6 +566,11 @@ func (s *ServerService) runProvisioner(id int64, pInput provisioner.ProvisionInp
 // every 30 s, so a transient DB lock is recoverable on the next tick; silent
 // failure would leave the server appearing offline indefinitely.
 func (s *ServerService) UpdateFromStatus(ctx context.Context, serverID int64, p agent.StatusPayload) {
+	if p.HostSecurity != nil {
+		s.secMu.Lock()
+		s.securityByServer[serverID] = *p.HostSecurity
+		s.secMu.Unlock()
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE servers

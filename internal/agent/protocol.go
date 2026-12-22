@@ -206,8 +206,9 @@ type StatusPayload struct {
 	ActiveRoutes int    `json:"active_routes"`
 	// Capabilities lists optional requests this agent answers, such as
 	// CapabilityAccessLog. Older agents send none.
-	Capabilities  []string      `json:"capabilities,omitempty"`
-	LogQueueStats LogQueueStats `json:"log_queue_stats,omitempty"`
+	Capabilities  []string                  `json:"capabilities,omitempty"`
+	LogQueueStats LogQueueStats             `json:"log_queue_stats,omitempty"`
+	HostSecurity  *probe.HostSecurityStatus `json:"host_security,omitempty"`
 }
 
 // ErrCodeMissingManagedKey is returned in CommandResultPayload.ErrorCode when

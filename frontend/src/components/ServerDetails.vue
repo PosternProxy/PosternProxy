@@ -21,6 +21,27 @@ defineEmits<{
   redeploy: []
   remove: []
 }>()
+
+function serviceBadge(state?: string): { label: string; cls: string } {
+  switch (state) {
+    case 'active':
+      return { label: 'Active', cls: 'bg-emerald-100 text-emerald-700' }
+    case 'inactive':
+      return { label: 'Inactive', cls: 'bg-amber-100 text-amber-700' }
+    case 'disabled':
+      return { label: 'Disabled', cls: 'bg-amber-100 text-amber-700' }
+    case 'missing':
+      return { label: 'Missing', cls: 'bg-red-100 text-red-700' }
+    default:
+      return { label: 'Unknown', cls: 'bg-slate-100 text-slate-600' }
+  }
+}
+
+function exposureBadge(exposed?: boolean): { label: string; cls: string } {
+  if (exposed === true) return { label: 'Publicly exposed', cls: 'bg-amber-100 text-amber-700' }
+  if (exposed === false) return { label: 'Restricted', cls: 'bg-emerald-100 text-emerald-700' }
+  return { label: 'Unknown', cls: 'bg-slate-100 text-slate-600' }
+}
 </script>
 
 <template>
@@ -72,6 +93,59 @@ defineEmits<{
           <dt class="text-slate-500">Last seen</dt>
           <dd class="mt-1 text-slate-800">
             {{ server.last_seen_at ? server.last_seen_at.slice(0, 16).replace('T', ' ') : '—' }}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section
+      aria-labelledby="server-security"
+      class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+    >
+      <h3 id="server-security" class="mb-4 font-semibold text-slate-800">Host security</h3>
+      <dl class="grid gap-5 text-sm sm:grid-cols-2 xl:grid-cols-4">
+        <div>
+          <dt class="text-slate-500">CrowdSec</dt>
+          <dd class="mt-1">
+            <span
+              class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+              :class="serviceBadge(server.host_security?.crowdsec).cls"
+            >
+              {{ serviceBadge(server.host_security?.crowdsec).label }}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt class="text-slate-500">UFW firewall</dt>
+          <dd class="mt-1">
+            <span
+              class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+              :class="serviceBadge(server.host_security?.ufw).cls"
+            >
+              {{ serviceBadge(server.host_security?.ufw).label }}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt class="text-slate-500">SSH exposure</dt>
+          <dd class="mt-1">
+            <span
+              class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+              :class="exposureBadge(server.host_security?.ssh_exposed).cls"
+            >
+              {{ exposureBadge(server.host_security?.ssh_exposed).label }}
+            </span>
+          </dd>
+        </div>
+        <div v-if="server.is_local || server.host_security?.controller_exposed !== undefined">
+          <dt class="text-slate-500">Controller UI exposure</dt>
+          <dd class="mt-1">
+            <span
+              class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+              :class="exposureBadge(server.host_security?.controller_exposed).cls"
+            >
+              {{ exposureBadge(server.host_security?.controller_exposed).label }}
+            </span>
           </dd>
         </div>
       </dl>

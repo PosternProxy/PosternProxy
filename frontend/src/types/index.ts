@@ -13,6 +13,13 @@ export interface User {
 export type TLSValidationMode = 'self' | 'remote'
 export type TLSCertGrouping = 'per_domain' | 'per_host'
 
+export interface HostSecurityStatus {
+  crowdsec: 'active' | 'inactive' | 'missing' | 'unknown'
+  ufw: 'active' | 'disabled' | 'missing' | 'unknown'
+  ssh_exposed?: boolean
+  controller_exposed?: boolean
+}
+
 export interface Server {
   id: number
   name: string
@@ -30,6 +37,7 @@ export interface Server {
   caddy_version: string
   agent_version: string
   controller_version?: string
+  host_security?: HostSecurityStatus
   uptime_seconds: number
   active_routes: number
   last_status_at: string | null

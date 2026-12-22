@@ -354,6 +354,7 @@ func (a *agentClient) sendAll(conn *websocket.Conn) {
 func (a *agentClient) sendStatus(conn *websocket.Conn) {
 	version := a.queryCaddyVersion()
 	routes := a.queryCaddyRouteCount()
+	sec := probe.HostSecurity(probe.HostSecurityOptions{})
 	msg, _ := agent.NewMessage(agent.KindStatus, agent.StatusPayload{
 		ServerID:      a.serverID,
 		Uptime:        int64(time.Since(a.startedAt).Seconds()),
@@ -362,6 +363,7 @@ func (a *agentClient) sendStatus(conn *websocket.Conn) {
 		ActiveRoutes:  routes,
 		Capabilities:  []string{agent.CapabilityAccessLog},
 		LogQueueStats: a.accessLog.queueStats(),
+		HostSecurity:  &sec,
 	})
 	a.writeMessage(conn, msg)
 }
