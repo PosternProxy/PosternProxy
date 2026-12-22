@@ -1,6 +1,7 @@
 ---
 title: Authentication
 weight: 45
+bookCollapseSection: true
 ---
 
 # Management authentication
