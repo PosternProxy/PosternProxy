@@ -249,7 +249,7 @@ for suspected vulnerabilities.
 
 On the second local sign-in step choose **Use a recovery code**. Each recovery
 code works once. Another administrator can reset your MFA from Users, or a
-shell operator can run `posternproxy reset-mfa --email operator@example.com`
+shell operator can run `sudo -u posternproxy bash -c 'set -a; . /etc/posternproxy/config.env; set +a; /usr/local/bin/posternproxy reset-mfa --email operator@example.com'`
 with the controller's normal configuration. See [MFA recovery]({{< relref
 "/authentication/mfa" >}}).
 

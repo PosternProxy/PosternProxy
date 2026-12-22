@@ -61,7 +61,7 @@ test('manual enrollment exposes credentials once and settings reflect runtime', 
   await expect(page.locator('pre')).toContainText('agent_token')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.reload()
-  await expect(page.getByText('manual-browser-node')).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'manual-browser-node' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Agent enrollment' })).toHaveCount(0)
   await page.goto('/settings')
   // Runtime configuration remains read-only alongside the SSO editor.
@@ -125,5 +125,5 @@ test('parked domains expose HTTP-only mode and TLS diagnostics', async ({ page, 
   const row = page.getByRole('row').filter({ hasText: 'park-http.e2e.test' })
   await expect(row.getByText('HTTP only', { exact: true })).toBeVisible()
   await row.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: 'HTTP only (no certificate)' })).toBeChecked()
+  await expect(page.getByRole('combobox', { name: 'Certificate' })).toHaveValue('http_only')
 })

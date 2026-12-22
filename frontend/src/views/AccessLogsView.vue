@@ -193,12 +193,24 @@ const buttonClass =
         </div>
         <button
           type="button"
-          :class="buttonClass"
+          :class="[
+            buttonClass,
+            log.tailing.value
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+              : '',
+          ]"
           :aria-pressed="log.tailing.value"
           :disabled="log.state.value !== 'ok'"
           @click="log.toggleTail"
         >
-          Live tail
+          <span class="inline-flex items-center gap-1.5">
+            <span
+              v-if="log.tailing.value"
+              class="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            {{ log.tailing.value ? 'Live tailing' : 'Live tail' }}
+          </span>
         </button>
       </div>
     </div>

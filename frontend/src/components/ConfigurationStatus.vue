@@ -41,7 +41,7 @@ onUnmounted(() => { active = false; if (timer) clearInterval(timer) })
     <p v-if="error">{{ error }}</p>
     <div v-for="state in outstanding" :key="state.server_id" class="flex items-center justify-between gap-4 py-1">
       <div>
-        <p class="font-medium">Server {{ state.server_id }}: {{ state.status === 'failed' ? 'configuration failed' : state.status === 'applying' ? 'applying saved changes' : state.status === 'applied' && state.error ? 'applied, but some logs are off' : 'saved changes waiting to apply' }}</p>
+        <p class="font-medium">{{ state.server_name || `Server ${state.server_id}` }}: {{ state.status === 'failed' ? 'configuration failed' : state.status === 'applying' ? 'applying saved changes' : state.status === 'applied' && state.error ? 'applied, but some logs are off' : 'saved changes waiting to apply' }}</p>
         <p v-if="state.error">{{ state.error }}</p>
       </div>
       <button v-if="auth.isAdmin" type="button" :disabled="retrying !== null || state.status === 'applying'" class="rounded border border-amber-400 px-3 py-1 disabled:opacity-50" @click="retry(state.server_id)">

@@ -282,7 +282,15 @@ func (s *ServerService) UpdateCredentials(ctx context.Context, callerID *int64, 
 		return ErrServerNotFound
 	}
 	if existing.IsLocal {
-		return fmt.Errorf("cannot update local server credentials")
+		name := strings.TrimSpace(input.Name)
+		if name == "" {
+			return fmt.Errorf("name is required")
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE servers SET name=?, updated_at=datetime('now') WHERE id=? AND is_local=1`, name, id); err != nil {
+			return fmt.Errorf("update server name: %w", err)
+		}
+		s.audit.Log(ctx, callerID, "update", "server", &id, map[string]any{"name": name}, ip)
+		return nil
 	}
 	if input.Name == "" {
 		input.Name = existing.Name

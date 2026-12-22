@@ -485,8 +485,11 @@ function openRedeploy(srv: Server) {
 
 // ── Edit modal ────────────────────────────────────────────────────────────────
 
+const editingIsLocal = ref(false)
+
 function openEdit(srv: Server) {
   editingId.value = srv.id
+  editingIsLocal.value = srv.is_local
   editError.value = ''
   Object.assign(form, {
     name: srv.name,
@@ -504,8 +507,10 @@ function closeEdit() {
 }
 
 async function saveEdit() {
-  if (!form.name || !form.hostname) {
-    editError.value = 'Name and hostname are required.'
+  if (!form.name.trim() || (!editingIsLocal.value && !form.hostname)) {
+    editError.value = editingIsLocal.value
+      ? 'Name is required.'
+      : 'Name and hostname are required.'
     return
   }
   editSaving.value = true
@@ -1096,76 +1101,78 @@ function formatUptime(seconds: number): string {
                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
-            <div>
-              <label class="mb-1 block text-sm font-medium text-slate-700">Hostname / IP</label>
-              <input
-                v-model="form.hostname"
-                type="text"
-                placeholder="203.0.113.10"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
-            <div class="grid grid-cols-2 gap-3">
+            <template v-if="!editingIsLocal">
               <div>
-                <label class="mb-1 block text-sm font-medium text-slate-700">SSH User</label>
+                <label class="mb-1 block text-sm font-medium text-slate-700">Hostname / IP</label>
                 <input
-                  v-model="form.ssh_user"
+                  v-model="form.hostname"
                   type="text"
+                  placeholder="203.0.113.10"
                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="mb-1 block text-sm font-medium text-slate-700">SSH User</label>
+                  <input
+                    v-model="form.ssh_user"
+                    type="text"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label class="mb-1 block text-sm font-medium text-slate-700">SSH Port</label>
+                  <input
+                    v-model.number="form.ssh_port"
+                    type="number"
+                    min="1"
+                    max="65535"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
               </div>
               <div>
-                <label class="mb-1 block text-sm font-medium text-slate-700">SSH Port</label>
-                <input
-                  v-model.number="form.ssh_port"
-                  type="number"
-                  min="1"
-                  max="65535"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                <label class="mb-2 block text-sm font-medium text-slate-700">Authentication</label>
+                <div class="flex gap-2">
+                  <button
+                    v-for="m in [
+                      { value: 'password', label: 'Password' },
+                      { value: 'key', label: 'Private Key' },
+                    ]"
+                    :key="m.value"
+                    type="button"
+                    class="rounded-lg border px-4 py-1.5 text-sm font-medium transition-colors"
+                    :class="
+                      form.ssh_auth_method === m.value
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                    "
+                    @click="form.ssh_auth_method = m.value as 'password' | 'key'"
+                  >
+                    {{ m.label }}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-medium text-slate-700">
+                  Update Credentials
+                  <span class="text-xs font-normal text-slate-400"
+                    >(leave blank to keep existing)</span
+                  >
+                </label>
+                <textarea
+                  v-model="form.ssh_credentials"
+                  rows="3"
+                  spellcheck="false"
+                  :placeholder="
+                    form.ssh_auth_method === 'key'
+                      ? 'New private key (PEM) — optional'
+                      : 'New password — optional'
+                  "
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
-            </div>
-            <div>
-              <label class="mb-2 block text-sm font-medium text-slate-700">Authentication</label>
-              <div class="flex gap-2">
-                <button
-                  v-for="m in [
-                    { value: 'password', label: 'Password' },
-                    { value: 'key', label: 'Private Key' },
-                  ]"
-                  :key="m.value"
-                  type="button"
-                  class="rounded-lg border px-4 py-1.5 text-sm font-medium transition-colors"
-                  :class="
-                    form.ssh_auth_method === m.value
-                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                  "
-                  @click="form.ssh_auth_method = m.value as 'password' | 'key'"
-                >
-                  {{ m.label }}
-                </button>
-              </div>
-            </div>
-            <div>
-              <label class="mb-1 block text-sm font-medium text-slate-700">
-                Update Credentials
-                <span class="text-xs font-normal text-slate-400"
-                  >(leave blank to keep existing)</span
-                >
-              </label>
-              <textarea
-                v-model="form.ssh_credentials"
-                rows="3"
-                spellcheck="false"
-                :placeholder="
-                  form.ssh_auth_method === 'key'
-                    ? 'New private key (PEM) — optional'
-                    : 'New password — optional'
-                "
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
+            </template>
           </div>
           <div class="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
             <button

@@ -2,6 +2,7 @@ import client from './client'
 
 export interface ConfigurationState {
   server_id: number
+  server_name?: string
   desired_revision: number
   applied_revision: number
   status: 'queued' | 'applying' | 'applied' | 'failed'

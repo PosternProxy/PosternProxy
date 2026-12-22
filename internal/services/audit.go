@@ -155,13 +155,13 @@ func (s *AuditService) List(ctx context.Context, resourceType string, serverID *
 	}
 	offset := (page - 1) * limit
 
-	query := "SELECT id, user_id, action, resource_type, resource_id, details, ip_address, created_at FROM audit_log"
-	countQuery := "SELECT COUNT(*) FROM audit_log"
+	query := "SELECT a.id, a.user_id, COALESCE(u.email, ''), a.action, a.resource_type, a.resource_id, a.details, a.ip_address, a.created_at FROM audit_log a LEFT JOIN users u ON u.id = a.user_id"
+	countQuery := "SELECT COUNT(*) FROM audit_log a"
 	args := []any{}
 	where := ""
 
 	if resourceType != "" {
-		where = " WHERE resource_type = ?"
+		where = " WHERE a.resource_type = ?"
 		args = append(args, resourceType)
 	}
 
@@ -170,7 +170,7 @@ func (s *AuditService) List(ctx context.Context, resourceType string, serverID *
 		return nil, 0, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, query+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?", append(args, limit, offset)...)
+	rows, err := s.db.QueryContext(ctx, query+where+" ORDER BY a.created_at DESC LIMIT ? OFFSET ?", append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -183,7 +183,7 @@ func (s *AuditService) List(ctx context.Context, resourceType string, serverID *
 		// scanned straight into json.RawMessage — scan into a string first, then
 		// convert (the same pattern used for other JSON columns).
 		var details string
-		if err := rows.Scan(&e.ID, &e.UserID, &e.Action, &e.ResourceType, &e.ResourceID, &details, &e.IPAddress, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.UserID, &e.UserEmail, &e.Action, &e.ResourceType, &e.ResourceID, &details, &e.IPAddress, &e.CreatedAt); err != nil {
 			return nil, 0, err
 		}
 		if details == "" {

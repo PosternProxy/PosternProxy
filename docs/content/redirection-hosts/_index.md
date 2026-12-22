@@ -24,7 +24,7 @@ Redirection hosts issue HTTP redirects from one domain (or path) to another. The
 | **Forward Domain Name** | The destination domain |
 | **HTTP Code** | The redirect status code (301, 302, 307, or 308) |
 | **Preserve Path** | If enabled, appends the request path to the destination |
-| **SSL Certificate** | Optional — select a certificate if you want to redirect HTTPS → HTTPS |
+| **Access Log** | Optional — record requests to this redirection host in the node's access log |
 
 4. Click **Create**
 
@@ -55,11 +55,7 @@ When disabled, all requests to the source domain redirect to the bare destinatio
 
 ## SSL on redirecting domains
 
-If you want to redirect `https://old.example.com` (rather than just `http://`), you need a certificate for `old.example.com`. Either:
-
-- Enable **Force HTTPS** without an assigned custom certificate to use Caddy's
-  automatic issuance (public DNS/challenge reachability is required)
-- Upload a custom certificate on the [Certificates]({{< relref "/certificates" >}}) page and select it
+Redirection hosts in the UI serve HTTP redirects (`http://`). If you need HTTPS redirects (`https://old.example.com`) with automatic Let's Encrypt or a custom certificate, create a [Proxy Host]({{< relref "/proxy-hosts" >}}) or configure a custom redirect rule instead.
 
 ## Enable / disable
 

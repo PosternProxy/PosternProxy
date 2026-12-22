@@ -298,6 +298,7 @@ export interface AccessListFeed {
 export interface AuditLogEntry {
   id: number
   user_id?: number
+  user_email?: string
   action: string
   resource_type: string
   resource_id?: number

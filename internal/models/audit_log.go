@@ -6,6 +6,7 @@ import "encoding/json"
 type AuditLog struct {
 	ID           int64           `json:"id"`
 	UserID       *int64          `json:"user_id"`
+	UserEmail    string          `json:"user_email,omitempty"`
 	Action       string          `json:"action"`
 	ResourceType string          `json:"resource_type"`
 	ResourceID   *int64          `json:"resource_id"`

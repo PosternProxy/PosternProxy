@@ -51,10 +51,10 @@ test('agent connectivity is distinct from applied readiness and failed apply can
     const row = page.getByRole('row').filter({ hasText: 'browser-readiness-agent' })
     await expect(row.getByText('Online', { exact: true })).toBeVisible()
     const notice = page.getByRole('region', { name: 'Configuration status' })
-    const status = notice.locator('p.font-medium').filter({ hasText: new RegExp(`^Server ${server.id}:`) })
-    await expect(status).toHaveText(`Server ${server.id}: applying saved changes`)
+    const status = notice.locator('p.font-medium').filter({ hasText: /^browser-readiness-agent:/ })
+    await expect(status).toHaveText('browser-readiness-agent: applying saved changes')
     release?.()
-    await expect(status).toHaveText(`Server ${server.id}: configuration failed`, { timeout: 10_000 })
+    await expect(status).toHaveText('browser-readiness-agent: configuration failed', { timeout: 10_000 })
     accept = true
     await status.locator('../..').getByRole('button', { name: 'Retry sync' }).click()
     await expect.poll(async () => {

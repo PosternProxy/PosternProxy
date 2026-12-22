@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch } from 'vue'
+import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { listCertificates } from '@/api/certificates'
 import { listAccessLists } from '@/api/accessLists'
 import type { Certificate, AccessList, DeadHost } from '@/types'
@@ -115,6 +115,25 @@ const defaultForm = () => ({
   access_log_enabled: false,
 })
 const form = reactive(defaultForm())
+
+const tlsSelection = computed<string | number>({
+  get: () => {
+    if (form.http_only) return 'http_only'
+    return form.certificate_id ?? 'auto'
+  },
+  set: (val) => {
+    if (val === 'http_only') {
+      form.http_only = true
+      form.certificate_id = null
+    } else if (val === 'auto') {
+      form.http_only = false
+      form.certificate_id = null
+    } else {
+      form.http_only = false
+      form.certificate_id = Number(val)
+    }
+  },
+})
 
 onMounted(async () => {
   await serverStore.ensureLoaded()
@@ -364,25 +383,19 @@ function statusBadgeClass(code: number): string {
             </button>
           </div>
           <div class="space-y-4 overflow-y-auto px-6 py-5" style="max-height: 65vh">
-            <label class="flex items-center gap-2 text-sm"
-              ><input v-model="form.http_only" type="checkbox" /> HTTP only (no certificate)</label
-            >
-            <p v-if="form.http_only" class="text-xs text-slate-500">
-              Serve only over HTTP. No HTTPS route or certificate request is created.
-            </p>
             <label class="block text-sm"
               >Certificate
-              <select
-                v-model="form.certificate_id"
-                :disabled="form.http_only"
-                class="w-full rounded border p-2"
-              >
-                <option :value="null">Automatic HTTPS</option>
+              <select v-model="tlsSelection" class="w-full rounded border p-2">
+                <option value="auto">Automatic HTTPS</option>
+                <option value="http_only">HTTP only (no certificate)</option>
                 <option v-for="cert in certificates" :key="cert.id" :value="cert.id">
                   {{ cert.name }}
                 </option>
               </select>
             </label>
+            <p v-if="form.http_only" class="text-xs text-slate-500">
+              Serve only over HTTP. No HTTPS route or certificate request is created.
+            </p>
             <label class="block text-sm"
               >Access list
               <select v-model="form.access_list_id" class="w-full rounded border p-2">

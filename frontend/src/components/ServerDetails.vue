@@ -31,9 +31,19 @@ defineEmits<{
     >
       <div class="mb-5 flex items-center justify-between gap-4">
         <h3 id="server-overview" class="font-semibold text-slate-800">Overview</h3>
-        <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="status.cls">{{
-          status.label
-        }}</span>
+        <div class="flex items-center gap-2">
+          <button
+            v-if="server.is_local"
+            type="button"
+            class="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
+            @click="$emit('edit')"
+          >
+            Rename
+          </button>
+          <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="status.cls">{{
+            status.label
+          }}</span>
+        </div>
       </div>
       <dl class="grid gap-5 text-sm sm:grid-cols-2 xl:grid-cols-3">
         <div>

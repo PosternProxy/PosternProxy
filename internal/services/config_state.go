@@ -17,6 +17,7 @@ import (
 
 type ConfigState struct {
 	ServerID        int64  `json:"server_id"`
+	ServerName      string `json:"server_name,omitempty"`
 	DesiredRevision int64  `json:"desired_revision"`
 	AppliedRevision int64  `json:"applied_revision"`
 	Status          string `json:"status"`
@@ -60,8 +61,12 @@ func (s *CaddySyncService) serverLock(id int64) *sync.Mutex {
 
 func (s *CaddySyncService) State(ctx context.Context, id int64) (*ConfigState, error) {
 	var state ConfigState
-	err := s.db.QueryRowContext(ctx, `SELECT server_id,desired_revision,applied_revision,status,error,updated_at FROM server_config_state WHERE server_id=?`, id).
-		Scan(&state.ServerID, &state.DesiredRevision, &state.AppliedRevision, &state.Status, &state.Error, &state.UpdatedAt)
+	err := s.db.QueryRowContext(ctx, `
+		SELECT scs.server_id, COALESCE(sv.name, ''), scs.desired_revision, scs.applied_revision, scs.status, scs.error, scs.updated_at
+		FROM server_config_state scs
+		LEFT JOIN servers sv ON sv.id = scs.server_id
+		WHERE scs.server_id=?`, id).
+		Scan(&state.ServerID, &state.ServerName, &state.DesiredRevision, &state.AppliedRevision, &state.Status, &state.Error, &state.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("read configuration state: %w", err)
 	}
@@ -69,7 +74,11 @@ func (s *CaddySyncService) State(ctx context.Context, id int64) (*ConfigState, e
 }
 
 func (s *CaddySyncService) States(ctx context.Context) ([]ConfigState, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT server_id,desired_revision,applied_revision,status,error,updated_at FROM server_config_state ORDER BY server_id`)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT scs.server_id, COALESCE(sv.name, ''), scs.desired_revision, scs.applied_revision, scs.status, scs.error, scs.updated_at
+		FROM server_config_state scs
+		LEFT JOIN servers sv ON sv.id = scs.server_id
+		ORDER BY scs.server_id`)
 	if err != nil {
 		return nil, fmt.Errorf("read configuration states: %w", err)
 	}
@@ -77,7 +86,7 @@ func (s *CaddySyncService) States(ctx context.Context) ([]ConfigState, error) {
 	states := []ConfigState{}
 	for rows.Next() {
 		var state ConfigState
-		if err := rows.Scan(&state.ServerID, &state.DesiredRevision, &state.AppliedRevision, &state.Status, &state.Error, &state.UpdatedAt); err != nil {
+		if err := rows.Scan(&state.ServerID, &state.ServerName, &state.DesiredRevision, &state.AppliedRevision, &state.Status, &state.Error, &state.UpdatedAt); err != nil {
 			return nil, err
 		}
 		states = append(states, state)

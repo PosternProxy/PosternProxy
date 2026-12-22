@@ -101,8 +101,10 @@ const otherEdits: Record<
     changed: (host) => host.forward_domain_name === 'moved.access-logs.e2e.test',
   },
   dead: {
-    change: (page) => page.getByRole('checkbox', { name: 'HTTP only (no certificate)' }).uncheck(),
-    changed: (host) => host.http_only === false,
+    change: async (page) => {
+      await page.getByRole('combobox', { name: 'Certificate' }).selectOption('http_only')
+    },
+    changed: (host) => host.http_only === true,
   },
 }
 

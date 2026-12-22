@@ -121,6 +121,7 @@ function resourceLabel(rt: string) {
         <thead class="border-b border-slate-200 bg-slate-50">
           <tr>
             <th class="px-4 py-3 font-medium text-slate-600">Time</th>
+            <th class="px-4 py-3 font-medium text-slate-600">User</th>
             <th class="px-4 py-3 font-medium text-slate-600">Action</th>
             <th class="px-4 py-3 font-medium text-slate-600">Resource</th>
             <th class="px-4 py-3 font-medium text-slate-600">Details</th>
@@ -131,6 +132,9 @@ function resourceLabel(rt: string) {
           <tr v-for="entry in entries" :key="entry.id" class="hover:bg-slate-50">
             <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
               {{ formatTime(entry.created_at) }}
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
+              {{ entry.user_email || (entry.user_id ? `User #${entry.user_id}` : 'System') }}
             </td>
             <td class="px-4 py-3">
               <span

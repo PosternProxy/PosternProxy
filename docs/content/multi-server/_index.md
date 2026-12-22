@@ -109,6 +109,9 @@ are offline. Icons have hover labels and accessible names for keyboard and
 screen-reader use. Configuration application status remains separate from
 connection status and a successful sync request.
 
+> [!NOTE]
+> If remote agents connect to the controller through a controller-managed Caddy proxy host (for example `https://proxy.example.com/ws/agent`), saving changes on the local server reloads Caddy and briefly closes active proxied WebSocket connections. Agents automatically reconnect within 1–2 seconds; those brief disconnect/reconnect pairs in **Security Events** are expected.
+
 ## Assigning resources to servers
 
 When creating or editing a proxy host, redirection host, stream host, or dead host, a **Server** dropdown lets you assign the resource to a specific server (or leave it on the local server).

@@ -7,6 +7,15 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **UI & Operational Polish:**
+  - **Audit Log** now displays the acting user's email (or `System`) alongside each entry.
+  - **Configuration status** banners now display the server's name (e.g. `Edge1: saved changes waiting to apply`) instead of `Server <id>`.
+  - The local controller server can now be renamed from its server overview page.
+  - Renamed the **Custom Certs** sidebar item to **Certificates** to match its combined Custom + Managed Certificates view.
+  - Moved **HTTP only (no certificate)** into the **Certificate** dropdown on **Parked Domains** (`DeadHostsView`).
+  - Added an active pulsing **Live tailing** indicator on the **Access Logs** Live tail button.
+  - Updated documentation for redirection hosts, `reset-mfa` shell usage, and expected brief agent reconnects during controller Caddy reloads.
+
 - Nginx import preview and confirm no longer serialize empty `warnings`, `proxy_hosts`, `redirection_hosts`, or `errors` slices as JSON `null`, fixing a blank screen when previewing configs without warnings or redirections.
 
 - Configuration history entries now show which fields changed from the prior snapshot, a **View snapshot** preview, and a diff of what **Rollback** will change against the current configuration.

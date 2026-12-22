@@ -46,11 +46,11 @@ Reset clears enrollment and recovery codes and revokes sessions. Verify the
 requester's identity before resetting their MFA.
 
 An operator with shell access can recover without extracting any production
-secret. Use the same service account, data directory and configuration as the
-controller:
+secret. Run the command as the `posternproxy` user with the controller
+configuration loaded so it opens the live database:
 
 ```bash
-posternproxy reset-mfa --email operator@example.com
+sudo -u posternproxy bash -c 'set -a; . /etc/posternproxy/config.env; set +a; /usr/local/bin/posternproxy reset-mfa --email operator@example.com'
 ```
 
 The command writes an audit record with actor `cli` and prints no secrets.
