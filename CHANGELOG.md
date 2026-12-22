@@ -7,6 +7,8 @@ and this project intends to use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Nginx import preview and confirm no longer serialize empty `warnings`, `proxy_hosts`, `redirection_hosts`, or `errors` slices as JSON `null`, fixing a blank screen when previewing configs without warnings or redirections.
+
 - Configuration history entries now show which fields changed from the prior snapshot, a **View snapshot** preview, and a diff of what **Rollback** will change against the current configuration.
 - Upstream health on the Dashboard now actively probes idle backends with a short TCP/Unix dial when Caddy's `/reverse_proxy/upstreams` reports `0` in-flight requests and `0` passive failures, so reachable backends show `healthy` and stopped/unreachable backends show `unhealthy` instead of staying `pending` on both the controller and remote agents.
 - SSO links a first sign-in to the existing account with the same email when the provider marks the email as verified (`email_verified`, or `xms_edov` for Entra ID). An administrator no longer needs to link the identity by hand. A matching email that is not verified is still refused, now with reason `email_unverified`. For Entra ID, add the `xms_edov` optional claim.

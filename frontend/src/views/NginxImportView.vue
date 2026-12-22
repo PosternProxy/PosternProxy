@@ -174,7 +174,7 @@ function reset() {
     <!-- ── Step 2: Preview ────────────────────────────────────────────────── -->
     <div v-if="step === 'preview' && parseResult" class="space-y-5">
       <!-- Warnings -->
-      <div v-if="parseResult.warnings.length" class="rounded-lg bg-amber-50 p-4">
+      <div v-if="parseResult.warnings?.length" class="rounded-lg bg-amber-50 p-4">
         <p class="mb-2 text-xs font-semibold text-amber-700">Parse Warnings</p>
         <ul class="list-inside list-disc space-y-1 text-xs text-amber-700">
           <li v-for="(w, i) in parseResult.warnings" :key="i">{{ w }}</li>
@@ -187,12 +187,12 @@ function reset() {
           <h3 class="text-sm font-semibold text-slate-800">
             Proxy Hosts
             <span class="ml-1 text-xs font-normal text-slate-400"
-              >({{ parseResult.proxy_hosts.length }})</span
+              >({{ parseResult.proxy_hosts?.length ?? 0 }})</span
             >
           </h3>
         </div>
         <div
-          v-if="parseResult.proxy_hosts.length === 0"
+          v-if="!parseResult.proxy_hosts?.length"
           class="px-5 py-6 text-center text-sm text-slate-400"
         >
           No proxy hosts found.
@@ -235,12 +235,12 @@ function reset() {
           <h3 class="text-sm font-semibold text-slate-800">
             Redirection Hosts
             <span class="ml-1 text-xs font-normal text-slate-400"
-              >({{ parseResult.redirection_hosts.length }})</span
+              >({{ parseResult.redirection_hosts?.length ?? 0 }})</span
             >
           </h3>
         </div>
         <div
-          v-if="parseResult.redirection_hosts.length === 0"
+          v-if="!parseResult.redirection_hosts?.length"
           class="px-5 py-6 text-center text-sm text-slate-400"
         >
           No redirection hosts found.

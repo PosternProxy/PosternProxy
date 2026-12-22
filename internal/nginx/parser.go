@@ -47,7 +47,11 @@ var (
 // Parse extracts proxy hosts and redirection hosts from nginx config content.
 func Parse(content []byte) (*ParseResult, error) {
 	text := reComment.ReplaceAllString(string(content), "")
-	result := &ParseResult{}
+	result := &ParseResult{
+		ProxyHosts:       []ParsedProxyHost{},
+		RedirectionHosts: []ParsedRedirectionHost{},
+		Warnings:         []string{},
+	}
 
 	blocks := extractServerBlocks(text)
 	if len(blocks) == 0 {

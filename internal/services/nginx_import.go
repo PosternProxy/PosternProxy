@@ -33,7 +33,7 @@ func (s *NginxImportService) Preview(content []byte) (*nginx.ParseResult, error)
 
 // Confirm creates PosternProxy entities from a ParseResult the user has approved.
 func (s *NginxImportService) Confirm(ctx context.Context, callerID *int64, result *nginx.ParseResult, ip string) (*ImportSummary, error) {
-	summary := &ImportSummary{}
+	summary := &ImportSummary{Errors: []string{}}
 
 	for _, ph := range result.ProxyHosts {
 		dn, _ := json.Marshal(ph.DomainNames)
