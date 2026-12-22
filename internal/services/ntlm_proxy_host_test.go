@@ -71,7 +71,7 @@ func TestNTLMRejectedUpdateDoesNotMutateOrRecordHistory(t *testing.T) {
 	}
 
 	entries, err := history.List(context.Background(), "proxy_host", host.ID)
-	if err != nil || len(entries) != 1 || entries[0].Action != "create" || entries[0].Snapshot != "{}" {
+	if err != nil || len(entries) != 1 || entries[0].Action != "create" || entries[0].Snapshot == "" {
 		t.Fatalf("history list: %+v %v", entries, err)
 	}
 }

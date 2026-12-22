@@ -22,6 +22,87 @@ const error = ref('')
 const confirmId = ref<number | null>(null)
 const rollingBack = ref(false)
 const rollbackError = ref('')
+const expandedIds = ref<Set<number>>(new Set())
+
+const ignoredDiffKeys = new Set(['id', 'created_at', 'updated_at', 'caddy_id'])
+
+interface FieldChange {
+  field: string
+  from: string
+  to: string
+}
+
+function formatSnapshotValue(val: unknown): string {
+  if (val === undefined || val === null || val === '') return '—'
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    const s = String(val)
+    return s.length > 60 ? `${s.slice(0, 57)}…` : s
+  }
+  const s = JSON.stringify(val)
+  return s.length > 60 ? `${s.slice(0, 57)}…` : s
+}
+
+function parseSnapshot(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed === 'null') return null
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      return null
+    }
+    return null
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>
+  }
+  return null
+}
+
+function diffSnapshots(
+  fromRaw: unknown,
+  toRaw: unknown
+): FieldChange[] {
+  const fromSnap = parseSnapshot(fromRaw)
+  const toSnap = parseSnapshot(toRaw)
+  if (!fromSnap || !toSnap) return []
+  const keys = Array.from(new Set([...Object.keys(fromSnap), ...Object.keys(toSnap)])).sort()
+  const changes: FieldChange[] = []
+  for (const key of keys) {
+    if (ignoredDiffKeys.has(key)) continue
+    if (JSON.stringify(fromSnap[key]) !== JSON.stringify(toSnap[key])) {
+      changes.push({
+        field: key,
+        from: formatSnapshotValue(fromSnap[key]),
+        to: formatSnapshotValue(toSnap[key]),
+      })
+    }
+  }
+  return changes
+}
+
+function entryChanges(idx: number): FieldChange[] {
+  const current = history.value[idx]
+  const previous = history.value[idx + 1]
+  if (!current || !previous) return []
+  return diffSnapshots(previous.snapshot, current.snapshot)
+}
+
+function rollbackChanges(entry: ConfigHistory): FieldChange[] {
+  const latest = history.value[0]
+  if (!latest || latest.id === entry.id) return []
+  return diffSnapshots(latest.snapshot, entry.snapshot)
+}
+
+function toggleSnapshot(id: number) {
+  const next = new Set(expandedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedIds.value = next
+}
 
 watch(
   () => props.show,
@@ -154,7 +235,7 @@ function actionColor(action: string) {
 
           <!-- Timeline -->
           <ol v-else class="relative border-l border-slate-200">
-            <li v-for="entry in history" :key="entry.id" class="mb-6 ml-4 last:mb-0">
+            <li v-for="(entry, idx) in history" :key="entry.id" class="mb-6 ml-4 last:mb-0">
               <!-- Dot -->
               <div
                 class="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-white bg-slate-300"
@@ -162,12 +243,20 @@ function actionColor(action: string) {
 
               <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="mb-1 flex items-center justify-between gap-2">
-                  <span
-                    class="rounded-full px-2 py-0.5 text-xs font-medium"
-                    :class="actionColor(entry.action)"
-                  >
-                    {{ actionLabel(entry.action) }}
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="rounded-full px-2 py-0.5 text-xs font-medium"
+                      :class="actionColor(entry.action)"
+                    >
+                      {{ actionLabel(entry.action) }}
+                    </span>
+                    <span
+                      v-if="idx === 0"
+                      class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600"
+                    >
+                      Current
+                    </span>
+                  </div>
                   <span class="text-xs text-slate-400">{{ formatDate(entry.created_at) }}</span>
                 </div>
                 <p class="text-xs text-slate-500">
@@ -175,32 +264,80 @@ function actionColor(action: string) {
                   <span v-if="entry.created_by"> &mdash; by user {{ entry.created_by }}</span>
                 </p>
 
-                <!-- Rollback button -->
-                <div class="mt-3 flex items-center justify-end">
-                  <template v-if="confirmId === entry.id">
-                    <span class="mr-3 text-xs text-slate-600">Roll back to this snapshot?</span>
-                    <button
-                      class="mr-2 rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50"
-                      :disabled="rollingBack"
-                      @click="confirmId = null"
+                <!-- What changed in this entry -->
+                <div
+                  v-if="entryChanges(idx).length > 0"
+                  class="mt-2 space-y-1 rounded-md bg-slate-50 p-2 text-xs text-slate-700"
+                >
+                  <div v-for="c in entryChanges(idx)" :key="c.field" class="font-mono break-all">
+                    <span class="font-semibold text-slate-600">{{ c.field }}:</span>
+                    <span class="text-red-600 line-through">{{ c.from }}</span>
+                    <span class="mx-1 text-slate-400">&rarr;</span>
+                    <span class="text-emerald-700">{{ c.to }}</span>
+                  </div>
+                </div>
+
+                <!-- Optional full snapshot preview -->
+                <pre
+                  v-if="expandedIds.has(entry.id)"
+                  class="mt-2 max-h-48 overflow-auto rounded-md bg-slate-900 p-2.5 font-mono text-xs text-slate-100"
+                >{{ JSON.stringify(parseSnapshot(entry.snapshot) ?? entry.snapshot, null, 2) }}</pre>
+
+                <!-- Rollback preview -->
+                <div
+                  v-if="confirmId === entry.id"
+                  class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900"
+                >
+                  <template v-if="rollbackChanges(entry).length > 0">
+                    <p class="mb-1 font-medium">Rolling back will change:</p>
+                    <div
+                      v-for="c in rollbackChanges(entry)"
+                      :key="c.field"
+                      class="font-mono break-all"
                     >
-                      Cancel
-                    </button>
-                    <button
-                      class="rounded bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
-                      :disabled="rollingBack"
-                      @click="doRollback"
-                    >
-                      {{ rollingBack ? 'Rolling back…' : 'Confirm Rollback' }}
-                    </button>
+                      <span class="font-semibold">{{ c.field }}:</span>
+                      <span class="text-red-700 line-through">{{ c.from }}</span>
+                      <span class="mx-1">&rarr;</span>
+                      <span class="text-emerald-800">{{ c.to }}</span>
+                    </div>
                   </template>
+                  <p v-else>No configuration fields differ from the current snapshot.</p>
+                </div>
+
+                <!-- Actions -->
+                <div class="mt-3 flex items-center justify-between">
                   <button
-                    v-else
-                    class="rounded border border-amber-300 px-3 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50"
-                    @click="confirmId = entry.id"
+                    class="text-xs font-medium text-slate-500 hover:text-slate-700"
+                    @click="toggleSnapshot(entry.id)"
                   >
-                    Rollback
+                    {{ expandedIds.has(entry.id) ? 'Hide snapshot' : 'View snapshot' }}
                   </button>
+                  <div class="flex items-center">
+                    <template v-if="confirmId === entry.id">
+                      <span class="mr-3 text-xs text-slate-600">Roll back to this snapshot?</span>
+                      <button
+                        class="mr-2 rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                        :disabled="rollingBack"
+                        @click="confirmId = null"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        class="rounded bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                        :disabled="rollingBack"
+                        @click="doRollback"
+                      >
+                        {{ rollingBack ? 'Rolling back…' : 'Confirm Rollback' }}
+                      </button>
+                    </template>
+                    <button
+                      v-else
+                      class="rounded border border-amber-300 px-3 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                      @click="confirmId = entry.id"
+                    >
+                      Rollback
+                    </button>
+                  </div>
                 </div>
               </div>
             </li>

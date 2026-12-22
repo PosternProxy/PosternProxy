@@ -40,8 +40,8 @@ func TestNTLMRollbackRestoresFlagAndRefusesConflicts(t *testing.T) {
 	}
 	var updateID int64
 	for _, entry := range entries {
-		if entry.Snapshot != "{}" {
-			t.Fatalf("list exposed snapshot: %+v", entry)
+		if entry.Snapshot == "" || strings.HasPrefix(entry.Snapshot, "enc:v1:") {
+			t.Fatalf("list exposed raw ciphertext or empty snapshot: %+v", entry)
 		}
 		if entry.Action == "update" && (updateID == 0 || entry.ID > updateID) {
 			updateID = entry.ID

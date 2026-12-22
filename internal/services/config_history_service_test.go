@@ -41,8 +41,11 @@ func TestHistoryEncryptsSnapshotsAndProtectsLegacyRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Snapshot != "{}" {
-		t.Fatalf("history listing leaked snapshot: %+v", entries)
+	if len(entries) != 1 || strings.Contains(entries[0].Snapshot, "history-secret-sentinel") {
+		t.Fatalf("history listing leaked snapshot secret: %+v", entries)
+	}
+	if !strings.Contains(entries[0].Snapshot, "[redacted]") {
+		t.Fatalf("expected custom header value to be redacted, got %s", entries[0].Snapshot)
 	}
 	called := false
 	history.Register("proxy_host", func(ctx context.Context, actor *int64, id int64, snapshot []byte, ip string) error {
@@ -101,8 +104,8 @@ func TestConfigHistoryService_SnapshotAndList(t *testing.T) {
 	if err := json.Unmarshal([]byte(e.Snapshot), &got); err != nil {
 		t.Fatalf("unmarshal snapshot: %v", err)
 	}
-	if got.Name != "" {
-		t.Errorf("snapshot list exposed content: %q", got.Name)
+	if got.Name != "test" {
+		t.Errorf("snapshot Name = %q, want %q", got.Name, "test")
 	}
 }
 
