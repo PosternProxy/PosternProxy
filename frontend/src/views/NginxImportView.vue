@@ -323,7 +323,7 @@ function reset() {
       </p>
 
       <!-- Errors during import -->
-      <div v-if="importSummary.errors.length" class="mt-4 rounded-lg bg-amber-50 p-4 text-left">
+      <div v-if="importSummary.errors?.length" class="mt-4 rounded-lg bg-amber-50 p-4 text-left">
         <p class="mb-1 text-xs font-semibold text-amber-700">Some items could not be imported:</p>
         <ul class="list-inside list-disc space-y-1 text-xs text-amber-700">
           <li v-for="(err, i) in importSummary.errors" :key="i">{{ err }}</li>
