@@ -4,5 +4,10 @@
     <span>PosternProxy</span>
   </a>
   {{ partial "docs/topbar-search" . }}
-  <a class="docs-topbar-link" href="{{ ref . "/getting-started/quick-start" }}">Quick start →</a>
+  <nav class="docs-topbar-links" aria-label="Site links">
+    <a class="docs-topbar-link" href="https://posternproxy.com" target="_blank" rel="noopener">posternproxy.com</a>
+    <a class="docs-topbar-link" href="https://github.com/PosternProxy/PosternProxy" target="_blank" rel="noopener">GitHub</a>
+    <a class="docs-topbar-link" href="https://github.com/PosternProxy/PosternProxy/releases" target="_blank" rel="noopener">Releases</a>
+    <a class="docs-topbar-link docs-topbar-cta" href="{{ ref . "/getting-started/quick-start" }}">Quick start →</a>
+  </nav>
 </header>

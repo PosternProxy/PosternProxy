@@ -5,15 +5,17 @@ weight: 3
 
 # Auth0
 
+## 1. Configure Auth0
+
 1. Open **Applications → Create Application**, select **Regular Web
    Application**, and set **Allowed Callback URLs** to
-   `https://proxy.example.com/api/auth/oidc/callback`.
-2. Copy the client ID and client secret into PosternProxy. Use the exact issuer
-   `https://<tenant>.<region>.auth0.com/`, or the configured custom domain.
-   Preserve the trailing slash advertised by discovery.
-3. Create the intended Auth0 roles and assign them to users. Auth0 does not
-   include application roles in the ID token by default. Create and deploy a
-   **post-login Action**, then attach it to the Login flow:
+   `https://proxy.example.com/api/auth/oidc/callback`
+   (matching your `POSTERNPROXY_CONTROLLER_URL`).
+2. Copy the **Client ID**, **Client Secret**, and your tenant **Domain**.
+3. Create the intended roles under **User Management → Roles** (for example
+   `PosternProxy.Admin` and `PosternProxy.Viewer`) and assign them to users.
+4. Auth0 does not include application roles in the ID token by default. Create and
+   deploy a **post-login Action** under **Actions → Flows → Login**:
 
 ```javascript
 exports.onExecutePostLogin = async (event, api) => {
@@ -24,13 +26,42 @@ exports.onExecutePostLogin = async (event, api) => {
 };
 ```
 
-4. Set PosternProxy's role claim to `https://posternproxy.example.com/roles`.
-   The namespace is a claim identifier; it need not host a web page. Add
-   explicit mappings from assigned role values to Viewer or Admin. No mapping
-   means no access.
-5. Request `openid profile email`, select the email claim and configure
-   provisioning restrictions. Require MFA through Auth0 policy.
-6. Save and test discovery, enable OIDC and verify allowed and unmapped users.
+   *(The namespace `https://posternproxy.example.com/roles` is a claim identifier;
+   it does not need to resolve to a real web page.)*
+5. Require MFA through Auth0's **Security → Multi-factor Auth** policy.
+
+## 2. Configure PosternProxy (**Settings → Single sign-on**)
+
+Enter these values in PosternProxy:
+
+| Field | Value |
+|---|---|
+| **Issuer URL** | `https://<tenant>.<region>.auth0.com/` (or custom domain — **keep the trailing slash** advertised by discovery) |
+| **Client ID** | Auth0 application Client ID |
+| **Client secret** | Auth0 application Client Secret |
+| **Scopes** | `openid profile email` |
+| **Email claim** | `email` |
+| **Role claim** | `https://posternproxy.example.com/roles` |
+| **Allowed email domains** | Optional comma-separated list (e.g. `example.com`) |
+
+### Role mappings
+
+Add explicit mappings under **Role mappings** (any unmapped user is denied access):
+
+| Claim value | PosternProxy role | Notes |
+|---|---|---|
+| `PosternProxy.Admin` | **Admin** | Exact Auth0 role name emitted by your post-login Action |
+| `PosternProxy.Viewer` | **Viewer** | Exact Auth0 role name emitted by your post-login Action |
+
+> [!NOTE]
+> Role mappings match the exact role names emitted in `https://posternproxy.example.com/roles`. If a user holds multiple mapped roles, **Admin** takes precedence.
+
+## 3. Test and enable
+
+1. Click **Save** first (so discovery tests the saved settings).
+2. Click **Test saved connection** to verify OIDC discovery succeeds.
+3. Toggle **Enable OIDC** on and click **Save**.
+4. Sign in from a separate browser/incognito session with both a mapped account and an unmapped account to verify access and refusal behavior.
 
 See the [generic setup]({{< relref "/authentication/oidc" >}}) for recovery
 and account linking.
